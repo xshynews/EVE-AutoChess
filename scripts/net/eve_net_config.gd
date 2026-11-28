@@ -37,7 +37,7 @@ const CFG_KEY := "server"
 ##      否则玩家连的是自己。
 ##   [SRC] 用域名而非 IP：UDP 也能解析域名（已实测 xshy.top:27100 端到端通），
 ##         以后换服务器只切 DNS，不用重打包。
-##   [PITFALL] 端口 27100 不受机房 80/443 拦截影响，直接连即可，不要加 8443。
+##   [PITFALL] 27100 是 UDP 直连，不经过机房的 80/443 Web 检测；它跟 Web 走 443 还是 8443 无关，别加 Web 端口后缀。
 ##   [WHY] `version.json` 的 `relay` 字段目前**没有代码读取**（`eve_updater.gd` 只在
 ##         清单里透传，从未应用）⇒ 改服务器地址**必须**改这个常量并发热更。
 const BUILTIN := "xshy.top:27100"

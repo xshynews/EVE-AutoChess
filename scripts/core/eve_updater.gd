@@ -50,10 +50,11 @@ extends Node
 ##  不节流的话每帧都 `changed.emit()`，主菜单那行小字会被刷爆。
 ##  ⚠️ 别指望 `download_file` 模式给进度回调 —— 它没有，只能轮询。
 
-## [SRC] 2026-11-28 迁移天火云：机房拦截标准 80/443，Web 入口改非标 8443。
-## [WHY] 用域名 + 8443 而非 IP：以后换服务器只切 DNS，不用再发版改客户端。
-## [PITFALL] 端口不能省 —— https://xshy.top（443）被机房 RST，只有 :8443 可达。
-const META_URL := "https://xshy.top:8443/update/version.json"
+## [SRC] 2026-11-28 迁移天火云当天：接入备案尚未生效，机房拦 80/443，曾临时走 :8443；
+##       同日接入备案通过后 443 放行（实测 TLS-OK、证书 CN=xshy.top）⇒ 切回标准 443。
+## [WHY] 用域名而非 IP：以后换服务器只切 DNS，不用再发版改客户端。
+## [PITFALL] 443 放行依赖接入备案持续有效；若接入被取消，机房会重新 RST 443。
+const META_URL := "https://xshy.top/update/version.json"
 const USER_PCK := "user://update.pck"
 const TMP_PCK := "user://update.pck.part"
 const STATE_PATH := "user://update_state.cfg"

@@ -47,9 +47,8 @@ const T_ERROR := 7        ## 服务端→客户端：负载 = UTF-8 错误文本
 ##
 ## ⚠️ 必须 `wss://`：页面本身是 https 时浏览器**禁止**发起明文 ws 连接
 ##   （混合内容拦截），且不会给任何可读的错误。
-## [SRC] 2026-11-28 迁移天火云，机房拦 443 ⇒ 页面与 wss 都走 :8443。
-##   Caddy 的 8443 站点已配 `/relay` 反代到 127.0.0.1:27101。
-const DEFAULT_RELAY_URL := "wss://xshy.top:8443/relay"
+## [SRC] 2026-11-28 接入备案生效后 wss 切回标准 443；443 站点同样反代 `/relay` → 127.0.0.1:27101（实测 200）。
+const DEFAULT_RELAY_URL := "wss://xshy.top/relay"
 
 signal peer_joined(peer_id: int)
 signal peer_left(peer_id: int)
