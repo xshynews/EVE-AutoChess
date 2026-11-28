@@ -50,7 +50,8 @@ extends Node
 ##        弹窗等于永远收不到现场。诊断信息不含存档不含账号，静默发是划算的。
 ##  ⚠️ 玩家退出通道：在 `user://` 建一个空文件 `report_off`，本文件就彻底闭嘴。
 
-const ENDPOINT := "http://49.233.138.141/report"
+## [SRC] 2026-11-28 迁移天火云：机房拦 80/443，上报走域名 + 8443。
+const ENDPOINT := "https://xshy.top:8443/report"
 const REQ_TIMEOUT := 15.0
 
 const LOG_LINES := 120

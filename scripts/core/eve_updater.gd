@@ -50,7 +50,10 @@ extends Node
 ##  不节流的话每帧都 `changed.emit()`，主菜单那行小字会被刷爆。
 ##  ⚠️ 别指望 `download_file` 模式给进度回调 —— 它没有，只能轮询。
 
-const META_URL := "http://49.233.138.141/update/version.json"
+## [SRC] 2026-11-28 迁移天火云：机房拦截标准 80/443，Web 入口改非标 8443。
+## [WHY] 用域名 + 8443 而非 IP：以后换服务器只切 DNS，不用再发版改客户端。
+## [PITFALL] 端口不能省 —— https://xshy.top（443）被机房 RST，只有 :8443 可达。
+const META_URL := "https://xshy.top:8443/update/version.json"
 const USER_PCK := "user://update.pck"
 const TMP_PCK := "user://update.pck.part"
 const STATE_PATH := "user://update_state.cfg"
@@ -112,7 +115,7 @@ func _ready() -> void:
 	# 进度心跳默认关着：只有真在下载才开（见 `_process`）。
 	set_process(false)
 	# [WHY] 网页版的包是站点直接分发的，不存在"本地热更"这回事；
-	#       而且跨域拉 49.233.138.141 会被 CORS 拦掉，刷一堆报错还白等两帧。
+	#       而且跨域拉热更清单会被 CORS 拦掉，刷一堆报错还白等两帧。
 	if OS.has_feature("web") or OS.has_feature("editor"):
 		return
 	# 联网检查放两帧之后：让主菜单先把画面铺出来，别让启动像卡住。

@@ -31,7 +31,8 @@ extends Node
 ##  这也是「玩家至少有了知情权」的实现方式：哪怕下载不是你点的，
 ##  面板也会告诉你「在下 / 下完了 / 重启生效」。
 
-const META_URL := "http://49.233.138.141/update/version.json"
+## [SRC] 2026-11-28 迁移天火云，与 EveUpdater.META_URL 保持一致（域名 + 8443）。
+const META_URL := "https://xshy.top:8443/update/version.json"
 const USER_PCK := "user://update.pck"
 ## 老 `EveUpdater` 的临时文件名（`TMP_PCK`），只读不写。
 const EXT_PART := "user://update.pck.part"

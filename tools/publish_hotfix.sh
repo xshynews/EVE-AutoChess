@@ -40,7 +40,9 @@ GODOT="${GODOT:-C:/godot/Godot_v4.7.2-stable_win64_console.exe}"
 OUT_DIR="${OUT_DIR:-$(local_cfg export_dir)}"
 REPO="${REPO:-xshynews/EVE-AutoChess}"
 # 分发节点的公网地址（只出现在**运行时**的清单里，不入库成配置）
-PUBLIC_BASE="${PUBLIC_BASE:-http://49.233.138.141}"
+# [SRC] 2026-11-28 迁移天火云：机房拦 80/443，改走域名 + 8443。
+# 以后换服务器只改 DNS，不用再动这个脚本。
+PUBLIC_BASE="${PUBLIC_BASE:-https://xshy.top:8443}"
 
 [ -n "${OUT_DIR}" ] || { echo "✗ 没指定输出目录：设 OUT_DIR 或写 export_dir 到 paths.local.json" >&2; exit 2; }
 mkdir -p "${OUT_DIR}"
@@ -176,7 +178,7 @@ cat > "${PROJ}/build/version.json" <<EOF
     "size": ${SIZE},
     "sha256": "${SHA}"
   },
-  "relay": "49.233.138.141:27100"
+  "relay": "xshy.top:27100"
 }
 EOF
 
