@@ -1,0 +1,851 @@
+{
+  "schema_version": 1,
+  "id": "hurricane",
+  "type_id": 24702,
+  "graphic_id": 3135,
+  "faction_id": 500002,
+  "sof_hull": "mbc2_t1",
+  "sof_faction": "minmatarbase",
+  "sof_race": "minmatar",
+  "dna": "mbc2_t1:minmatarbase:minmatar",
+  "hull_glb": "res://assets/sof_ships/hurricane/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -104.5247,
+    -19.5756,
+    -201.7104
+  ],
+  "bounds_max": [
+    104.5667,
+    49.7817,
+    283.8418
+  ],
+  "dims": [
+    209.0914,
+    69.3573,
+    485.5522
+  ],
+  "max_dim": 485.5522,
+  "ellipsoid_center": [
+    0.0,
+    9.7926,
+    24.6457
+  ],
+  "ellipsoid_radius": [
+    124.3968,
+    56.7,
+    285.1367
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": false,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 6064,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 258,
+      "materialName": "m0_a1"
+    },
+    {
+      "surfaceIndex": 2,
+      "materialIndex": 2,
+      "groupIndex": 2,
+      "triCount": 40,
+      "materialName": "m0_a2"
+    },
+    {
+      "surfaceIndex": 3,
+      "materialIndex": 3,
+      "groupIndex": 3,
+      "triCount": 60,
+      "materialName": "m0_a3"
+    },
+    {
+      "surfaceIndex": 4,
+      "materialIndex": 4,
+      "groupIndex": 4,
+      "triCount": 60,
+      "materialName": "m0_a4"
+    },
+    {
+      "surfaceIndex": 5,
+      "materialIndex": 5,
+      "groupIndex": 5,
+      "triCount": 40,
+      "materialName": "m0_a5"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/hurricane/textures/mbc2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/hurricane/textures/mbc2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/hurricane/textures/hurricane_a0_1896f1_rmpg.png",
+        "dirt": "res://assets/sof_ships/hurricane/textures/mbc2_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.5005,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.023153,
+            0.020289,
+            0.019382
+          ],
+          "fresnel": [
+            0.030713,
+            0.046665,
+            0.07036
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.021219,
+            0.017642,
+            0.012983
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.132868,
+            0.052861,
+            0.023153
+          ],
+          "fresnel": [
+            0.090842,
+            0.057805,
+            0.019382
+          ],
+          "gloss": 0.273,
+          "dust": [
+            0.009134,
+            0.004777,
+            0.002125
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        5.05532,
+        2.49792,
+        1.03089,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/hurricane/textures/mbc2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/hurricane/textures/mbc2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/hurricane/textures/hurricane_a0_1896f1_rmpg.png",
+        "dirt": "res://assets/sof_ships/hurricane/textures/mbc2_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.5005,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.023153,
+            0.020289,
+            0.019382
+          ],
+          "fresnel": [
+            0.030713,
+            0.046665,
+            0.07036
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.021219,
+            0.017642,
+            0.012983
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.132868,
+            0.052861,
+            0.023153
+          ],
+          "fresnel": [
+            0.090842,
+            0.057805,
+            0.019382
+          ],
+          "gloss": 0.273,
+          "dust": [
+            0.009134,
+            0.004777,
+            0.002125
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        1.6947,
+        0.83406,
+        0.41825,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 2,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_sails",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadsailsv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/hurricane/textures/mbc2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/hurricane/textures/mbc2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/hurricane/textures/hurricane_a0_1896f1_rmpg.png",
+        "dirt": "res://assets/sof_ships/hurricane/textures/mbc2_t1_d_dirt.png",
+        "sails_detail": "res://assets/sof_ships/hurricane/textures/minmatar_sail_pattern_t1_sails_detail.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.5005,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.023153,
+            0.020289,
+            0.019382
+          ],
+          "fresnel": [
+            0.030713,
+            0.046665,
+            0.07036
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.021219,
+            0.017642,
+            0.012983
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.002428,
+            0.002732,
+            0.003676
+          ],
+          "fresnel": [
+            0.021219,
+            0.027321,
+            0.033105
+          ],
+          "gloss": 0.819,
+          "dust": [
+            0.033105,
+            0.025187,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {
+        "SailsDetailData": [
+          34.0,
+          1.575,
+          0.15,
+          0.65
+        ]
+      }
+    },
+    {
+      "area_index": 3,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_sails",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadsailsv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/hurricane/textures/mbc2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/hurricane/textures/mbc2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/hurricane/textures/hurricane_a0_1896f1_rmpg.png",
+        "dirt": "res://assets/sof_ships/hurricane/textures/mbc2_t1_d_dirt.png",
+        "sails_detail": "res://assets/sof_ships/hurricane/textures/minmatar_sail_pattern_t1_sails_detail.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.5005,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.023153,
+            0.020289,
+            0.019382
+          ],
+          "fresnel": [
+            0.030713,
+            0.046665,
+            0.07036
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.021219,
+            0.017642,
+            0.012983
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.002428,
+            0.002732,
+            0.003676
+          ],
+          "fresnel": [
+            0.021219,
+            0.027321,
+            0.033105
+          ],
+          "gloss": 0.819,
+          "dust": [
+            0.033105,
+            0.025187,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {
+        "SailsDetailData": [
+          34.0,
+          1.575,
+          0.15,
+          0.65
+        ]
+      }
+    },
+    {
+      "area_index": 4,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_sails",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadsailsv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/hurricane/textures/mbc2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/hurricane/textures/mbc2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/hurricane/textures/hurricane_a0_1896f1_rmpg.png",
+        "dirt": "res://assets/sof_ships/hurricane/textures/mbc2_t1_d_dirt.png",
+        "sails_detail": "res://assets/sof_ships/hurricane/textures/minmatar_sail_pattern_t1_sails_detail.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.5005,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.023153,
+            0.020289,
+            0.019382
+          ],
+          "fresnel": [
+            0.030713,
+            0.046665,
+            0.07036
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.021219,
+            0.017642,
+            0.012983
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.002428,
+            0.002732,
+            0.003676
+          ],
+          "fresnel": [
+            0.021219,
+            0.027321,
+            0.033105
+          ],
+          "gloss": 0.819,
+          "dust": [
+            0.033105,
+            0.025187,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {
+        "SailsDetailData": [
+          34.0,
+          1.575,
+          0.15,
+          0.65
+        ]
+      }
+    },
+    {
+      "area_index": 5,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_sails",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadsailsv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/hurricane/textures/mbc2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/hurricane/textures/mbc2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/hurricane/textures/hurricane_a0_1896f1_rmpg.png",
+        "dirt": "res://assets/sof_ships/hurricane/textures/mbc2_t1_d_dirt.png",
+        "sails_detail": "res://assets/sof_ships/hurricane/textures/minmatar_sail_pattern_t1_sails_detail.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.5005,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.023153,
+            0.020289,
+            0.019382
+          ],
+          "fresnel": [
+            0.030713,
+            0.046665,
+            0.07036
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.021219,
+            0.017642,
+            0.012983
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.002428,
+            0.002732,
+            0.003676
+          ],
+          "fresnel": [
+            0.021219,
+            0.027321,
+            0.033105
+          ],
+          "gloss": 0.819,
+          "dust": [
+            0.033105,
+            0.025187,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {
+        "SailsDetailData": [
+          34.0,
+          1.575,
+          0.15,
+          0.65
+        ]
+      }
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "29_hurricane_sebiestor",
+      "name": "Hurricane Sebiestor",
+      "skin_id": 29,
+      "path": "res://assets/sof_ships/hurricane/skins/29_hurricane_sebiestor.json"
+    },
+    {
+      "id": "1067_hurricane_sebiestor_serenity_only",
+      "name": "Hurricane Sebiestor Serenity Only",
+      "skin_id": 1067,
+      "path": "res://assets/sof_ships/hurricane/skins/1067_hurricane_sebiestor_serenity_only.json"
+    },
+    {
+      "id": "1785_hurricane_justice",
+      "name": "Hurricane Justice",
+      "skin_id": 1785,
+      "path": "res://assets/sof_ships/hurricane/skins/1785_hurricane_justice.json"
+    },
+    {
+      "id": "2055_hurricane_valklear_glory",
+      "name": "Hurricane Valklear Glory",
+      "skin_id": 2055,
+      "path": "res://assets/sof_ships/hurricane/skins/2055_hurricane_valklear_glory.json"
+    },
+    {
+      "id": "2102_hurricane_blue_tiger",
+      "name": "Hurricane Blue Tiger",
+      "skin_id": 2102,
+      "path": "res://assets/sof_ships/hurricane/skins/2102_hurricane_blue_tiger.json"
+    },
+    {
+      "id": "2428_hurricane_justice_serenity_only",
+      "name": "Hurricane Justice Serenity Only",
+      "skin_id": 2428,
+      "path": "res://assets/sof_ships/hurricane/skins/2428_hurricane_justice_serenity_only.json"
+    },
+    {
+      "id": "2660_hurricane_blue_tiger_serenity_only",
+      "name": "Hurricane Blue Tiger Serenity Only",
+      "skin_id": 2660,
+      "path": "res://assets/sof_ships/hurricane/skins/2660_hurricane_blue_tiger_serenity_only.json"
+    },
+    {
+      "id": "2707_hurricane_valklear_glory_serenity_only",
+      "name": "Hurricane Valklear Glory Serenity Only",
+      "skin_id": 2707,
+      "path": "res://assets/sof_ships/hurricane/skins/2707_hurricane_valklear_glory_serenity_only.json"
+    }
+  ]
+}

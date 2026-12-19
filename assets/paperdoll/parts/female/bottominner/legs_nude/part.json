@@ -1,0 +1,508 @@
+{
+  "schema_version": 1,
+  "gender": "female",
+  "respath": "bottominner/legs_nude",
+  "category": "bottominner",
+  "group": "",
+  "colorize": false,
+  "maps": {},
+  "meshes": [
+    {
+      "name": "PlugShape",
+      "node_name": "PlugShape",
+      "glb": "res://assets/paperdoll/parts/female/bottominner/legs_nude/mesh.glb",
+      "source_mesh_index": 1,
+      "surfaces": [
+        {
+          "surfaceIndex": 0,
+          "materialIndex": 0,
+          "groupIndex": 0,
+          "triCount": 42,
+          "materialName": "m1_a0"
+        }
+      ],
+      "morph_names": [],
+      "areas": [
+        {
+          "batch": "transparent",
+          "name": "PlugShape",
+          "index": 0,
+          "count": 1,
+          "effect_name": "C_SkinShiny_Tans",
+          "effect_path": "res:/Graphics/Effect/Managed/Interior/Avatar/SkinnedAvatarBRDFDoubleLinear.fx",
+          "params": {
+            "TransformUV0": [
+              0,
+              0,
+              0.5,
+              1
+            ],
+            "WrinkleNormalStrength1": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleNormalStrength2": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleNormalStrength3": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleParams": [
+              1,
+              1,
+              0,
+              0
+            ],
+            "CutMaskInfluence": 0,
+            "MaterialSpecularCurve": [
+              0,
+              20,
+              0,
+              10
+            ],
+            "MaterialSpecularFactors": [
+              1,
+              2,
+              0,
+              0
+            ],
+            "MaterialLibraryID": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "MaterialSpecularColor": [
+              2.5764710903167725,
+              2.5764710903167725,
+              2.5764710903167725,
+              1
+            ],
+            "Material2SpecularFactors": [
+              3,
+              6,
+              0,
+              0
+            ],
+            "Material2SpecularCurve": [
+              400,
+              50,
+              0.5,
+              0
+            ],
+            "Material2LibraryID": [
+              14,
+              23,
+              26,
+              0
+            ],
+            "WrinkleDarkeningFactor": [
+              0,
+              2,
+              0,
+              0
+            ],
+            "ColorCorrectionSource": [
+              0.5,
+              0.5,
+              0.5,
+              0
+            ],
+            "ColorCorrectionTarget": [
+              0.5,
+              0.5,
+              0.5,
+              0
+            ],
+            "PhotoFilterMoodColor": [
+              0.5,
+              0.5,
+              0.5,
+              1
+            ],
+            "PhotoFilterParams": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "FilmicMappingParams1": [
+              0.2199999988079071,
+              0.30000001192092896,
+              0.10000000149011612,
+              0.20000000298023224
+            ],
+            "FilmicMappingParams2": [
+              0.009999999776482582,
+              0.30000001192092896,
+              1,
+              1
+            ],
+            "PortraitRoughnessParams": [
+              -1,
+              1,
+              0,
+              0
+            ],
+            "MaterialCutoutColor": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "PortraitShaderArtParams": [
+              0,
+              1,
+              1,
+              0
+            ]
+          },
+          "extra_textures": {}
+        }
+      ]
+    },
+    {
+      "name": "LegsShape",
+      "node_name": "LegsShape",
+      "glb": "res://assets/paperdoll/parts/female/bottominner/legs_nude/mesh.glb",
+      "source_mesh_index": 0,
+      "surfaces": [
+        {
+          "surfaceIndex": 0,
+          "materialIndex": 0,
+          "groupIndex": 0,
+          "triCount": 1698,
+          "materialName": "m0_a0"
+        },
+        {
+          "surfaceIndex": 1,
+          "materialIndex": 1,
+          "groupIndex": 1,
+          "triCount": 42,
+          "materialName": "m0_a1"
+        }
+      ],
+      "morph_names": [],
+      "areas": [
+        {
+          "batch": "opaque",
+          "name": "LegsShape",
+          "index": 1,
+          "count": 1,
+          "effect_name": "C_SkinShadow_Body1",
+          "effect_path": "res:/Graphics/Effect/Managed/Interior/Avatar/SkinnedAvatarBRDFLinear.fx",
+          "params": {
+            "TransformUV0": [
+              0,
+              0,
+              0.5,
+              1
+            ],
+            "WrinkleNormalStrength1": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleNormalStrength2": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleNormalStrength3": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleParams": [
+              1,
+              1,
+              0,
+              0
+            ],
+            "CutMaskInfluence": 0,
+            "MaterialSpecularCurve": [
+              0,
+              20,
+              0,
+              10
+            ],
+            "MaterialSpecularFactors": [
+              1,
+              2,
+              0,
+              0
+            ],
+            "MaterialLibraryID": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "MaterialSpecularColor": [
+              2.5764710903167725,
+              2.5764710903167725,
+              2.5764710903167725,
+              1
+            ],
+            "Material2SpecularFactors": [
+              3,
+              6,
+              0,
+              0
+            ],
+            "Material2SpecularCurve": [
+              400,
+              50,
+              0.5,
+              0
+            ],
+            "Material2SpecularColor": [
+              0,
+              3,
+              3,
+              1
+            ],
+            "Material2LibraryID": [
+              5,
+              23,
+              26,
+              0
+            ],
+            "WrinkleDarkeningFactor": [
+              0,
+              2,
+              0,
+              0
+            ],
+            "ColorCorrectionSource": [
+              0.5,
+              0.5,
+              0.5,
+              0
+            ],
+            "ColorCorrectionTarget": [
+              0.5,
+              0.5,
+              0.5,
+              0
+            ],
+            "PhotoFilterMoodColor": [
+              0.5,
+              0.5,
+              0.5,
+              1
+            ],
+            "PhotoFilterParams": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "FilmicMappingParams1": [
+              0.2199999988079071,
+              0.30000001192092896,
+              0.10000000149011612,
+              0.20000000298023224
+            ],
+            "FilmicMappingParams2": [
+              0.009999999776482582,
+              0.30000001192092896,
+              1,
+              1
+            ],
+            "PortraitRoughnessParams": [
+              -1,
+              1,
+              0,
+              0
+            ],
+            "MaterialCutoutColor": [
+              0.16593410074710846,
+              0.08351650089025497,
+              0.045054901391267776,
+              1.5
+            ],
+            "PortraitShaderArtParams": [
+              0,
+              1,
+              1,
+              0
+            ]
+          },
+          "extra_textures": {}
+        },
+        {
+          "batch": "opaque",
+          "name": "LegsShape",
+          "index": 0,
+          "count": 1,
+          "effect_name": "C_SkinShiny_Body",
+          "effect_path": "res:/Graphics/Effect/Managed/Interior/Avatar/SkinnedAvatarBRDFDoubleLinear.fx",
+          "params": {
+            "TransformUV0": [
+              0,
+              0,
+              0.5,
+              1
+            ],
+            "WrinkleNormalStrength1": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleNormalStrength2": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleNormalStrength3": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleParams": [
+              1,
+              1,
+              0,
+              0
+            ],
+            "CutMaskInfluence": 0,
+            "MaterialSpecularCurve": [
+              0,
+              20,
+              0,
+              10
+            ],
+            "MaterialSpecularFactors": [
+              1,
+              2,
+              0,
+              0
+            ],
+            "MaterialLibraryID": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "MaterialSpecularColor": [
+              2.5764710903167725,
+              2.5764710903167725,
+              2.5764710903167725,
+              1
+            ],
+            "Material2SpecularFactors": [
+              3,
+              6,
+              0,
+              0
+            ],
+            "Material2SpecularCurve": [
+              400,
+              50,
+              0.5,
+              0
+            ],
+            "Material2LibraryID": [
+              14,
+              23,
+              26,
+              0
+            ],
+            "WrinkleDarkeningFactor": [
+              0,
+              2,
+              0,
+              0
+            ],
+            "ColorCorrectionSource": [
+              0.5,
+              0.5,
+              0.5,
+              0
+            ],
+            "ColorCorrectionTarget": [
+              0.5,
+              0.5,
+              0.5,
+              0
+            ],
+            "PhotoFilterMoodColor": [
+              0.5,
+              0.5,
+              0.5,
+              1
+            ],
+            "PhotoFilterParams": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "FilmicMappingParams1": [
+              0.2199999988079071,
+              0.30000001192092896,
+              0.10000000149011612,
+              0.20000000298023224
+            ],
+            "FilmicMappingParams2": [
+              0.009999999776482582,
+              0.30000001192092896,
+              1,
+              1
+            ],
+            "PortraitRoughnessParams": [
+              -1,
+              1,
+              0,
+              0
+            ],
+            "MaterialCutoutColor": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "PortraitShaderArtParams": [
+              0,
+              1,
+              1,
+              0
+            ]
+          },
+          "extra_textures": {}
+        }
+      ]
+    }
+  ],
+  "color_variations": {},
+  "metadata": {
+    "occludesModifiers": [
+      "dependants/tuck",
+      "utilityshapes/pinchtuckshape",
+      "utilityshapes/tucktopshape"
+    ],
+    "hidesBootShin": false,
+    "swapTops": false,
+    "swapBottom": false,
+    "swapSocks": false,
+    "dependantModifiers": [
+      "utilityshapes/tightdrapeshape###0.95",
+      "utilityshapes/beltinshape###1.0"
+    ]
+  }
+}

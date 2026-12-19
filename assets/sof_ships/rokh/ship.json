@@ -1,0 +1,359 @@
+{
+  "schema_version": 1,
+  "id": "rokh",
+  "type_id": 24688,
+  "graphic_id": 3170,
+  "faction_id": 500001,
+  "sof_hull": "cb3_t1",
+  "sof_faction": "caldaribase",
+  "sof_race": "caldari",
+  "dna": "cb3_t1:caldaribase:caldari",
+  "hull_glb": "res://assets/sof_ships/rokh/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -111.9227,
+    -106.5078,
+    -482.9207
+  ],
+  "bounds_max": [
+    111.9227,
+    75.1382,
+    537.0486
+  ],
+  "dims": [
+    223.8455,
+    181.646,
+    1019.9693
+  ],
+  "max_dim": 1019.9693,
+  "ellipsoid_center": [
+    0.0,
+    -15.0,
+    5.0
+  ],
+  "ellipsoid_radius": [
+    160.0,
+    150.0,
+    605.0
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": false,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 7110,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 94,
+      "materialName": "m0_a1"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/rokh/textures/cb3_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/rokh/textures/cb3_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/rokh/textures/rokh_a0_f92e6e_rmpg.png",
+        "dirt": "res://assets/sof_ships/rokh/textures/cb3_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.007499,
+            0.007499,
+            0.007499
+          ],
+          "fresnel": [
+            0.027321,
+            0.028426,
+            0.028426
+          ],
+          "gloss": 0.728,
+          "dust": [
+            0.027321,
+            0.022174,
+            0.013702
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.057805,
+            0.072272,
+            0.078187
+          ],
+          "fresnel": [
+            0.068478,
+            0.072272,
+            0.076185
+          ],
+          "gloss": 0.637,
+          "dust": [
+            0.048172,
+            0.040915,
+            0.03434
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.799103,
+            0.799103,
+            0.799103
+          ],
+          "fresnel": [
+            0.191202,
+            0.191202,
+            0.191202
+          ],
+          "gloss": 0.546,
+          "dust": [
+            0.12549,
+            0.12549,
+            0.109804
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        2.72565,
+        4.49062,
+        5.69705,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/rokh/textures/cb3_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/rokh/textures/cb3_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/rokh/textures/rokh_a0_f92e6e_rmpg.png",
+        "dirt": "res://assets/sof_ships/rokh/textures/cb3_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.007499,
+            0.007499,
+            0.007499
+          ],
+          "fresnel": [
+            0.027321,
+            0.028426,
+            0.028426
+          ],
+          "gloss": 0.728,
+          "dust": [
+            0.027321,
+            0.022174,
+            0.013702
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.057805,
+            0.072272,
+            0.078187
+          ],
+          "fresnel": [
+            0.068478,
+            0.072272,
+            0.076185
+          ],
+          "gloss": 0.637,
+          "dust": [
+            0.048172,
+            0.040915,
+            0.03434
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.799103,
+            0.799103,
+            0.799103
+          ],
+          "fresnel": [
+            0.191202,
+            0.191202,
+            0.191202
+          ],
+          "gloss": 0.546,
+          "dust": [
+            0.12549,
+            0.12549,
+            0.109804
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.65885,
+        1.22561,
+        1.80653,
+        1.0
+      ],
+      "extra_vectors": {}
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "40_rokh_nugoeihuvi",
+      "name": "Rokh Nugoeihuvi",
+      "skin_id": 40,
+      "path": "res://assets/sof_ships/rokh/skins/40_rokh_nugoeihuvi.json"
+    },
+    {
+      "id": "41_rokh_wiyrkomi",
+      "name": "Rokh Wiyrkomi",
+      "skin_id": 41,
+      "path": "res://assets/sof_ships/rokh/skins/41_rokh_wiyrkomi.json"
+    },
+    {
+      "id": "1171_rokh_nugoeihuvi_serenity_only",
+      "name": "Rokh Nugoeihuvi Serenity Only",
+      "skin_id": 1171,
+      "path": "res://assets/sof_ships/rokh/skins/1171_rokh_nugoeihuvi_serenity_only.json"
+    },
+    {
+      "id": "1172_rokh_wiyrkomi_serenity_only",
+      "name": "Rokh Wiyrkomi Serenity Only",
+      "skin_id": 1172,
+      "path": "res://assets/sof_ships/rokh/skins/1172_rokh_wiyrkomi_serenity_only.json"
+    },
+    {
+      "id": "1950_rokh_raata_sunset",
+      "name": "Rokh Raata Sunset",
+      "skin_id": 1950,
+      "path": "res://assets/sof_ships/rokh/skins/1950_rokh_raata_sunset.json"
+    },
+    {
+      "id": "2014_rokh_blue_tiger",
+      "name": "Rokh Blue Tiger",
+      "skin_id": 2014,
+      "path": "res://assets/sof_ships/rokh/skins/2014_rokh_blue_tiger.json"
+    },
+    {
+      "id": "2527_rokh_raata_sunset_serenity_only",
+      "name": "Rokh Raata Sunset Serenity Only",
+      "skin_id": 2527,
+      "path": "res://assets/sof_ships/rokh/skins/2527_rokh_raata_sunset_serenity_only.json"
+    },
+    {
+      "id": "2619_rokh_blue_tiger_serenity_only",
+      "name": "Rokh Blue Tiger Serenity Only",
+      "skin_id": 2619,
+      "path": "res://assets/sof_ships/rokh/skins/2619_rokh_blue_tiger_serenity_only.json"
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "id": "1147_thorax_inner_zone_shipping_serenity_only",
+  "name": "Thorax Inner Zone Shipping Serenity Only",
+  "kind": "first_party",
+  "skin_id": 1147,
+  "skin_material_id": 15,
+  "material_set_id": 15,
+  "ship_ids": [
+    "thorax"
+  ],
+  "dna": "gc4_t1:innerzone:gallente:material?none;none;none;none",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    3.04124,
+    4.54966,
+    3.79533,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "fresnel": [
+        0.806952,
+        0.806952,
+        0.806952
+      ],
+      "gloss": 0.810446,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.015209,
+        0.015209,
+        0.014444
+      ],
+      "fresnel": [
+        0.011612,
+        0.011612,
+        0.011612
+      ],
+      "gloss": 0.5915,
+      "dust": [
+        0.008568,
+        0.008023,
+        0.007499
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.039546,
+        0.038204,
+        0.038204
+      ],
+      "fresnel": [
+        0.171441,
+        0.165132,
+        0.165132
+      ],
+      "gloss": 0.5733,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.391573,
+        0.122139,
+        0.008023
+      ],
+      "fresnel": [
+        0.03434,
+        0.03434,
+        0.03434
+      ],
+      "gloss": 0.637,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    }
+  },
+  "patterns": []
+}

@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "gender": "female",
+  "respath": "dependants/masktuck/tuckmaskmid",
+  "category": "dependants",
+  "group": "masktuck",
+  "colorize": false,
+  "maps": {
+    "mask": {
+      "body": {
+        "l8": false,
+        "l8a8": false,
+        "cutout": [
+          0.398438,
+          0.056641,
+          0.200195,
+          0.676758
+        ],
+        "path": "res://assets/paperdoll/parts/female/dependants/masktuck__tuckmaskmid/textures/comp_body_m.png"
+      }
+    }
+  },
+  "meshes": [],
+  "color_variations": {},
+  "metadata": {}
+}

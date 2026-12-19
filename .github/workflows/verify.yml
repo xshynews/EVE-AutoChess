@@ -71,7 +71,7 @@ jobs:
           set +e
           "$GODOT_BIN" --headless --path . --import
           echo "import exit=$?（噪声可忽略，下面才是判据）"
-          ls -d .godot && ls .godot/imported | head -3
+          ls -d .godot && ls .godot/imported | sed -n '1,3p'
 
       # ── ① 无头验收套件（判据见 tools/run_verifies.sh 顶注：退出码 / 无 SCRIPT ERROR /
       #      完成标记 / 失败计数）───────────────────────────────────────────

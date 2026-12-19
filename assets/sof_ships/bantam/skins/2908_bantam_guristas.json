@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "id": "2908_bantam_guristas",
+  "name": "Bantam Guristas",
+  "kind": "first_party",
+  "skin_id": 2908,
+  "skin_material_id": 26,
+  "material_set_id": 26,
+  "ship_ids": [
+    "bantam"
+  ],
+  "dna": "cf1_t1:guristas:caldari:material?none;none;none;none",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    4.66812,
+    2.69103,
+    1.17161,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.015209,
+        0.015209,
+        0.014444
+      ],
+      "fresnel": [
+        0.011612,
+        0.011612,
+        0.011612
+      ],
+      "gloss": 0.5915,
+      "dust": [
+        0.008568,
+        0.008023,
+        0.007499
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.039546,
+        0.038204,
+        0.038204
+      ],
+      "fresnel": [
+        0.171441,
+        0.165132,
+        0.165132
+      ],
+      "gloss": 0.5733,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.019382,
+        0.01033,
+        0.006049
+      ],
+      "fresnel": [
+        0.035601,
+        0.028426,
+        0.017642
+      ],
+      "gloss": 0.364,
+      "dust": [
+        0.024158,
+        0.024158,
+        0.024158
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.291771,
+        0.223228,
+        0.127438
+      ],
+      "fresnel": [
+        0.038204,
+        0.03434,
+        0.028426
+      ],
+      "gloss": 0.364,
+      "dust": [
+        0.024158,
+        0.024158,
+        0.024158
+      ]
+    }
+  },
+  "patterns": [],
+  "area_overrides": [
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/bantam/textures/cf1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/bantam/textures/cf1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/bantam/textures/bantam_s2908_a0_574562_rmpg.png",
+        "dirt": "res://assets/sof_ships/bantam/textures/cf1_t1_d_dirt.png"
+      },
+      "area_index": 0
+    },
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/bantam/textures/cf1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/bantam/textures/cf1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/bantam/textures/bantam_s2908_a0_574562_rmpg.png",
+        "dirt": "res://assets/sof_ships/bantam/textures/cf1_t1_d_dirt.png"
+      },
+      "area_index": 1
+    },
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/bantam/textures/cf1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/bantam/textures/cf1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/bantam/textures/bantam_s2908_a0_574562_rmpg.png",
+        "dirt": "res://assets/sof_ships/bantam/textures/cf1_t1_d_dirt.png"
+      },
+      "area_index": 2
+    }
+  ]
+}

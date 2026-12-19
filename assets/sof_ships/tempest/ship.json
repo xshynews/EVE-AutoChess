@@ -1,0 +1,482 @@
+{
+  "schema_version": 1,
+  "id": "tempest",
+  "type_id": 639,
+  "graphic_id": 48,
+  "faction_id": 500002,
+  "sof_hull": "mb2_t1",
+  "sof_faction": "minmatarbase",
+  "sof_race": "minmatar",
+  "dna": "mb2_t1:minmatarbase:minmatar",
+  "hull_glb": "res://assets/sof_ships/tempest/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -75.9896,
+    -450.6938,
+    -445.1591
+  ],
+  "bounds_max": [
+    78.073,
+    407.2969,
+    463.7414
+  ],
+  "dims": [
+    154.0626,
+    857.9907,
+    908.9005
+  ],
+  "max_dim": 908.9005,
+  "ellipsoid_center": [
+    1.0,
+    -19.0,
+    9.0
+  ],
+  "ellipsoid_radius": [
+    88.0,
+    442.0,
+    505.0
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": true,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 9257,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 244,
+      "materialName": "m0_a1"
+    },
+    {
+      "surfaceIndex": 2,
+      "materialIndex": 2,
+      "groupIndex": 2,
+      "triCount": 548,
+      "materialName": "m0_a2"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/tempest/textures/mb2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/tempest/textures/mb2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/tempest/textures/tempest_a0_bb9247_rmpg.png",
+        "dirt": "res://assets/sof_ships/tempest/textures/mb2_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.5005,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.023153,
+            0.020289,
+            0.019382
+          ],
+          "fresnel": [
+            0.030713,
+            0.046665,
+            0.07036
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.021219,
+            0.017642,
+            0.012983
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.132868,
+            0.052861,
+            0.023153
+          ],
+          "fresnel": [
+            0.090842,
+            0.057805,
+            0.019382
+          ],
+          "gloss": 0.273,
+          "dust": [
+            0.009134,
+            0.004777,
+            0.002125
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        5.05532,
+        2.49792,
+        1.03089,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 2,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/tempest/textures/mb2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/tempest/textures/mb2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/tempest/textures/tempest_a0_bb9247_rmpg.png",
+        "dirt": "res://assets/sof_ships/tempest/textures/mb2_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.5005,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.005,
+            8.0,
+            0.0005
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.023153,
+            0.020289,
+            0.019382
+          ],
+          "fresnel": [
+            0.030713,
+            0.046665,
+            0.07036
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.021219,
+            0.017642,
+            0.012983
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.132868,
+            0.052861,
+            0.023153
+          ],
+          "fresnel": [
+            0.090842,
+            0.057805,
+            0.019382
+          ],
+          "gloss": 0.273,
+          "dust": [
+            0.009134,
+            0.004777,
+            0.002125
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        1.6947,
+        0.83406,
+        0.41825,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_sails",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadsailsv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/tempest/textures/mb2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/tempest/textures/mb2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/tempest/textures/tempest_a0_bb9247_rmpg.png",
+        "dirt": "res://assets/sof_ships/tempest/textures/mb2_t1_d_dirt.png",
+        "sails_detail": "res://assets/sof_ships/tempest/textures/minmatar_sail_pattern_t1_double_sails_detail.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.5005,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.023153,
+            0.020289,
+            0.019382
+          ],
+          "fresnel": [
+            0.030713,
+            0.046665,
+            0.07036
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.021219,
+            0.017642,
+            0.012983
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.002428,
+            0.002732,
+            0.003676
+          ],
+          "fresnel": [
+            0.021219,
+            0.027321,
+            0.033105
+          ],
+          "gloss": 0.819,
+          "dust": [
+            0.033105,
+            0.025187,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {
+        "SailsDetailData": [
+          32.0,
+          0.0,
+          1.0,
+          0.65
+        ]
+      }
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "204_tempest_justice",
+      "name": "Tempest Justice",
+      "skin_id": 204,
+      "path": "res://assets/sof_ships/tempest/skins/204_tempest_justice.json"
+    },
+    {
+      "id": "205_tempest_krusual",
+      "name": "Tempest Krusual",
+      "skin_id": 205,
+      "path": "res://assets/sof_ships/tempest/skins/205_tempest_krusual.json"
+    },
+    {
+      "id": "206_tempest_nefantar",
+      "name": "Tempest Nefantar",
+      "skin_id": 206,
+      "path": "res://assets/sof_ships/tempest/skins/206_tempest_nefantar.json"
+    },
+    {
+      "id": "1102_tempest_krusual_serenity_only",
+      "name": "Tempest Krusual Serenity Only",
+      "skin_id": 1102,
+      "path": "res://assets/sof_ships/tempest/skins/1102_tempest_krusual_serenity_only.json"
+    },
+    {
+      "id": "1103_tempest_nefantar_serenity_only",
+      "name": "Tempest Nefantar Serenity Only",
+      "skin_id": 1103,
+      "path": "res://assets/sof_ships/tempest/skins/1103_tempest_nefantar_serenity_only.json"
+    },
+    {
+      "id": "2060_tempest_valklear_glory",
+      "name": "Tempest Valklear Glory",
+      "skin_id": 2060,
+      "path": "res://assets/sof_ships/tempest/skins/2060_tempest_valklear_glory.json"
+    },
+    {
+      "id": "2107_tempest_blue_tiger",
+      "name": "Tempest Blue Tiger",
+      "skin_id": 2107,
+      "path": "res://assets/sof_ships/tempest/skins/2107_tempest_blue_tiger.json"
+    },
+    {
+      "id": "2665_tempest_blue_tiger_serenity_only",
+      "name": "Tempest Blue Tiger Serenity Only",
+      "skin_id": 2665,
+      "path": "res://assets/sof_ships/tempest/skins/2665_tempest_blue_tiger_serenity_only.json"
+    }
+  ]
+}

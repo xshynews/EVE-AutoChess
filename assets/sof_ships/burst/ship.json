@@ -1,0 +1,843 @@
+{
+  "schema_version": 1,
+  "id": "burst",
+  "type_id": 599,
+  "graphic_id": 306,
+  "faction_id": 500002,
+  "sof_hull": "mf6_t1",
+  "sof_faction": "minmatarbase",
+  "sof_race": "minmatar",
+  "dna": "mf6_t1:minmatarbase:minmatar",
+  "hull_glb": "res://assets/sof_ships/burst/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -47.8581,
+    -9.6098,
+    -37.8231
+  ],
+  "bounds_max": [
+    57.8998,
+    8.3016,
+    86.4782
+  ],
+  "dims": [
+    105.7579,
+    17.9114,
+    124.3013
+  ],
+  "max_dim": 124.3013,
+  "ellipsoid_center": [
+    4.5,
+    -1.2,
+    23.0
+  ],
+  "ellipsoid_radius": [
+    61.0,
+    22.0,
+    78.0
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": false,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 16,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 4229,
+      "materialName": "m0_a1"
+    },
+    {
+      "surfaceIndex": 2,
+      "materialIndex": 2,
+      "groupIndex": 2,
+      "triCount": 231,
+      "materialName": "m0_a2"
+    },
+    {
+      "surfaceIndex": 3,
+      "materialIndex": 3,
+      "groupIndex": 3,
+      "triCount": 16,
+      "materialName": "m0_a3"
+    },
+    {
+      "surfaceIndex": 4,
+      "materialIndex": 4,
+      "groupIndex": 4,
+      "triCount": 16,
+      "materialName": "m0_a4"
+    },
+    {
+      "surfaceIndex": 5,
+      "materialIndex": 5,
+      "groupIndex": 5,
+      "triCount": 6,
+      "materialName": "m0_a5"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/burst/textures/mf6_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/burst/textures/mf6_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/burst/textures/burst_a0_bfcdd0_rmpg.png",
+        "dirt": "res://assets/sof_ships/burst/textures/mf6_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.5005,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.023153,
+            0.020289,
+            0.019382
+          ],
+          "fresnel": [
+            0.030713,
+            0.046665,
+            0.07036
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.021219,
+            0.017642,
+            0.012983
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.132868,
+            0.052861,
+            0.023153
+          ],
+          "fresnel": [
+            0.090842,
+            0.057805,
+            0.019382
+          ],
+          "gloss": 0.273,
+          "dust": [
+            0.009134,
+            0.004777,
+            0.002125
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        5.05532,
+        2.49792,
+        1.03089,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 2,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/burst/textures/mf6_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/burst/textures/mf6_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/burst/textures/burst_a0_bfcdd0_rmpg.png",
+        "dirt": "res://assets/sof_ships/burst/textures/mf6_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.5005,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.023153,
+            0.020289,
+            0.019382
+          ],
+          "fresnel": [
+            0.030713,
+            0.046665,
+            0.07036
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.021219,
+            0.017642,
+            0.012983
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.132868,
+            0.052861,
+            0.023153
+          ],
+          "fresnel": [
+            0.090842,
+            0.057805,
+            0.019382
+          ],
+          "gloss": 0.273,
+          "dust": [
+            0.009134,
+            0.004777,
+            0.002125
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        1.6947,
+        0.83406,
+        0.41825,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 5,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_glass",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadglassv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/burst/textures/mf6_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/burst/textures/mf6_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/burst/textures/burst_a0_bfcdd0_rmpg.png",
+        "dirt": "res://assets/sof_ships/burst/textures/mf6_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.5005,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.023153,
+            0.020289,
+            0.019382
+          ],
+          "fresnel": [
+            0.030713,
+            0.046665,
+            0.07036
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.021219,
+            0.017642,
+            0.012983
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.005605,
+            0.003676,
+            0.002732
+          ],
+          "fresnel": [
+            0.527115,
+            0.124772,
+            0.022174
+          ],
+          "gloss": 0.819,
+          "dust": [
+            0.033105,
+            0.025187,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        0.48726,
+        0.12182,
+        0.0203,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_sails",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadsailsv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/burst/textures/mf6_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/burst/textures/mf6_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/burst/textures/burst_a0_bfcdd0_rmpg.png",
+        "dirt": "res://assets/sof_ships/burst/textures/mf6_t1_d_dirt.png",
+        "sails_detail": "res://assets/sof_ships/burst/textures/minmatar_sail_pattern_t1_sails_detail.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.5005,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.023153,
+            0.020289,
+            0.019382
+          ],
+          "fresnel": [
+            0.030713,
+            0.046665,
+            0.07036
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.021219,
+            0.017642,
+            0.012983
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.002428,
+            0.002732,
+            0.003676
+          ],
+          "fresnel": [
+            0.021219,
+            0.027321,
+            0.033105
+          ],
+          "gloss": 0.819,
+          "dust": [
+            0.033105,
+            0.025187,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {
+        "SailsDetailData": [
+          32.0,
+          0.0,
+          0.15,
+          0.65
+        ]
+      }
+    },
+    {
+      "area_index": 3,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_sails",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadsailsv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/burst/textures/mf6_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/burst/textures/mf6_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/burst/textures/burst_a0_bfcdd0_rmpg.png",
+        "dirt": "res://assets/sof_ships/burst/textures/mf6_t1_d_dirt.png",
+        "sails_detail": "res://assets/sof_ships/burst/textures/minmatar_sail_pattern_t1_sails_detail.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.5005,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.023153,
+            0.020289,
+            0.019382
+          ],
+          "fresnel": [
+            0.030713,
+            0.046665,
+            0.07036
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.021219,
+            0.017642,
+            0.012983
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.002428,
+            0.002732,
+            0.003676
+          ],
+          "fresnel": [
+            0.021219,
+            0.027321,
+            0.033105
+          ],
+          "gloss": 0.819,
+          "dust": [
+            0.033105,
+            0.025187,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {
+        "SailsDetailData": [
+          46.0,
+          0.0,
+          0.15,
+          0.65
+        ]
+      }
+    },
+    {
+      "area_index": 4,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_sails",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadsailsv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/burst/textures/mf6_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/burst/textures/mf6_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/burst/textures/burst_a0_bfcdd0_rmpg.png",
+        "dirt": "res://assets/sof_ships/burst/textures/mf6_t1_d_dirt.png",
+        "sails_detail": "res://assets/sof_ships/burst/textures/minmatar_sail_pattern_t1_sails_detail.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.5005,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.023153,
+            0.020289,
+            0.019382
+          ],
+          "fresnel": [
+            0.030713,
+            0.046665,
+            0.07036
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.021219,
+            0.017642,
+            0.012983
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.002428,
+            0.002732,
+            0.003676
+          ],
+          "fresnel": [
+            0.021219,
+            0.027321,
+            0.033105
+          ],
+          "gloss": 0.819,
+          "dust": [
+            0.033105,
+            0.025187,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {
+        "SailsDetailData": [
+          32.0,
+          0.0,
+          0.15,
+          0.65
+        ]
+      }
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "1745_burst_justice",
+      "name": "Burst Justice",
+      "skin_id": 1745,
+      "path": "res://assets/sof_ships/burst/skins/1745_burst_justice.json"
+    },
+    {
+      "id": "2029_burst_valklear_glory",
+      "name": "Burst Valklear Glory",
+      "skin_id": 2029,
+      "path": "res://assets/sof_ships/burst/skins/2029_burst_valklear_glory.json"
+    },
+    {
+      "id": "2076_burst_blue_tiger",
+      "name": "Burst Blue Tiger",
+      "skin_id": 2076,
+      "path": "res://assets/sof_ships/burst/skins/2076_burst_blue_tiger.json"
+    },
+    {
+      "id": "2405_burst_justice_serenity_only",
+      "name": "Burst Justice Serenity Only",
+      "skin_id": 2405,
+      "path": "res://assets/sof_ships/burst/skins/2405_burst_justice_serenity_only.json"
+    },
+    {
+      "id": "2634_burst_blue_tiger_serenity_only",
+      "name": "Burst Blue Tiger Serenity Only",
+      "skin_id": 2634,
+      "path": "res://assets/sof_ships/burst/skins/2634_burst_blue_tiger_serenity_only.json"
+    },
+    {
+      "id": "2681_burst_valklear_glory_serenity_only",
+      "name": "Burst Valklear Glory Serenity Only",
+      "skin_id": 2681,
+      "path": "res://assets/sof_ships/burst/skins/2681_burst_valklear_glory_serenity_only.json"
+    },
+    {
+      "id": "2809_burst_tronhadar_ink",
+      "name": "Burst Tronhadar Ink",
+      "skin_id": 2809,
+      "path": "res://assets/sof_ships/burst/skins/2809_burst_tronhadar_ink.json"
+    },
+    {
+      "id": "2913_burst_tronhadar_ink_serenity_only",
+      "name": "Burst Tronhadar Ink Serenity Only",
+      "skin_id": 2913,
+      "path": "res://assets/sof_ships/burst/skins/2913_burst_tronhadar_ink_serenity_only.json"
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "gender": "female",
+  "respath": "dependants/hood/robeam1",
+  "category": "dependants",
+  "group": "hood",
+  "colorize": false,
+  "maps": {
+    "d": {
+      "head": {
+        "l8": false,
+        "l8a8": false,
+        "cutout": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/female/dependants/hood__robeam1/textures/comp_head_d.png"
+      }
+    }
+  },
+  "meshes": [
+    {
+      "name": "Hood_Down_BodyUvShape",
+      "node_name": "Hood_Down_BodyUvShape",
+      "glb": "res://assets/paperdoll/parts/female/dependants/hood__robeam1/mesh.glb",
+      "source_mesh_index": 0,
+      "surfaces": [
+        {
+          "surfaceIndex": 0,
+          "materialIndex": 0,
+          "groupIndex": 0,
+          "triCount": 591,
+          "materialName": "m0_a0"
+        }
+      ],
+      "morph_names": [],
+      "areas": [
+        {
+          "batch": "opaque",
+          "name": "Hood_Down_BodyUvShape",
+          "index": 0,
+          "count": 1,
+          "effect_name": "C_Standard_Robe1",
+          "effect_path": "res:/graphics/effect/managed/interior/avatar/skinnedavatarbrdflinear.fx",
+          "params": {
+            "TransformUV0": [
+              0,
+              0,
+              0.5,
+              1
+            ],
+            "CutMaskInfluence": 0,
+            "MaterialSpecularCurve": [
+              400,
+              50,
+              0.5,
+              0
+            ],
+            "MaterialSpecularFactors": [
+              3,
+              6,
+              0,
+              0
+            ],
+            "FresnelFactors": [
+              1,
+              1,
+              0.6000000238418579,
+              0
+            ],
+            "MaterialLibraryID": [
+              14,
+              0,
+              0,
+              0
+            ],
+            "FilmicMappingParams1": [
+              0.2199999988079071,
+              0.30000001192092896,
+              0.10000000149011612,
+              0.20000000298023224
+            ],
+            "FilmicMappingParams2": [
+              0.009999999776482582,
+              0.30000001192092896,
+              1,
+              1
+            ]
+          },
+          "extra_textures": {}
+        }
+      ]
+    }
+  ],
+  "color_variations": {},
+  "metadata": {
+    "hidesBootShin": false,
+    "swapTops": false,
+    "swapBottom": false,
+    "swapSocks": false
+  }
+}

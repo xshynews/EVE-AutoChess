@@ -1,0 +1,359 @@
+{
+  "schema_version": 1,
+  "id": "augoror",
+  "type_id": 625,
+  "graphic_id": 58,
+  "faction_id": 500003,
+  "sof_hull": "ac3_t1",
+  "sof_faction": "amarrbase",
+  "sof_race": "amarr",
+  "dna": "ac3_t1:amarrbase:amarr",
+  "hull_glb": "res://assets/sof_ships/augoror/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -38.3172,
+    -63.0213,
+    -99.4543
+  ],
+  "bounds_max": [
+    38.3172,
+    47.7744,
+    75.0516
+  ],
+  "dims": [
+    76.6344,
+    110.7957,
+    174.5059
+  ],
+  "max_dim": 174.5059,
+  "ellipsoid_center": [
+    0.0,
+    -10.0,
+    -15.0
+  ],
+  "ellipsoid_radius": [
+    58.1992,
+    80.0,
+    128.0382
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": false,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 5422,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 200,
+      "materialName": "m0_a1"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/augoror/textures/ac3_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/augoror/textures/ac3_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/augoror/textures/augoror_a0_6807bf_rmpg.png",
+        "dirt": "res://assets/sof_ships/augoror/textures/ac3_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.780392,
+            0.65098,
+            0.513726
+          ],
+          "fresnel": [
+            0.187821,
+            0.201556,
+            0.223228
+          ],
+          "gloss": 0.348348,
+          "dust": [
+            0.088656,
+            0.06301,
+            0.046665
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            1.0,
+            0.708376,
+            0.361307
+          ],
+          "gloss": 0.7826,
+          "dust": [
+            0.007843,
+            0.003922,
+            0.003922
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        3.72062,
+        4.91585,
+        3.72062,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/augoror/textures/ac3_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/augoror/textures/ac3_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/augoror/textures/augoror_a0_6807bf_rmpg.png",
+        "dirt": "res://assets/sof_ships/augoror/textures/ac3_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.780392,
+            0.65098,
+            0.513726
+          ],
+          "fresnel": [
+            0.187821,
+            0.201556,
+            0.223228
+          ],
+          "gloss": 0.348348,
+          "dust": [
+            0.088656,
+            0.06301,
+            0.046665
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            1.0,
+            0.708376,
+            0.361307
+          ],
+          "gloss": 0.7826,
+          "dust": [
+            0.007843,
+            0.003922,
+            0.003922
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        1.56863,
+        3.37255,
+        4.96078,
+        1.0
+      ],
+      "extra_vectors": {}
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "101_augoror_ardishapur",
+      "name": "Augoror Ardishapur",
+      "skin_id": 101,
+      "path": "res://assets/sof_ships/augoror/skins/101_augoror_ardishapur.json"
+    },
+    {
+      "id": "102_augoror_khanid",
+      "name": "Augoror Khanid",
+      "skin_id": 102,
+      "path": "res://assets/sof_ships/augoror/skins/102_augoror_khanid.json"
+    },
+    {
+      "id": "1016_augoror_khanid_serenity_only",
+      "name": "Augoror Khanid Serenity Only",
+      "skin_id": 1016,
+      "path": "res://assets/sof_ships/augoror/skins/1016_augoror_khanid_serenity_only.json"
+    },
+    {
+      "id": "1019_augoror_ardishapur_serenity_only",
+      "name": "Augoror Ardishapur Serenity Only",
+      "skin_id": 1019,
+      "path": "res://assets/sof_ships/augoror/skins/1019_augoror_ardishapur_serenity_only.json"
+    },
+    {
+      "id": "1611_augoror_eom",
+      "name": "Augoror EoM",
+      "skin_id": 1611,
+      "path": "res://assets/sof_ships/augoror/skins/1611_augoror_eom.json"
+    },
+    {
+      "id": "2204_augoror_raata_sunset",
+      "name": "Augoror Raata Sunset",
+      "skin_id": 2204,
+      "path": "res://assets/sof_ships/augoror/skins/2204_augoror_raata_sunset.json"
+    },
+    {
+      "id": "2466_augoror_eom_serenity_only",
+      "name": "Augoror EoM Serenity Only",
+      "skin_id": 2466,
+      "path": "res://assets/sof_ships/augoror/skins/2466_augoror_eom_serenity_only.json"
+    },
+    {
+      "id": "2558_augoror_raata_sunset_serenity_only",
+      "name": "Augoror Raata Sunset Serenity Only",
+      "skin_id": 2558,
+      "path": "res://assets/sof_ships/augoror/skins/2558_augoror_raata_sunset_serenity_only.json"
+    }
+  ]
+}

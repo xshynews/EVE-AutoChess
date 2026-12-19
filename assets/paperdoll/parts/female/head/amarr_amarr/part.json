@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "gender": "female",
+  "respath": "head/amarr_amarr",
+  "category": "head",
+  "group": "",
+  "colorize": false,
+  "maps": {},
+  "meshes": [],
+  "color_variations": {},
+  "metadata": {
+    "hidesBootShin": false,
+    "swapTops": false,
+    "swapBottom": false,
+    "swapSocks": false,
+    "dependantModifiers": [
+      "archetypes/aashape###1.2",
+      "accessories/browbase/aa",
+      "head/head_generic"
+    ]
+  }
+}

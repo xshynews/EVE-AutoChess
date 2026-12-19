@@ -1,0 +1,359 @@
+{
+  "schema_version": 1,
+  "id": "corax",
+  "type_id": 32876,
+  "graphic_id": 20200,
+  "faction_id": 500001,
+  "sof_hull": "cde2_t1",
+  "sof_faction": "caldaribase",
+  "sof_race": "caldari",
+  "dna": "cde2_t1:caldaribase:caldari",
+  "hull_glb": "res://assets/sof_ships/corax/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -42.8404,
+    -19.7192,
+    -128.1866
+  ],
+  "bounds_max": [
+    55.3013,
+    33.9022,
+    129.9777
+  ],
+  "dims": [
+    98.1417,
+    53.6215,
+    258.1642
+  ],
+  "max_dim": 258.1642,
+  "ellipsoid_center": [
+    5.0,
+    9.0,
+    6.0
+  ],
+  "ellipsoid_radius": [
+    53.0,
+    50.0,
+    145.0
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": false,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 6322,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 87,
+      "materialName": "m0_a1"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/corax/textures/cde2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/corax/textures/cde2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/corax/textures/corax_a0_4b2cd7_rmpg.png",
+        "dirt": "res://assets/sof_ships/corax/textures/cde2_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.007499,
+            0.007499,
+            0.007499
+          ],
+          "fresnel": [
+            0.027321,
+            0.028426,
+            0.028426
+          ],
+          "gloss": 0.728,
+          "dust": [
+            0.027321,
+            0.022174,
+            0.013702
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.057805,
+            0.072272,
+            0.078187
+          ],
+          "fresnel": [
+            0.068478,
+            0.072272,
+            0.076185
+          ],
+          "gloss": 0.637,
+          "dust": [
+            0.048172,
+            0.040915,
+            0.03434
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.799103,
+            0.799103,
+            0.799103
+          ],
+          "fresnel": [
+            0.191202,
+            0.191202,
+            0.191202
+          ],
+          "gloss": 0.546,
+          "dust": [
+            0.12549,
+            0.12549,
+            0.109804
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        2.72565,
+        4.49062,
+        5.69705,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/corax/textures/cde2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/corax/textures/cde2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/corax/textures/corax_a0_4b2cd7_rmpg.png",
+        "dirt": "res://assets/sof_ships/corax/textures/cde2_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.007499,
+            0.007499,
+            0.007499
+          ],
+          "fresnel": [
+            0.027321,
+            0.028426,
+            0.028426
+          ],
+          "gloss": 0.728,
+          "dust": [
+            0.027321,
+            0.022174,
+            0.013702
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.057805,
+            0.072272,
+            0.078187
+          ],
+          "fresnel": [
+            0.068478,
+            0.072272,
+            0.076185
+          ],
+          "gloss": 0.637,
+          "dust": [
+            0.048172,
+            0.040915,
+            0.03434
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.799103,
+            0.799103,
+            0.799103
+          ],
+          "fresnel": [
+            0.191202,
+            0.191202,
+            0.191202
+          ],
+          "gloss": 0.546,
+          "dust": [
+            0.12549,
+            0.12549,
+            0.109804
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.65885,
+        1.22561,
+        1.80653,
+        1.0
+      ],
+      "extra_vectors": {}
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "1697_corax_wiyrkomi",
+      "name": "Corax Wiyrkomi",
+      "skin_id": 1697,
+      "path": "res://assets/sof_ships/corax/skins/1697_corax_wiyrkomi.json"
+    },
+    {
+      "id": "1931_corax_raata_sunset",
+      "name": "Corax Raata Sunset",
+      "skin_id": 1931,
+      "path": "res://assets/sof_ships/corax/skins/1931_corax_raata_sunset.json"
+    },
+    {
+      "id": "1995_corax_blue_tiger",
+      "name": "Corax Blue Tiger",
+      "skin_id": 1995,
+      "path": "res://assets/sof_ships/corax/skins/1995_corax_blue_tiger.json"
+    },
+    {
+      "id": "2355_corax_wiyrkomi_serenity_only",
+      "name": "Corax Wiyrkomi Serenity Only",
+      "skin_id": 2355,
+      "path": "res://assets/sof_ships/corax/skins/2355_corax_wiyrkomi_serenity_only.json"
+    },
+    {
+      "id": "2508_corax_raata_sunset_serenity_only",
+      "name": "Corax Raata Sunset Serenity Only",
+      "skin_id": 2508,
+      "path": "res://assets/sof_ships/corax/skins/2508_corax_raata_sunset_serenity_only.json"
+    },
+    {
+      "id": "2600_corax_blue_tiger_serenity_only",
+      "name": "Corax Blue Tiger Serenity Only",
+      "skin_id": 2600,
+      "path": "res://assets/sof_ships/corax/skins/2600_corax_blue_tiger_serenity_only.json"
+    },
+    {
+      "id": "2873_corax_matigu_seabeast",
+      "name": "Corax Matigu Seabeast",
+      "skin_id": 2873,
+      "path": "res://assets/sof_ships/corax/skins/2873_corax_matigu_seabeast.json"
+    },
+    {
+      "id": "3017_corax_matigu_seabeast_serenity_only",
+      "name": "Corax Matigu Seabeast Serenity Only",
+      "skin_id": 3017,
+      "path": "res://assets/sof_ships/corax/skins/3017_corax_matigu_seabeast_serenity_only.json"
+    }
+  ]
+}

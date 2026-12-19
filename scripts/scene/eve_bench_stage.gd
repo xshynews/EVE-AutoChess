@@ -162,6 +162,11 @@ func update_fleet(entries: Array) -> void:
 			# 没有 3D 资产的船（理论上 52/52 都有）—— 留一个空节点，
 			# 不画占位方块：备战席上出现一个陌生几何体比什么都不放更糟。
 			continue
+		if model.has_meta(&"sof_canonical_axes"):
+			# SOF 原生模型统一为舰艏 +Z、船背 +Y；旧 ships3d 模型的长轴沿 +X，
+			# 而 _bench_basis() 直接把模型局部 +X 对到屏幕横向。这里绕 Y 转 +90°，
+			# 让 SOF 舰艏也朝屏幕右前方，避免备战席全部变成“正面怼脸”的短船。
+			model.basis = Basis(Vector3.UP, PI * 0.5)
 		holder.add_child(model)
 		holder.set_meta(&"ship_key", StringName(k))
 		holder.set_meta(&"dim_m", EveShipModel.max_dim_m(StringName(k)))

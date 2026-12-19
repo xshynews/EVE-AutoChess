@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "id": "1025_apocalypse_khanid_serenity_only",
+  "name": "Apocalypse Khanid Serenity Only",
+  "kind": "first_party",
+  "skin_id": 1025,
+  "skin_material_id": 4,
+  "material_set_id": 4,
+  "ship_ids": [
+    "apocalypse"
+  ],
+  "dna": "ab1_t1:khanid:amarr:material?none;none;none;none",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    2.49491,
+    4.35325,
+    4.85911,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.002732,
+        0.002732,
+        0.002732
+      ],
+      "fresnel": [
+        0.009134,
+        0.009134,
+        0.009134
+      ],
+      "gloss": 0.6825,
+      "dust": [
+        0.012983,
+        0.009134,
+        0.006995
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.021219,
+        0.021219,
+        0.021219
+      ],
+      "fresnel": [
+        0.056128,
+        0.066626,
+        0.08022
+      ],
+      "gloss": 0.728,
+      "dust": [
+        0.019382,
+        0.0185,
+        0.014444
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.015209,
+        0.015209,
+        0.014444
+      ],
+      "fresnel": [
+        0.011612,
+        0.011612,
+        0.011612
+      ],
+      "gloss": 0.5915,
+      "dust": [
+        0.008568,
+        0.008023,
+        0.007499
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.015209,
+        0.011612,
+        0.008568
+      ],
+      "fresnel": [
+        0.871367,
+        0.871367,
+        0.871367
+      ],
+      "gloss": 0.728,
+      "dust": [
+        0.029557,
+        0.027321,
+        0.020289
+      ]
+    }
+  },
+  "patterns": []
+}

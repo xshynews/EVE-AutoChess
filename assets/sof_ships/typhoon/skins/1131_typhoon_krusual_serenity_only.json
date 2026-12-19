@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "id": "1131_typhoon_krusual_serenity_only",
+  "name": "Typhoon Krusual Serenity Only",
+  "kind": "first_party",
+  "skin_id": 1131,
+  "skin_material_id": 22,
+  "material_set_id": 22,
+  "ship_ids": [
+    "typhoon"
+  ],
+  "dna": "mb1_t1:krusual:minmatar:material?none;none;none;none",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    5.18596,
+    2.63748,
+    1.14363,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.015209,
+        0.015209,
+        0.015209
+      ],
+      "fresnel": [
+        0.015996,
+        0.015996,
+        0.015996
+      ],
+      "gloss": 0.5824,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.031896,
+        0.031896,
+        0.031896
+      ],
+      "fresnel": [
+        0.095307,
+        0.095307,
+        0.095307
+      ],
+      "gloss": 0.728,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.001214,
+        0.000911,
+        0.000911
+      ],
+      "fresnel": [
+        0.01096,
+        0.002428,
+        0.002125
+      ],
+      "gloss": 0.819,
+      "dust": [
+        0.030713,
+        0.028426,
+        0.026241
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.029557,
+        0.015209,
+        0.012287
+      ],
+      "fresnel": [
+        0.039546,
+        0.011612,
+        0.006512
+      ],
+      "gloss": 0.455,
+      "dust": [
+        0.009134,
+        0.007499,
+        0.005605
+      ]
+    }
+  },
+  "patterns": []
+}

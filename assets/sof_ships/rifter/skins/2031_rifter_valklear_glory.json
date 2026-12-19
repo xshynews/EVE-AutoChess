@@ -1,0 +1,155 @@
+{
+  "schema_version": 1,
+  "id": "2031_rifter_valklear_glory",
+  "name": "Rifter Valklear Glory",
+  "kind": "first_party",
+  "skin_id": 2031,
+  "skin_material_id": 69,
+  "material_set_id": 76,
+  "ship_ids": [
+    "rifter"
+  ],
+  "dna": "mf4_t1:minmatarbase:minmatar:material?grey_iron_metallic;grey_tin_metallic;grey_military_metallic;yellow_starburst_enamel:respathinsert?nefantar",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    5.05532,
+    2.49792,
+    1.03089,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.021219,
+        0.021219,
+        0.021219
+      ],
+      "fresnel": [
+        0.042311,
+        0.048172,
+        0.05448
+      ],
+      "gloss": 0.5915,
+      "dust": [
+        0.019382,
+        0.0185,
+        0.014444
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.015996,
+        0.015996,
+        0.015996
+      ],
+      "fresnel": [
+        0.246201,
+        0.250158,
+        0.254152
+      ],
+      "gloss": 0.5915,
+      "dust": [
+        0.03434,
+        0.025187,
+        0.019382
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.013702,
+        0.015996,
+        0.016807
+      ],
+      "fresnel": [
+        0.107023,
+        0.130137,
+        0.135633
+      ],
+      "gloss": 0.5096,
+      "dust": [
+        0.048172,
+        0.040915,
+        0.03434
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.651406,
+        0.381326,
+        0.015996
+      ],
+      "fresnel": [
+        0.040915,
+        0.040915,
+        0.040915
+      ],
+      "gloss": 0.637,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    }
+  },
+  "patterns": [],
+  "area_overrides": [
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/rifter/textures/mf4_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/rifter/textures/mf4_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/rifter/textures/rifter_s171_a0_33c20a_rmpg.png",
+        "dirt": "res://assets/sof_ships/rifter/textures/mf4_t1_d_dirt.png"
+      },
+      "area_index": 0
+    },
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/rifter/textures/mf4_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/rifter/textures/mf4_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/rifter/textures/rifter_s171_a0_33c20a_rmpg.png",
+        "dirt": "res://assets/sof_ships/rifter/textures/mf4_t1_d_dirt.png"
+      },
+      "area_index": 1
+    },
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/rifter/textures/mf4_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/rifter/textures/mf4_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/rifter/textures/rifter_s171_a0_33c20a_rmpg.png",
+        "dirt": "res://assets/sof_ships/rifter/textures/mf4_t1_d_dirt.png"
+      },
+      "area_index": 4
+    },
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/rifter/textures/mf4_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/rifter/textures/mf4_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/rifter/textures/rifter_s171_a0_33c20a_rmpg.png",
+        "dirt": "res://assets/sof_ships/rifter/textures/mf4_t1_d_dirt.png",
+        "sails_detail": "res://assets/sof_ships/rifter/textures/minmatar_sail_pattern_t1_sails_detail.png"
+      },
+      "area_index": 2
+    },
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/rifter/textures/mf4_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/rifter/textures/mf4_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/rifter/textures/rifter_s171_a0_33c20a_rmpg.png",
+        "dirt": "res://assets/sof_ships/rifter/textures/mf4_t1_d_dirt.png"
+      },
+      "area_index": 3
+    }
+  ]
+}

@@ -1,0 +1,359 @@
+{
+  "schema_version": 1,
+  "id": "brutix",
+  "type_id": 16229,
+  "graphic_id": 2383,
+  "faction_id": 500004,
+  "sof_hull": "gbc1_t1",
+  "sof_faction": "gallentebase",
+  "sof_race": "gallente",
+  "dna": "gbc1_t1:gallentebase:gallente",
+  "hull_glb": "res://assets/sof_ships/brutix/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -141.0625,
+    -110.0907,
+    -158.1572
+  ],
+  "bounds_max": [
+    141.0625,
+    85.8531,
+    208.5408
+  ],
+  "dims": [
+    282.125,
+    195.9439,
+    366.698
+  ],
+  "max_dim": 366.698,
+  "ellipsoid_center": [
+    0.0,
+    -10.0,
+    25.0
+  ],
+  "ellipsoid_radius": [
+    209.0,
+    137.5,
+    271.7
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": false,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 6280,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 350,
+      "materialName": "m0_a1"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/brutix/textures/gbc1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/brutix/textures/gbc1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/brutix/textures/brutix_a0_afced8_rmpg.png",
+        "dirt": "res://assets/sof_ships/brutix/textures/gbc1_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            0.806952,
+            0.806952,
+            0.806952
+          ],
+          "gloss": 0.810446,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.015209,
+            0.015209,
+            0.014444
+          ],
+          "fresnel": [
+            0.011612,
+            0.011612,
+            0.011612
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.008568,
+            0.008023,
+            0.007499
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.004025,
+            0.01096,
+            0.006995
+          ],
+          "fresnel": [
+            0.057805,
+            0.074214,
+            0.07036
+          ],
+          "gloss": 0.5824,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        3.04124,
+        4.54966,
+        3.79533,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/brutix/textures/gbc1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/brutix/textures/gbc1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/brutix/textures/brutix_a0_afced8_rmpg.png",
+        "dirt": "res://assets/sof_ships/brutix/textures/gbc1_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            0.806952,
+            0.806952,
+            0.806952
+          ],
+          "gloss": 0.810446,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.015209,
+            0.015209,
+            0.014444
+          ],
+          "fresnel": [
+            0.011612,
+            0.011612,
+            0.011612
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.008568,
+            0.008023,
+            0.007499
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.004025,
+            0.01096,
+            0.006995
+          ],
+          "fresnel": [
+            0.057805,
+            0.074214,
+            0.07036
+          ],
+          "gloss": 0.5824,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.48811,
+        1.27559,
+        1.09438,
+        1.0
+      ],
+      "extra_vectors": {}
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "17_brutix_inner_zone_shipping",
+      "name": "Brutix Inner Zone Shipping",
+      "skin_id": 17,
+      "path": "res://assets/sof_ships/brutix/skins/17_brutix_inner_zone_shipping.json"
+    },
+    {
+      "id": "18_brutix_intaki_syndicate",
+      "name": "Brutix Intaki Syndicate",
+      "skin_id": 18,
+      "path": "res://assets/sof_ships/brutix/skins/18_brutix_intaki_syndicate.json"
+    },
+    {
+      "id": "19_brutix_serpentis",
+      "name": "Brutix Serpentis",
+      "skin_id": 19,
+      "path": "res://assets/sof_ships/brutix/skins/19_brutix_serpentis.json"
+    },
+    {
+      "id": "222_brutix_roden",
+      "name": "Brutix Roden",
+      "skin_id": 222,
+      "path": "res://assets/sof_ships/brutix/skins/222_brutix_roden.json"
+    },
+    {
+      "id": "1100_brutix_serpentis_serenity_only",
+      "name": "Brutix Serpentis Serenity Only",
+      "skin_id": 1100,
+      "path": "res://assets/sof_ships/brutix/skins/1100_brutix_serpentis_serenity_only.json"
+    },
+    {
+      "id": "1101_brutix_intaki_syndicate_serenity_only",
+      "name": "Brutix Intaki Syndicate Serenity Only",
+      "skin_id": 1101,
+      "path": "res://assets/sof_ships/brutix/skins/1101_brutix_intaki_syndicate_serenity_only.json"
+    },
+    {
+      "id": "2259_brutix_valimor_legacy",
+      "name": "Brutix Valimor Legacy",
+      "skin_id": 2259,
+      "path": "res://assets/sof_ships/brutix/skins/2259_brutix_valimor_legacy.json"
+    },
+    {
+      "id": "2403_brutix_roden_serenity_only",
+      "name": "Brutix Roden Serenity Only",
+      "skin_id": 2403,
+      "path": "res://assets/sof_ships/brutix/skins/2403_brutix_roden_serenity_only.json"
+    }
+  ]
+}

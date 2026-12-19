@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "id": "201_dominix_serenity_yc117",
+  "name": "Dominix Serenity YC117",
+  "kind": "first_party",
+  "skin_id": 201,
+  "skin_material_id": 50,
+  "material_set_id": 46,
+  "ship_ids": [
+    "dominix"
+  ],
+  "dna": "gb1_t1:serenity:gallente:material?grey_steel_brushed;black_onyx_brushed;black_uranium_metallic;black_satin_coated",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    4.85659,
+    2.92114,
+    1.37713,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.052861,
+        0.057805,
+        0.061246
+      ],
+      "fresnel": [
+        0.411765,
+        0.439216,
+        0.482353
+      ],
+      "gloss": 0.6825,
+      "dust": [
+        0.06301,
+        0.06301,
+        0.06301
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.002732,
+        0.002732,
+        0.002732
+      ],
+      "fresnel": [
+        0.009134,
+        0.009134,
+        0.009134
+      ],
+      "gloss": 0.6825,
+      "dust": [
+        0.012983,
+        0.009134,
+        0.006995
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.006049,
+        0.006049,
+        0.006049
+      ],
+      "fresnel": [
+        0.022174,
+        0.024158,
+        0.024158
+      ],
+      "gloss": 0.637,
+      "dust": [
+        0.030713,
+        0.029557,
+        0.028426
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.007499,
+        0.007499,
+        0.007499
+      ],
+      "fresnel": [
+        0.056128,
+        0.056128,
+        0.056128
+      ],
+      "gloss": 0.819,
+      "dust": [
+        0.027321,
+        0.022174,
+        0.013702
+      ]
+    }
+  },
+  "patterns": [],
+  "area_overrides": [
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/dominix/textures/gb1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/dominix/textures/gb1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/dominix/textures/dominix_s201_a0_333136_rmpg.png",
+        "dirt": "res://assets/sof_ships/dominix/textures/gb1_t1_d_dirt.png"
+      },
+      "area_index": 0
+    },
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/dominix/textures/gb1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/dominix/textures/gb1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/dominix/textures/dominix_s201_a0_333136_rmpg.png",
+        "dirt": "res://assets/sof_ships/dominix/textures/gb1_t1_d_dirt.png"
+      },
+      "area_index": 1
+    },
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/dominix/textures/gb1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/dominix/textures/gb1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/dominix/textures/dominix_s201_a0_333136_rmpg.png",
+        "dirt": "res://assets/sof_ships/dominix/textures/gb1_t1_d_dirt.png"
+      },
+      "area_index": 2
+    }
+  ]
+}

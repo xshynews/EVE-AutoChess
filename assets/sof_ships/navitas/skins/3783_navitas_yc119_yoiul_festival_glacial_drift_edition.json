@@ -1,0 +1,196 @@
+{
+  "schema_version": 1,
+  "id": "3783_navitas_yc119_yoiul_festival_glacial_drift_edition",
+  "name": "Navitas YC119 Yoiul Festival 'Glacial Drift' Edition",
+  "kind": "first_party",
+  "skin_id": 3783,
+  "skin_material_id": 138,
+  "material_set_id": 172,
+  "ship_ids": [
+    "navitas"
+  ],
+  "dna": "gf2_t1:gallentebase:gallente:material?chrome_metallic;grey_gunmetal_brushed;grey_darksteel_brushed;white_bone_enamel:respathinsert?none:pattern?glacialdrift_gallente;blue_lapis_polished;blue_cobalt_enamel",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    3.04124,
+    4.54966,
+    3.79533,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "fresnel": [
+        0.806952,
+        0.806952,
+        0.806952
+      ],
+      "gloss": 0.810446,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.015209,
+        0.015209,
+        0.015209
+      ],
+      "fresnel": [
+        0.015996,
+        0.015996,
+        0.015996
+      ],
+      "gloss": 0.5824,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.039546,
+        0.038204,
+        0.038204
+      ],
+      "fresnel": [
+        0.171441,
+        0.165132,
+        0.165132
+      ],
+      "gloss": 0.5733,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.921582,
+        0.896269,
+        0.799103
+      ],
+      "fresnel": [
+        0.097587,
+        0.097587,
+        0.097587
+      ],
+      "gloss": 0.5005,
+      "dust": [
+        0.068478,
+        0.052861,
+        0.042311
+      ]
+    }
+  },
+  "patterns": [
+    {
+      "texture": "res://assets/sof_ships/_shared/patterns/gradient_6eeddc.png",
+      "material": {
+        "diffuse": [
+          0.006995,
+          0.017642,
+          0.040915
+        ],
+        "fresnel": [
+          0.084376,
+          0.14996,
+          0.296138
+        ],
+        "gloss": 0.819
+      },
+      "target_areas": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "mirrored": false,
+      "projection_u": "clamp",
+      "projection_v": "clamp",
+      "clamp_uv": false,
+      "transform": {
+        "position": [
+          0.0,
+          4.8638,
+          -1.12494
+        ],
+        "rotation": [
+          0.706985,
+          0.0,
+          0.0,
+          0.707229
+        ],
+        "scaling": [
+          0.3693,
+          17.70135,
+          47.5587
+        ]
+      }
+    },
+    {
+      "texture": "res://assets/sof_ships/_shared/patterns/camo_angel_cb2ac7.png",
+      "material": {
+        "diffuse": [
+          0.017642,
+          0.049707,
+          0.104617
+        ],
+        "fresnel": [
+          0.016807,
+          0.022174,
+          0.027321
+        ],
+        "gloss": 0.5915
+      },
+      "target_areas": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "mirrored": true,
+      "projection_u": "clamp",
+      "projection_v": "clamp",
+      "clamp_uv": false,
+      "transform": {
+        "position": [
+          -5.286,
+          0.0,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.491395,
+          0.870937
+        ],
+        "scaling": [
+          10.8775,
+          10.8775,
+          10.8775
+        ]
+      }
+    }
+  ]
+}

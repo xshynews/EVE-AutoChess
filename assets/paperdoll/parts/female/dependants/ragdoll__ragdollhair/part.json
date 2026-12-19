@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "gender": "female",
+  "respath": "dependants/ragdoll/ragdollhair",
+  "category": "dependants",
+  "group": "ragdoll",
+  "colorize": false,
+  "maps": {},
+  "meshes": [
+    {
+      "name": "boxShape",
+      "node_name": "boxShape",
+      "glb": "res://assets/paperdoll/parts/female/dependants/ragdoll__ragdollhair/mesh.glb",
+      "source_mesh_index": 0,
+      "surfaces": [
+        {
+          "surfaceIndex": 0,
+          "materialIndex": 0,
+          "groupIndex": 0,
+          "triCount": 12,
+          "materialName": "m0_a0"
+        }
+      ],
+      "morph_names": [],
+      "areas": [
+        {
+          "batch": "opaque",
+          "name": "boxShape",
+          "index": 0,
+          "count": 1,
+          "effect_name": "lambert1",
+          "effect_path": "res:/Graphics/Effect/Managed/Interior/Avatar/SkinnedAvatarBRDF.fx",
+          "params": {
+            "TransformUV0": [
+              0,
+              0,
+              1,
+              1
+            ],
+            "MaterialSpecularCurve": [
+              0,
+              50,
+              0,
+              0
+            ],
+            "MaterialSpecularFactors": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "MaterialCutoutColor": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "MaterialLibraryID": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "PortraitShaderArtParams": [
+              0,
+              1,
+              1,
+              0
+            ],
+            "CutMaskInfluence": 0
+          },
+          "extra_textures": {}
+        }
+      ]
+    }
+  ],
+  "color_variations": {},
+  "metadata": {}
+}

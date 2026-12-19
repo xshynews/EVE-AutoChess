@@ -1,0 +1,359 @@
+{
+  "schema_version": 1,
+  "id": "apocalypse",
+  "type_id": 642,
+  "graphic_id": 296,
+  "faction_id": 500003,
+  "sof_hull": "ab1_t1",
+  "sof_faction": "amarrbase",
+  "sof_race": "amarr",
+  "dna": "ab1_t1:amarrbase:amarr",
+  "hull_glb": "res://assets/sof_ships/apocalypse/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -116.2758,
+    -201.4917,
+    -767.737
+  ],
+  "bounds_max": [
+    116.2758,
+    196.6772,
+    761.6101
+  ],
+  "dims": [
+    232.5516,
+    398.1689,
+    1529.3471
+  ],
+  "max_dim": 1529.3471,
+  "ellipsoid_center": [
+    0.0,
+    0.0,
+    -115.0
+  ],
+  "ellipsoid_radius": [
+    163.5325,
+    250.0,
+    968.765
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": false,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 11078,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 650,
+      "materialName": "m0_a1"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/apocalypse/textures/ab1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/apocalypse/textures/ab1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/apocalypse/textures/apocalypse_a0_fb0836_rmpg.png",
+        "dirt": "res://assets/sof_ships/apocalypse/textures/ab1_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.780392,
+            0.65098,
+            0.513726
+          ],
+          "fresnel": [
+            0.187821,
+            0.201556,
+            0.223228
+          ],
+          "gloss": 0.348348,
+          "dust": [
+            0.088656,
+            0.06301,
+            0.046665
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            1.0,
+            0.708376,
+            0.361307
+          ],
+          "gloss": 0.7826,
+          "dust": [
+            0.007843,
+            0.003922,
+            0.003922
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        3.72062,
+        4.91585,
+        3.72062,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/apocalypse/textures/ab1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/apocalypse/textures/ab1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/apocalypse/textures/apocalypse_a0_fb0836_rmpg.png",
+        "dirt": "res://assets/sof_ships/apocalypse/textures/ab1_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.780392,
+            0.65098,
+            0.513726
+          ],
+          "fresnel": [
+            0.187821,
+            0.201556,
+            0.223228
+          ],
+          "gloss": 0.348348,
+          "dust": [
+            0.088656,
+            0.06301,
+            0.046665
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ],
+          "heat_glow": [
+            1.0,
+            0.005,
+            8.0,
+            0.0005
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            1.0,
+            0.708376,
+            0.361307
+          ],
+          "gloss": 0.7826,
+          "dust": [
+            0.007843,
+            0.003922,
+            0.003922
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        1.56863,
+        3.37255,
+        4.96078,
+        1.0
+      ],
+      "extra_vectors": {}
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "37_apocalypse_ardishapur",
+      "name": "Apocalypse Ardishapur",
+      "skin_id": 37,
+      "path": "res://assets/sof_ships/apocalypse/skins/37_apocalypse_ardishapur.json"
+    },
+    {
+      "id": "38_apocalypse_khanid",
+      "name": "Apocalypse Khanid",
+      "skin_id": 38,
+      "path": "res://assets/sof_ships/apocalypse/skins/38_apocalypse_khanid.json"
+    },
+    {
+      "id": "187_apocalypse_kador",
+      "name": "Apocalypse Kador",
+      "skin_id": 187,
+      "path": "res://assets/sof_ships/apocalypse/skins/187_apocalypse_kador.json"
+    },
+    {
+      "id": "188_apocalypse_tash-murkon",
+      "name": "Apocalypse Tash-Murkon",
+      "skin_id": 188,
+      "path": "res://assets/sof_ships/apocalypse/skins/188_apocalypse_tash-murkon.json"
+    },
+    {
+      "id": "194_apocalypse_serenity_yc117",
+      "name": "Apocalypse Serenity YC117",
+      "skin_id": 194,
+      "path": "res://assets/sof_ships/apocalypse/skins/194_apocalypse_serenity_yc117.json"
+    },
+    {
+      "id": "195_apocalypse_blood_raiders",
+      "name": "Apocalypse Blood Raiders",
+      "skin_id": 195,
+      "path": "res://assets/sof_ships/apocalypse/skins/195_apocalypse_blood_raiders.json"
+    },
+    {
+      "id": "1025_apocalypse_khanid_serenity_only",
+      "name": "Apocalypse Khanid Serenity Only",
+      "skin_id": 1025,
+      "path": "res://assets/sof_ships/apocalypse/skins/1025_apocalypse_khanid_serenity_only.json"
+    },
+    {
+      "id": "1029_apocalypse_ardishapur_serenity_only",
+      "name": "Apocalypse Ardishapur Serenity Only",
+      "skin_id": 1029,
+      "path": "res://assets/sof_ships/apocalypse/skins/1029_apocalypse_ardishapur_serenity_only.json"
+    }
+  ]
+}

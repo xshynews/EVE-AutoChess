@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "id": "2732_tristan_valimor_legacy_serenity_only",
+  "name": "Tristan Valimor Legacy Serenity Only",
+  "kind": "first_party",
+  "skin_id": 2732,
+  "skin_material_id": 83,
+  "material_set_id": 87,
+  "ship_ids": [
+    "tristan"
+  ],
+  "dna": "gf3_t1:gallentebase:gallente:material?grey_tin_polished;grey_gunmetal_brushed;brown_bronze_brushed;brown_bronze_polished:respathinsert?none",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    3.04124,
+    4.54966,
+    3.79533,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.015996,
+        0.015996,
+        0.015996
+      ],
+      "fresnel": [
+        0.246201,
+        0.250158,
+        0.254152
+      ],
+      "gloss": 0.7735,
+      "dust": [
+        0.03434,
+        0.025187,
+        0.019382
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.015209,
+        0.015209,
+        0.015209
+      ],
+      "fresnel": [
+        0.015996,
+        0.015996,
+        0.015996
+      ],
+      "gloss": 0.5824,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.007499,
+        0.008023,
+        0.006049
+      ],
+      "fresnel": [
+        0.026241,
+        0.023153,
+        0.015996
+      ],
+      "gloss": 0.455,
+      "dust": [
+        0.020289,
+        0.016807,
+        0.012287
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.007499,
+        0.008023,
+        0.006049
+      ],
+      "fresnel": [
+        0.027321,
+        0.025187,
+        0.019382
+      ],
+      "gloss": 0.728,
+      "dust": [
+        0.019382,
+        0.017642,
+        0.011612
+      ]
+    }
+  },
+  "patterns": []
+}

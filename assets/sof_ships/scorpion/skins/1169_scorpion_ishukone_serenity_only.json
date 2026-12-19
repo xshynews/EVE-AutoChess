@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "id": "1169_scorpion_ishukone_serenity_only",
+  "name": "Scorpion Ishukone Serenity Only",
+  "kind": "first_party",
+  "skin_id": 1169,
+  "skin_material_id": 7,
+  "material_set_id": 7,
+  "ship_ids": [
+    "scorpion"
+  ],
+  "dna": "cb2_t1:ishukone:caldari:material?none;none;none;none",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    3.05482,
+    4.2212,
+    4.72108,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.007499,
+        0.007499,
+        0.007499
+      ],
+      "fresnel": [
+        0.027321,
+        0.028426,
+        0.028426
+      ],
+      "gloss": 0.728,
+      "dust": [
+        0.027321,
+        0.022174,
+        0.013702
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.017642,
+        0.017642,
+        0.017642
+      ],
+      "fresnel": [
+        0.06301,
+        0.059511,
+        0.056128
+      ],
+      "gloss": 0.637,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.002732,
+        0.002732,
+        0.002732
+      ],
+      "fresnel": [
+        0.009134,
+        0.009134,
+        0.009134
+      ],
+      "gloss": 0.6006,
+      "dust": [
+        0.012983,
+        0.009134,
+        0.006995
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.114435,
+        0.082283,
+        0.033105
+      ],
+      "fresnel": [
+        0.212231,
+        0.155926,
+        0.05127
+      ],
+      "gloss": 0.637,
+      "dust": [
+        0.007499,
+        0.006995,
+        0.006049
+      ]
+    }
+  },
+  "patterns": [],
+  "area_overrides": [
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/scorpion/textures/cb2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/scorpion/textures/cb2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/scorpion/textures/scorpion_s42_a0_5a8381_rmpg.png",
+        "dirt": "res://assets/sof_ships/scorpion/textures/cb2_t1_d_dirt.png"
+      },
+      "area_index": 0
+    },
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/scorpion/textures/cb2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/scorpion/textures/cb2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/scorpion/textures/scorpion_s42_a0_5a8381_rmpg.png",
+        "dirt": "res://assets/sof_ships/scorpion/textures/cb2_t1_d_dirt.png"
+      },
+      "area_index": 1
+    },
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/scorpion/textures/cb2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/scorpion/textures/cb2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/scorpion/textures/scorpion_s42_a0_5a8381_rmpg.png",
+        "dirt": "res://assets/sof_ships/scorpion/textures/cb2_t1_d_dirt.png"
+      },
+      "area_index": 2
+    }
+  ]
+}

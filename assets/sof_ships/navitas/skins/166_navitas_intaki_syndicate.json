@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "id": "166_navitas_intaki_syndicate",
+  "name": "Navitas Intaki Syndicate",
+  "kind": "first_party",
+  "skin_id": 166,
+  "skin_material_id": 16,
+  "material_set_id": 16,
+  "ship_ids": [
+    "navitas"
+  ],
+  "dna": "gf2_t1:syndicate:gallente:material?none;none;none;none",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    2.51002,
+    4.52867,
+    3.86686,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "fresnel": [
+        0.806952,
+        0.806952,
+        0.806952
+      ],
+      "gloss": 0.810446,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.015209,
+        0.015209,
+        0.014444
+      ],
+      "fresnel": [
+        0.011612,
+        0.011612,
+        0.011612
+      ],
+      "gloss": 0.5915,
+      "dust": [
+        0.008568,
+        0.008023,
+        0.007499
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.021219,
+        0.021219,
+        0.021219
+      ],
+      "fresnel": [
+        0.056128,
+        0.066626,
+        0.08022
+      ],
+      "gloss": 0.5915,
+      "dust": [
+        0.019382,
+        0.0185,
+        0.014444
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.002125,
+        0.003035,
+        0.004777
+      ],
+      "fresnel": [
+        0.015996,
+        0.020289,
+        0.03434
+      ],
+      "gloss": 0.6825,
+      "dust": [
+        0.020289,
+        0.0185,
+        0.016807
+      ]
+    }
+  },
+  "patterns": []
+}

@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "id": "2355_corax_wiyrkomi_serenity_only",
+  "name": "Corax Wiyrkomi Serenity Only",
+  "kind": "first_party",
+  "skin_id": 2355,
+  "skin_material_id": 12,
+  "material_set_id": 12,
+  "ship_ids": [
+    "corax"
+  ],
+  "dna": "cde2_t1:wiyrkomi:caldari:material?none;none;none;none",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    3.05482,
+    4.2212,
+    4.72108,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.007499,
+        0.007499,
+        0.007499
+      ],
+      "fresnel": [
+        0.027321,
+        0.028426,
+        0.028426
+      ],
+      "gloss": 0.728,
+      "dust": [
+        0.027321,
+        0.022174,
+        0.013702
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.039546,
+        0.038204,
+        0.038204
+      ],
+      "fresnel": [
+        0.171441,
+        0.165132,
+        0.165132
+      ],
+      "gloss": 0.5733,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.029557,
+        0.03434,
+        0.022174
+      ],
+      "fresnel": [
+        0.007499,
+        0.009721,
+        0.006512
+      ],
+      "gloss": 0.4095,
+      "dust": [
+        0.013702,
+        0.01033,
+        0.006049
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.799103,
+        0.799103,
+        0.799103
+      ],
+      "fresnel": [
+        0.191202,
+        0.191202,
+        0.191202
+      ],
+      "gloss": 0.546,
+      "dust": [
+        0.12549,
+        0.12549,
+        0.109804
+      ]
+    }
+  },
+  "patterns": []
+}

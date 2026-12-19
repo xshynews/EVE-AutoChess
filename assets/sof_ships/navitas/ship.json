@@ -1,0 +1,498 @@
+{
+  "schema_version": 1,
+  "id": "navitas",
+  "type_id": 592,
+  "graphic_id": 59,
+  "faction_id": 500004,
+  "sof_hull": "gf2_t1",
+  "sof_faction": "gallentebase",
+  "sof_race": "gallente",
+  "dna": "gf2_t1:gallentebase:gallente",
+  "hull_glb": "res://assets/sof_ships/navitas/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -25.3444,
+    -19.243,
+    -48.1542
+  ],
+  "bounds_max": [
+    25.3444,
+    19.0974,
+    42.5206
+  ],
+  "dims": [
+    50.6888,
+    38.3404,
+    90.6748
+  ],
+  "max_dim": 90.6748,
+  "ellipsoid_center": [
+    0.7,
+    -0.55,
+    -5.2171
+  ],
+  "ellipsoid_radius": [
+    36.0,
+    29.0,
+    60.0
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": true,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 7494,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 204,
+      "materialName": "m0_a1"
+    },
+    {
+      "surfaceIndex": 2,
+      "materialIndex": 2,
+      "groupIndex": 2,
+      "triCount": 280,
+      "materialName": "m0_a2"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/navitas/textures/gf2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/navitas/textures/gf2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/navitas/textures/navitas_a0_f76213_rmpg.png",
+        "dirt": "res://assets/sof_ships/navitas/textures/gf2_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            0.806952,
+            0.806952,
+            0.806952
+          ],
+          "gloss": 0.810446,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.015209,
+            0.015209,
+            0.014444
+          ],
+          "fresnel": [
+            0.011612,
+            0.011612,
+            0.011612
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.008568,
+            0.008023,
+            0.007499
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.004025,
+            0.01096,
+            0.006995
+          ],
+          "fresnel": [
+            0.057805,
+            0.074214,
+            0.07036
+          ],
+          "gloss": 0.5824,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        3.04124,
+        4.54966,
+        3.79533,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/navitas/textures/gf2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/navitas/textures/gf2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/navitas/textures/navitas_a0_f76213_rmpg.png",
+        "dirt": "res://assets/sof_ships/navitas/textures/gf2_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            0.806952,
+            0.806952,
+            0.806952
+          ],
+          "gloss": 0.810446,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.015209,
+            0.015209,
+            0.014444
+          ],
+          "fresnel": [
+            0.011612,
+            0.011612,
+            0.011612
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.008568,
+            0.008023,
+            0.007499
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.004025,
+            0.01096,
+            0.006995
+          ],
+          "fresnel": [
+            0.057805,
+            0.074214,
+            0.07036
+          ],
+          "gloss": 0.5824,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.48811,
+        1.27559,
+        1.09438,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 2,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/navitas/textures/gf2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/navitas/textures/gf2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/navitas/textures/navitas_a0_f76213_rmpg.png",
+        "dirt": "res://assets/sof_ships/navitas/textures/gf2_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            0.806952,
+            0.806952,
+            0.806952
+          ],
+          "gloss": 0.810446,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            0.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.015209,
+            0.015209,
+            0.014444
+          ],
+          "fresnel": [
+            0.011612,
+            0.011612,
+            0.011612
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.008568,
+            0.008023,
+            0.007499
+          ],
+          "heat_glow": [
+            0.0,
+            0.005,
+            8.0,
+            0.001
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            0.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.004025,
+            0.01096,
+            0.006995
+          ],
+          "fresnel": [
+            0.057805,
+            0.074214,
+            0.07036
+          ],
+          "gloss": 0.5824,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            0.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        1.35249,
+        3.2224,
+        4.95551,
+        1.0
+      ],
+      "extra_vectors": {}
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "166_navitas_intaki_syndicate",
+      "name": "Navitas Intaki Syndicate",
+      "skin_id": 166,
+      "path": "res://assets/sof_ships/navitas/skins/166_navitas_intaki_syndicate.json"
+    },
+    {
+      "id": "1137_navitas_intaki_syndicate_serenity_only",
+      "name": "Navitas Intaki Syndicate Serenity Only",
+      "skin_id": 1137,
+      "path": "res://assets/sof_ships/navitas/skins/1137_navitas_intaki_syndicate_serenity_only.json"
+    },
+    {
+      "id": "2237_navitas_valimor_legacy",
+      "name": "Navitas Valimor Legacy",
+      "skin_id": 2237,
+      "path": "res://assets/sof_ships/navitas/skins/2237_navitas_valimor_legacy.json"
+    },
+    {
+      "id": "2731_navitas_valimor_legacy_serenity_only",
+      "name": "Navitas Valimor Legacy Serenity Only",
+      "skin_id": 2731,
+      "path": "res://assets/sof_ships/navitas/skins/2731_navitas_valimor_legacy_serenity_only.json"
+    },
+    {
+      "id": "3076_navitas_serpentis",
+      "name": "Navitas Serpentis",
+      "skin_id": 3076,
+      "path": "res://assets/sof_ships/navitas/skins/3076_navitas_serpentis.json"
+    },
+    {
+      "id": "3131_navitas_serpentis_serenity_only",
+      "name": "Navitas Serpentis Serenity Only",
+      "skin_id": 3131,
+      "path": "res://assets/sof_ships/navitas/skins/3131_navitas_serpentis_serenity_only.json"
+    },
+    {
+      "id": "3783_navitas_yc119_yoiul_festival_glacial_drift_edition",
+      "name": "Navitas YC119 Yoiul Festival 'Glacial Drift' Edition",
+      "skin_id": 3783,
+      "path": "res://assets/sof_ships/navitas/skins/3783_navitas_yc119_yoiul_festival_glacial_drift_edition.json"
+    },
+    {
+      "id": "3959_navitas_yc119_guardian_s_gala_spirit_edition",
+      "name": "Navitas YC119 Guardian's Gala 'Spirit' Edition",
+      "skin_id": 3959,
+      "path": "res://assets/sof_ships/navitas/skins/3959_navitas_yc119_guardian_s_gala_spirit_edition.json"
+    }
+  ]
+}

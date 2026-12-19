@@ -1,0 +1,505 @@
+{
+  "schema_version": 1,
+  "id": "dominix",
+  "type_id": 645,
+  "graphic_id": 318,
+  "faction_id": 500004,
+  "sof_hull": "gb1_t1",
+  "sof_faction": "gallentebase",
+  "sof_race": "gallente",
+  "dna": "gb1_t1:gallentebase:gallente",
+  "hull_glb": "res://assets/sof_ships/dominix/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -157.5691,
+    -250.2243,
+    -480.0964
+  ],
+  "bounds_max": [
+    157.5691,
+    231.9709,
+    516.5247
+  ],
+  "dims": [
+    315.1382,
+    482.1953,
+    996.6211
+  ],
+  "max_dim": 996.6211,
+  "ellipsoid_center": [
+    0.0,
+    5.7,
+    56.0
+  ],
+  "ellipsoid_radius": [
+    216.0,
+    292.0,
+    568.0
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": true,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 10749,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 1282,
+      "materialName": "m0_a1"
+    },
+    {
+      "surfaceIndex": 2,
+      "materialIndex": 2,
+      "groupIndex": 2,
+      "triCount": 42,
+      "materialName": "m0_a2"
+    },
+    {
+      "surfaceIndex": 3,
+      "materialIndex": 3,
+      "groupIndex": 3,
+      "triCount": 40,
+      "materialName": "m0_a3"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/dominix/textures/gb1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/dominix/textures/gb1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/dominix/textures/dominix_a0_7b1839_rmpg.png",
+        "dirt": "res://assets/sof_ships/dominix/textures/gb1_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            0.806952,
+            0.806952,
+            0.806952
+          ],
+          "gloss": 0.810446,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.015209,
+            0.015209,
+            0.014444
+          ],
+          "fresnel": [
+            0.011612,
+            0.011612,
+            0.011612
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.008568,
+            0.008023,
+            0.007499
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.004025,
+            0.01096,
+            0.006995
+          ],
+          "fresnel": [
+            0.057805,
+            0.074214,
+            0.07036
+          ],
+          "gloss": 0.5824,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        3.04124,
+        4.54966,
+        3.79533,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/dominix/textures/gb1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/dominix/textures/gb1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/dominix/textures/dominix_a0_7b1839_rmpg.png",
+        "dirt": "res://assets/sof_ships/dominix/textures/gb1_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            0.806952,
+            0.806952,
+            0.806952
+          ],
+          "gloss": 0.810446,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.015209,
+            0.015209,
+            0.014444
+          ],
+          "fresnel": [
+            0.011612,
+            0.011612,
+            0.011612
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.008568,
+            0.008023,
+            0.007499
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.004025,
+            0.01096,
+            0.006995
+          ],
+          "fresnel": [
+            0.057805,
+            0.074214,
+            0.07036
+          ],
+          "gloss": 0.5824,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.48811,
+        1.27559,
+        1.09438,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 2,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/dominix/textures/gb1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/dominix/textures/gb1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/dominix/textures/dominix_a0_7b1839_rmpg.png",
+        "dirt": "res://assets/sof_ships/dominix/textures/gb1_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            0.806952,
+            0.806952,
+            0.806952
+          ],
+          "gloss": 0.810446,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            0.0,
+            0.03,
+            4.0,
+            0.001
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.015209,
+            0.015209,
+            0.014444
+          ],
+          "fresnel": [
+            0.011612,
+            0.011612,
+            0.011612
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.008568,
+            0.008023,
+            0.007499
+          ],
+          "heat_glow": [
+            0.0,
+            0.03,
+            4.0,
+            0.001
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            0.0,
+            0.03,
+            4.0,
+            0.001
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.004025,
+            0.01096,
+            0.006995
+          ],
+          "fresnel": [
+            0.057805,
+            0.074214,
+            0.07036
+          ],
+          "gloss": 0.5824,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            0.0,
+            0.03,
+            4.0,
+            0.001
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        1.35249,
+        3.2224,
+        4.95551,
+        1.0
+      ],
+      "extra_vectors": {}
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "8_dominix_quafe",
+      "name": "Dominix Quafe",
+      "skin_id": 8,
+      "path": "res://assets/sof_ships/dominix/skins/8_dominix_quafe.json"
+    },
+    {
+      "id": "23_dominix_intaki_syndicate",
+      "name": "Dominix Intaki Syndicate",
+      "skin_id": 23,
+      "path": "res://assets/sof_ships/dominix/skins/23_dominix_intaki_syndicate.json"
+    },
+    {
+      "id": "43_dominix_inner_zone_shipping",
+      "name": "Dominix Inner Zone Shipping",
+      "skin_id": 43,
+      "path": "res://assets/sof_ships/dominix/skins/43_dominix_inner_zone_shipping.json"
+    },
+    {
+      "id": "201_dominix_serenity_yc117",
+      "name": "Dominix Serenity YC117",
+      "skin_id": 201,
+      "path": "res://assets/sof_ships/dominix/skins/201_dominix_serenity_yc117.json"
+    },
+    {
+      "id": "1065_dominix_intaki_syndicate_serenity_only",
+      "name": "Dominix Intaki Syndicate Serenity Only",
+      "skin_id": 1065,
+      "path": "res://assets/sof_ships/dominix/skins/1065_dominix_intaki_syndicate_serenity_only.json"
+    },
+    {
+      "id": "1114_dominix_quafe_serenity_only",
+      "name": "Dominix Quafe Serenity Only",
+      "skin_id": 1114,
+      "path": "res://assets/sof_ships/dominix/skins/1114_dominix_quafe_serenity_only.json"
+    },
+    {
+      "id": "1170_dominix_inner_zone_shipping_serenity_only",
+      "name": "Dominix Inner Zone Shipping Serenity Only",
+      "skin_id": 1170,
+      "path": "res://assets/sof_ships/dominix/skins/1170_dominix_inner_zone_shipping_serenity_only.json"
+    },
+    {
+      "id": "1795_dominix_golden",
+      "name": "Dominix Golden",
+      "skin_id": 1795,
+      "path": "res://assets/sof_ships/dominix/skins/1795_dominix_golden.json"
+    }
+  ]
+}

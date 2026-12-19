@@ -4468,22 +4468,26 @@ func _step_battle_done() -> void:
 	#    ② uniform 名字写错 / 没接到材质 ⇒ 参数设了没人读，同样静默。
 	#    所以断言不能只看常量，必须**回读材质实例上的真实参数值**。
 	var lifted := EveShipMaterial.cache_size()
-	_expect(lifted > 0,
-			"场上有舰船走了船壳着色器（材质实例 %d 个；=0 说明提亮路径整个没生效）"
-			% lifted)
-	var lift_min := 99.0
-	var lift_bad := 0
-	for k in EveShipMaterial._cache.keys():
-		var sm = EveShipMaterial._cache[k]
-		if not (sm is ShaderMaterial):
-			continue
-		var lv := float((sm as ShaderMaterial).get_shader_parameter("albedo_lift"))
-		lift_min = minf(lift_min, lv)
-		if not is_equal_approx(lv, EveShipMaterial.ALBEDO_LIFT):
-			lift_bad += 1
-	_expect(lift_bad == 0 and lift_min >= 1.5,
-			"船壳提亮已接上（最小 lift=%.2f · 与常量一致 %d/%d）"
-			% [lift_min, lifted - lift_bad, lifted])
+	var sof_count := EveSofShip.instantiated_count()
+	_expect(lifted > 0 or sof_count > 0,
+			"场上有舰船走了船壳着色器（旧材质 %d 个 · SOF 原生 %d 艘；均为 0 说明着色路径没生效）"
+			% [lifted, sof_count])
+	if lifted > 0:
+		var lift_min := 99.0
+		var lift_bad := 0
+		for k in EveShipMaterial._cache.keys():
+			var sm = EveShipMaterial._cache[k]
+			if not (sm is ShaderMaterial):
+				continue
+			var lv := float((sm as ShaderMaterial).get_shader_parameter("albedo_lift"))
+			lift_min = minf(lift_min, lv)
+			if not is_equal_approx(lv, EveShipMaterial.ALBEDO_LIFT):
+				lift_bad += 1
+		_expect(lift_bad == 0 and lift_min >= 1.5,
+				"船壳提亮已接上（最小 lift=%.2f · 与常量一致 %d/%d）"
+				% [lift_min, lifted - lift_bad, lifted])
+	else:
+		_expect(sof_count > 0, "全量舰船已走 SOF 原生着色器（实例 %d 艘，无需旧 albedo_lift 补偿）" % sof_count)
 
 	# ── 阶段 D①：结算时开战镜头收回 ────────────────────────────────
 	# ⚠️ 不收回的后果：结算页浮在一个贴脸特写上，而且下一轮布阵会带着

@@ -1,0 +1,231 @@
+{
+  "schema_version": 1,
+  "gender": "female",
+  "respath": "dependants/tuck/basic",
+  "category": "dependants",
+  "group": "tuck",
+  "colorize": false,
+  "maps": {},
+  "meshes": [
+    {
+      "name": "Tuck_BodyUvShape",
+      "node_name": "Tuck_BodyUvShape",
+      "glb": "res://assets/paperdoll/parts/female/dependants/tuck__basic/mesh.glb",
+      "source_mesh_index": 0,
+      "surfaces": [
+        {
+          "surfaceIndex": 0,
+          "materialIndex": 0,
+          "groupIndex": 0,
+          "triCount": 490,
+          "materialName": "m0_a0"
+        }
+      ],
+      "morph_names": [
+        "chest_forwardShape",
+        "chest_downShape",
+        "chest_rightShape",
+        "chest_backShape",
+        "chest_upShape",
+        "chest_leftShape",
+        "pelvis_upShape",
+        "pelvis_leftShape",
+        "pelvis_forwardShape",
+        "pelvis_downShape",
+        "pelvis_backShape",
+        "abs_upShape",
+        "abs_downShape",
+        "legs_upShape",
+        "legs_downShape",
+        "neck_leftShape",
+        "abs_forwardShape",
+        "abs_backShape",
+        "abs_leftShape",
+        "abs_rightShape",
+        "pelvis_rightShape",
+        "feet_upShape",
+        "shoulders_upShape",
+        "shoulders_downShape",
+        "shoulders_leftShape",
+        "shoulders_rightShape",
+        "muscularShape",
+        "fatShape",
+        "thinShape",
+        "ObeseShape",
+        "neck_downShape",
+        "neck_upShape",
+        "PinchLeftOuterUpperHipsShape",
+        "PinchLeftOuterMiddleHipsShape",
+        "PinchLeftOuterLowerHipsShape",
+        "PinchLeftOuterHipsShape",
+        "PinchRightOuterUpperHipsShape",
+        "PinchRightOuterMiddleHipsShape",
+        "PinchRightOuterLowerHipsShape",
+        "PinchRightOuterHipsShape",
+        "PinchLeftUpperHipsShape",
+        "PinchLeftMiddleHipsShape",
+        "PinchLeftLowerHipsShape",
+        "PinchLeftHipsShape",
+        "PinchRightUpperHipsShape",
+        "PinchRightMiddleHipsShape",
+        "PinchRightLowerHipsShape",
+        "PinchRightHipsShape",
+        "TightThighsShape",
+        "TighhHipsShape",
+        "TighhtWaistShape",
+        "LooseChestShape",
+        "LooseUpperShape",
+        "LooseMiddleShape",
+        "LooseLowerShape"
+      ],
+      "areas": [
+        {
+          "batch": "decal",
+          "name": "Tuck_BodyUvShape",
+          "index": 0,
+          "count": 1,
+          "effect_name": "C_SkinShiny_Decal",
+          "effect_path": "res:/Graphics/Effect/Managed/Interior/Avatar/SkinnedAvatarBRDFDoubleLinear.fx",
+          "params": {
+            "TransformUV0": [
+              0,
+              0,
+              0.5,
+              1
+            ],
+            "WrinkleNormalStrength1": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleNormalStrength2": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleNormalStrength3": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleParams": [
+              1,
+              1,
+              0,
+              0
+            ],
+            "CutMaskInfluence": 0,
+            "MaterialSpecularCurve": [
+              0,
+              20,
+              0,
+              10
+            ],
+            "MaterialSpecularFactors": [
+              1,
+              2,
+              0,
+              0
+            ],
+            "MaterialLibraryID": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "MaterialSpecularColor": [
+              2.5764710903167725,
+              2.5764710903167725,
+              2.5764710903167725,
+              1
+            ],
+            "Material2SpecularFactors": [
+              3,
+              6,
+              0,
+              0
+            ],
+            "Material2SpecularCurve": [
+              400,
+              50,
+              0.5,
+              0
+            ],
+            "Material2LibraryID": [
+              14,
+              23,
+              26,
+              0
+            ],
+            "WrinkleDarkeningFactor": [
+              0,
+              2,
+              0,
+              0
+            ],
+            "ColorCorrectionSource": [
+              0.5,
+              0.5,
+              0.5,
+              0
+            ],
+            "ColorCorrectionTarget": [
+              0.5,
+              0.5,
+              0.5,
+              0
+            ],
+            "PhotoFilterMoodColor": [
+              0.5,
+              0.5,
+              0.5,
+              1
+            ],
+            "PhotoFilterParams": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "FilmicMappingParams1": [
+              0.2199999988079071,
+              0.30000001192092896,
+              0.10000000149011612,
+              0.20000000298023224
+            ],
+            "FilmicMappingParams2": [
+              0.009999999776482582,
+              0.30000001192092896,
+              1,
+              1
+            ],
+            "PortraitRoughnessParams": [
+              -1,
+              1,
+              0,
+              0
+            ],
+            "MaterialCutoutColor": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "PortraitShaderArtParams": [
+              0,
+              1,
+              1,
+              0
+            ]
+          },
+          "extra_textures": {}
+        }
+      ]
+    }
+  ],
+  "color_variations": {},
+  "metadata": {}
+}

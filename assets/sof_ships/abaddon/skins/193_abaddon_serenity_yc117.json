@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "id": "193_abaddon_serenity_yc117",
+  "name": "Abaddon Serenity YC117",
+  "kind": "first_party",
+  "skin_id": 193,
+  "skin_material_id": 41,
+  "material_set_id": 43,
+  "ship_ids": [
+    "abaddon"
+  ],
+  "dna": "ab3_t1:serenity:amarr:material?white_ghost_enamel;gold_true_polished;gold_true_polished;black_onyx_brushed",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    1.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    4.85659,
+    2.92114,
+    1.37713,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.799103,
+        0.799103,
+        0.799103
+      ],
+      "fresnel": [
+        0.191202,
+        0.191202,
+        0.191202
+      ],
+      "gloss": 0.546,
+      "dust": [
+        0.12549,
+        0.12549,
+        0.109804
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "fresnel": [
+        1.0,
+        0.708376,
+        0.361307
+      ],
+      "gloss": 0.7826,
+      "dust": [
+        0.007843,
+        0.003922,
+        0.003922
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "fresnel": [
+        1.0,
+        0.708376,
+        0.361307
+      ],
+      "gloss": 0.7826,
+      "dust": [
+        0.007843,
+        0.003922,
+        0.003922
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.002732,
+        0.002732,
+        0.002732
+      ],
+      "fresnel": [
+        0.009134,
+        0.009134,
+        0.009134
+      ],
+      "gloss": 0.6825,
+      "dust": [
+        0.012983,
+        0.009134,
+        0.006995
+      ]
+    }
+  },
+  "patterns": [],
+  "area_overrides": [
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/abaddon/textures/ab3_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/abaddon/textures/ab3_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/abaddon/textures/abaddon_s193_a0_49203b_rmpg.png",
+        "dirt": "res://assets/sof_ships/abaddon/textures/ab3_t1_d_dirt.png"
+      },
+      "area_index": 0
+    },
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/abaddon/textures/ab3_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/abaddon/textures/ab3_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/abaddon/textures/abaddon_s193_a0_49203b_rmpg.png",
+        "dirt": "res://assets/sof_ships/abaddon/textures/ab3_t1_d_dirt.png"
+      },
+      "area_index": 1
+    }
+  ]
+}

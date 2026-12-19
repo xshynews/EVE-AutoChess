@@ -1,0 +1,359 @@
+{
+  "schema_version": 1,
+  "id": "ferox",
+  "type_id": 16227,
+  "graphic_id": 2382,
+  "faction_id": 500001,
+  "sof_hull": "cbc1_t1",
+  "sof_faction": "caldaribase",
+  "sof_race": "caldari",
+  "dna": "cbc1_t1:caldaribase:caldari",
+  "hull_glb": "res://assets/sof_ships/ferox/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -140.3895,
+    -75.8878,
+    -268.2389
+  ],
+  "bounds_max": [
+    140.3895,
+    76.049,
+    235.4078
+  ],
+  "dims": [
+    280.7789,
+    151.9367,
+    503.6467
+  ],
+  "max_dim": 503.6467,
+  "ellipsoid_center": [
+    0.0,
+    -10.0,
+    -25.0
+  ],
+  "ellipsoid_radius": [
+    200.0,
+    110.0,
+    300.0
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": false,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 6322,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 252,
+      "materialName": "m0_a1"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/ferox/textures/cbc1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/ferox/textures/cbc1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/ferox/textures/ferox_a0_1397ff_rmpg.png",
+        "dirt": "res://assets/sof_ships/ferox/textures/cbc1_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.007499,
+            0.007499,
+            0.007499
+          ],
+          "fresnel": [
+            0.027321,
+            0.028426,
+            0.028426
+          ],
+          "gloss": 0.728,
+          "dust": [
+            0.027321,
+            0.022174,
+            0.013702
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.057805,
+            0.072272,
+            0.078187
+          ],
+          "fresnel": [
+            0.068478,
+            0.072272,
+            0.076185
+          ],
+          "gloss": 0.637,
+          "dust": [
+            0.048172,
+            0.040915,
+            0.03434
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.799103,
+            0.799103,
+            0.799103
+          ],
+          "fresnel": [
+            0.191202,
+            0.191202,
+            0.191202
+          ],
+          "gloss": 0.546,
+          "dust": [
+            0.12549,
+            0.12549,
+            0.109804
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        2.72565,
+        4.49062,
+        5.69705,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/ferox/textures/cbc1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/ferox/textures/cbc1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/ferox/textures/ferox_a0_1397ff_rmpg.png",
+        "dirt": "res://assets/sof_ships/ferox/textures/cbc1_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.007499,
+            0.007499,
+            0.007499
+          ],
+          "fresnel": [
+            0.027321,
+            0.028426,
+            0.028426
+          ],
+          "gloss": 0.728,
+          "dust": [
+            0.027321,
+            0.022174,
+            0.013702
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.057805,
+            0.072272,
+            0.078187
+          ],
+          "fresnel": [
+            0.068478,
+            0.072272,
+            0.076185
+          ],
+          "gloss": 0.637,
+          "dust": [
+            0.048172,
+            0.040915,
+            0.03434
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.799103,
+            0.799103,
+            0.799103
+          ],
+          "fresnel": [
+            0.191202,
+            0.191202,
+            0.191202
+          ],
+          "gloss": 0.546,
+          "dust": [
+            0.12549,
+            0.12549,
+            0.109804
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.65885,
+        1.22561,
+        1.80653,
+        1.0
+      ],
+      "extra_vectors": {}
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "14_ferox_guristas",
+      "name": "Ferox Guristas",
+      "skin_id": 14,
+      "path": "res://assets/sof_ships/ferox/skins/14_ferox_guristas.json"
+    },
+    {
+      "id": "15_ferox_laidai",
+      "name": "Ferox Laidai",
+      "skin_id": 15,
+      "path": "res://assets/sof_ships/ferox/skins/15_ferox_laidai.json"
+    },
+    {
+      "id": "1097_ferox_laidai_serenity_only",
+      "name": "Ferox Laidai Serenity Only",
+      "skin_id": 1097,
+      "path": "res://assets/sof_ships/ferox/skins/1097_ferox_laidai_serenity_only.json"
+    },
+    {
+      "id": "1098_ferox_guristas_serenity_only",
+      "name": "Ferox Guristas Serenity Only",
+      "skin_id": 1098,
+      "path": "res://assets/sof_ships/ferox/skins/1098_ferox_guristas_serenity_only.json"
+    },
+    {
+      "id": "1682_ferox_wiyrkomi",
+      "name": "Ferox Wiyrkomi",
+      "skin_id": 1682,
+      "path": "res://assets/sof_ships/ferox/skins/1682_ferox_wiyrkomi.json"
+    },
+    {
+      "id": "1945_ferox_raata_sunset",
+      "name": "Ferox Raata Sunset",
+      "skin_id": 1945,
+      "path": "res://assets/sof_ships/ferox/skins/1945_ferox_raata_sunset.json"
+    },
+    {
+      "id": "2009_ferox_blue_tiger",
+      "name": "Ferox Blue Tiger",
+      "skin_id": 2009,
+      "path": "res://assets/sof_ships/ferox/skins/2009_ferox_blue_tiger.json"
+    },
+    {
+      "id": "2344_ferox_wiyrkomi_serenity_only",
+      "name": "Ferox Wiyrkomi Serenity Only",
+      "skin_id": 2344,
+      "path": "res://assets/sof_ships/ferox/skins/2344_ferox_wiyrkomi_serenity_only.json"
+    }
+  ]
+}

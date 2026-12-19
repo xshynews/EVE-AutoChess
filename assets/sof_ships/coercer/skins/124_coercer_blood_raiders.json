@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "id": "124_coercer_blood_raiders",
+  "name": "Coercer Blood Raiders",
+  "kind": "first_party",
+  "skin_id": 124,
+  "skin_material_id": 25,
+  "material_set_id": 25,
+  "ship_ids": [
+    "coercer"
+  ],
+  "dna": "ade1_t1:bloodraider:amarr:material?none;none;none;none",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    4.87211,
+    1.06114,
+    0.17129,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.052861,
+        0.057805,
+        0.061246
+      ],
+      "fresnel": [
+        0.411765,
+        0.439216,
+        0.482353
+      ],
+      "gloss": 0.6825,
+      "dust": [
+        0.06301,
+        0.06301,
+        0.06301
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.028426,
+        0.024158,
+        0.019382
+      ],
+      "fresnel": [
+        0.015996,
+        0.015996,
+        0.015996
+      ],
+      "gloss": 0.5824,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.030713,
+        0.006995,
+        0.005605
+      ],
+      "fresnel": [
+        0.020289,
+        0.014444,
+        0.013702
+      ],
+      "gloss": 0.819,
+      "dust": [
+        0.006049,
+        0.004777,
+        0.003676
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.775822,
+        0.64448,
+        0.508881
+      ],
+      "fresnel": [
+        0.181164,
+        0.177888,
+        0.165132
+      ],
+      "gloss": 0.5096,
+      "dust": [
+        0.088656,
+        0.06301,
+        0.046665
+      ]
+    }
+  },
+  "patterns": [],
+  "area_overrides": [
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/coercer/textures/ade1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/coercer/textures/ade1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/coercer/textures/coercer_s124_a0_65ab73_rmpg.png",
+        "dirt": "res://assets/sof_ships/coercer/textures/ade1_t1_d_dirt.png"
+      },
+      "area_index": 0
+    },
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/coercer/textures/ade1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/coercer/textures/ade1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/coercer/textures/coercer_s124_a0_65ab73_rmpg.png",
+        "dirt": "res://assets/sof_ships/coercer/textures/ade1_t1_d_dirt.png"
+      },
+      "area_index": 1
+    }
+  ]
+}

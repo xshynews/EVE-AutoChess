@@ -1,0 +1,196 @@
+{
+  "schema_version": 1,
+  "id": "3959_navitas_yc119_guardian_s_gala_spirit_edition",
+  "name": "Navitas YC119 Guardian's Gala 'Spirit' Edition",
+  "kind": "first_party",
+  "skin_id": 3959,
+  "skin_material_id": 154,
+  "material_set_id": 184,
+  "ship_ids": [
+    "navitas"
+  ],
+  "dna": "gf2_t1:angelbase:gallente:material?silver_cold_brushed;black_deadstar_coated;brown_desert_enamel;green_deepocean_metallic:respathinsert?guardian:pattern?guardiangala_gallente;red_sodacan_polished;brown_dust_coated",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    4.5,
+    0.95294,
+    0.28235,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.025187,
+        0.030713,
+        0.043735
+      ],
+      "fresnel": [
+        0.564712,
+        0.630757,
+        0.745404
+      ],
+      "gloss": 0.6825,
+      "dust": [
+        0.017642,
+        0.013702,
+        0.008023
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.001214,
+        0.001214,
+        0.001214
+      ],
+      "fresnel": [
+        0.03434,
+        0.03434,
+        0.03434
+      ],
+      "gloss": 0.7735,
+      "dust": [
+        0.015996,
+        0.012983,
+        0.012983
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.287441,
+        0.23074,
+        0.187821
+      ],
+      "fresnel": [
+        0.104617,
+        0.104617,
+        0.104617
+      ],
+      "gloss": 0.546,
+      "dust": [
+        0.084376,
+        0.08022,
+        0.074214
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.004777,
+        0.008568,
+        0.008023
+      ],
+      "fresnel": [
+        0.015209,
+        0.019382,
+        0.024158
+      ],
+      "gloss": 0.5915,
+      "dust": [
+        0.011765,
+        0.007843,
+        0.007843
+      ]
+    }
+  },
+  "patterns": [
+    {
+      "texture": "res://assets/sof_ships/_shared/patterns/gradient_6eeddc.png",
+      "material": {
+        "diffuse": [
+          0.025187,
+          0.001821,
+          0.001821
+        ],
+        "fresnel": [
+          0.158961,
+          0.031896,
+          0.017642
+        ],
+        "gloss": 0.819
+      },
+      "target_areas": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "mirrored": true,
+      "projection_u": "clamp",
+      "projection_v": "clamp",
+      "clamp_uv": false,
+      "transform": {
+        "position": [
+          0.0,
+          10.28691,
+          6.59207
+        ],
+        "rotation": [
+          0.581541,
+          0.0,
+          0.0,
+          0.813517
+        ],
+        "scaling": [
+          0.15,
+          6.0,
+          6.0
+        ]
+      }
+    },
+    {
+      "texture": "res://assets/sof_ships/_shared/patterns/camo_angel_cb2ac7.png",
+      "material": {
+        "diffuse": [
+          0.076185,
+          0.064803,
+          0.046665
+        ],
+        "fresnel": [
+          0.030713,
+          0.030713,
+          0.027321
+        ],
+        "gloss": 0.7735
+      },
+      "target_areas": [
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "mirrored": false,
+      "projection_u": "clamp",
+      "projection_v": "clamp",
+      "clamp_uv": false,
+      "transform": {
+        "position": [
+          -0.44596,
+          -0.21004,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.218314,
+          0.975878
+        ],
+        "scaling": [
+          0.15,
+          8.0,
+          8.0
+        ]
+      }
+    }
+  ]
+}

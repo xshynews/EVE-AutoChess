@@ -68,6 +68,7 @@ SUITE=(
   verify_data_source
   verify_ship_table
   verify_ship_assets
+  verify_eve_pipelines
   verify_run
   verify_run_save
   verify_review_fixes

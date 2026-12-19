@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "custom_aura_female",
+  "name": "自定义奥拉连体服示例 (Custom)",
+  "gender": "female",
+  "bloodline": "amarr_amarr",
+  "skin_tone": "c5",
+  "hair_darkness": 0.2,
+  "auto_fill_nude": true,
+  "modifiers": [
+    { "path": "head/head_generic" },
+    { "path": "head/amarr_amarr" },
+    { "path": "skintype/aa" },
+    { "path": "skintone/basic", "colors": [[0.580392, 0.443137, 0.356863, 1.0], [0.580392, 0.443137, 0.356863, 1.0], [0.580392, 0.443137, 0.356863, 1.0]] },
+    { "path": "makeup/eyes/eyes_01" },
+    { "path": "topouter/bodysuitau", "color_variation": "aura", "weight": 1.0, "tuck": true },
+    {
+      "path": "hair/hair_bob_02",
+      "colors": [
+        [0.36, 0.24, 0.16, 1.0],
+        [0.36, 0.24, 0.16, 1.0],
+        [0.36, 0.24, 0.16, 1.0]
+      ]
+    },
+    { "path": "makeup/eyelashes/eyelashes_01" },
+    { "path": "makeup/eyebrows/eyebrows_02", "colors": [[0.32, 0.22, 0.14, 1.0], [0.35, 0.25, 0.17, 1.0], [0.5, 0.5, 0.5, 1.0]] },
+    { "path": "makeup/lipstick/lipstick_02", "weight": 0.45, "colors": [[0.62, 0.18, 0.22, 1.0], [0.5, 0.5, 0.5, 1.0], [0.5, 0.5, 0.5, 1.0]] }
+  ]
+}

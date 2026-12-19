@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "id": "2432_maelstrom_justice_serenity_only",
+  "name": "Maelstrom Justice Serenity Only",
+  "kind": "first_party",
+  "skin_id": 2432,
+  "skin_material_id": 20,
+  "material_set_id": 20,
+  "ship_ids": [
+    "maelstrom"
+  ],
+  "dna": "mb3_t1:justice:minmatar:material?none;none;none;none",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    5.18596,
+    2.63748,
+    1.14363,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.015209,
+        0.015209,
+        0.015209
+      ],
+      "fresnel": [
+        0.015996,
+        0.015996,
+        0.015996
+      ],
+      "gloss": 0.5824,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.039546,
+        0.038204,
+        0.038204
+      ],
+      "fresnel": [
+        0.171441,
+        0.165132,
+        0.165132
+      ],
+      "gloss": 0.5733,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.006049,
+        0.012983,
+        0.01096
+      ],
+      "fresnel": [
+        0.020289,
+        0.033105,
+        0.029557
+      ],
+      "gloss": 0.819,
+      "dust": [
+        0.014444,
+        0.012287,
+        0.009721
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.007499,
+        0.008023,
+        0.006049
+      ],
+      "fresnel": [
+        0.027321,
+        0.025187,
+        0.019382
+      ],
+      "gloss": 0.5915,
+      "dust": [
+        0.019382,
+        0.017642,
+        0.011612
+      ]
+    }
+  },
+  "patterns": []
+}

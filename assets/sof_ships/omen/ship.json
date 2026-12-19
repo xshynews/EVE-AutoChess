@@ -1,0 +1,843 @@
+{
+  "schema_version": 1,
+  "id": "omen",
+  "type_id": 2006,
+  "graphic_id": 1065,
+  "faction_id": 500003,
+  "sof_hull": "ac4_t1",
+  "sof_faction": "amarrbase",
+  "sof_race": "amarr",
+  "dna": "ac4_t1:amarrbase:amarr",
+  "hull_glb": "res://assets/sof_ships/omen/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -62.7689,
+    -54.1889,
+    -149.5412
+  ],
+  "bounds_max": [
+    62.7686,
+    47.9375,
+    146.9949
+  ],
+  "dims": [
+    125.5376,
+    102.1264,
+    296.5361
+  ],
+  "max_dim": 296.5361,
+  "ellipsoid_center": [
+    0.0,
+    -14.0,
+    -11.4367
+  ],
+  "ellipsoid_radius": [
+    82.656,
+    94.0,
+    170.0
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": true,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 13153,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 24587,
+      "materialName": "m0_a1"
+    },
+    {
+      "surfaceIndex": 2,
+      "materialIndex": 2,
+      "groupIndex": 2,
+      "triCount": 2992,
+      "materialName": "m0_a2"
+    },
+    {
+      "surfaceIndex": 3,
+      "materialIndex": 3,
+      "groupIndex": 3,
+      "triCount": 25045,
+      "materialName": "m0_a3"
+    },
+    {
+      "surfaceIndex": 4,
+      "materialIndex": 4,
+      "groupIndex": 4,
+      "triCount": 242,
+      "materialName": "m0_a4"
+    },
+    {
+      "surfaceIndex": 5,
+      "materialIndex": 5,
+      "groupIndex": 5,
+      "triCount": 200,
+      "materialName": "m0_a5"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/omen/textures/ama_tech_01_a_albedo.png",
+        "normal": "res://assets/sof_ships/omen/textures/ama_tech_01_n_normal.png",
+        "rmpg": "res://assets/sof_ships/omen/textures/omen_a0_f9c4c5_rmpg.png",
+        "dirt": "res://assets/sof_ships/omen/textures/ama_tech_01_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.780392,
+            0.65098,
+            0.513726
+          ],
+          "fresnel": [
+            0.187821,
+            0.201556,
+            0.223228
+          ],
+          "gloss": 0.348348,
+          "dust": [
+            0.088656,
+            0.06301,
+            0.046665
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            1.0,
+            0.708376,
+            0.361307
+          ],
+          "gloss": 0.7826,
+          "dust": [
+            0.007843,
+            0.003922,
+            0.003922
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        3.72062,
+        4.91585,
+        3.72062,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 3,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/omen/textures/amarr_plating_a_albedo.png",
+        "normal": "res://assets/sof_ships/omen/textures/amarr_plating_n_normal.png",
+        "rmpg": "res://assets/sof_ships/omen/textures/omen_a1_2ac6b2_rmpg.png",
+        "dirt": "res://assets/sof_ships/omen/textures/amarr_plating_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.031896,
+            0.031896,
+            0.031896
+          ],
+          "fresnel": [
+            0.095307,
+            0.095307,
+            0.095307
+          ],
+          "gloss": 0.728,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            1.0,
+            0.708376,
+            0.361307
+          ],
+          "gloss": 0.7826,
+          "dust": [
+            0.007843,
+            0.003922,
+            0.003922
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        4.91362,
+        3.88408,
+        2.40031,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/omen/textures/ac4_base_a_albedo.png",
+        "normal": "res://assets/sof_ships/omen/textures/ac4_base_n_normal.png",
+        "rmpg": "res://assets/sof_ships/omen/textures/omen_a2_1fbd24_rmpg.png",
+        "dirt": "res://assets/sof_ships/omen/textures/ac4_base_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.780392,
+            0.65098,
+            0.513726
+          ],
+          "fresnel": [
+            0.187821,
+            0.201556,
+            0.223228
+          ],
+          "gloss": 0.348348,
+          "dust": [
+            0.088656,
+            0.06301,
+            0.046665
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            1.0,
+            0.708376,
+            0.361307
+          ],
+          "gloss": 0.7826,
+          "dust": [
+            0.007843,
+            0.003922,
+            0.003922
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        3.72062,
+        4.91585,
+        3.72062,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 2,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/omen/textures/ac4_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/omen/textures/ac4_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/omen/textures/omen_a3_44a51c_rmpg.png",
+        "dirt": "res://assets/sof_ships/omen/textures/ac4_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.780392,
+            0.65098,
+            0.513726
+          ],
+          "fresnel": [
+            0.187821,
+            0.201556,
+            0.223228
+          ],
+          "gloss": 0.348348,
+          "dust": [
+            0.088656,
+            0.06301,
+            0.046665
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            1.0,
+            0.708376,
+            0.361307
+          ],
+          "gloss": 0.7826,
+          "dust": [
+            0.007843,
+            0.003922,
+            0.003922
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        3.72062,
+        4.91585,
+        3.72062,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 4,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/omen/textures/reactor_areas_01_a_albedo.png",
+        "normal": "res://assets/sof_ships/omen/textures/reactor_areas_01_n_normal.png",
+        "rmpg": "res://assets/sof_ships/omen/textures/omen_a4_60b04c_rmpg.png",
+        "dirt": "res://assets/sof_ships/omen/textures/reactor_areas_01_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.780392,
+            0.65098,
+            0.513726
+          ],
+          "fresnel": [
+            0.187821,
+            0.201556,
+            0.223228
+          ],
+          "gloss": 0.348348,
+          "dust": [
+            0.088656,
+            0.06301,
+            0.046665
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            1.0,
+            0.708376,
+            0.361307
+          ],
+          "gloss": 0.7826,
+          "dust": [
+            0.007843,
+            0.003922,
+            0.003922
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        1.56863,
+        3.37255,
+        4.96078,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 5,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/omen/textures/amarr_boosters_01_a_albedo.png",
+        "normal": "res://assets/sof_ships/omen/textures/amarr_boosters_01_n_normal.png",
+        "rmpg": "res://assets/sof_ships/omen/textures/omen_a5_de4424_rmpg.png",
+        "dirt": "res://assets/sof_ships/omen/textures/amarr_boosters_01_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.780392,
+            0.65098,
+            0.513726
+          ],
+          "fresnel": [
+            0.187821,
+            0.201556,
+            0.223228
+          ],
+          "gloss": 0.348348,
+          "dust": [
+            0.088656,
+            0.06301,
+            0.046665
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            1.0,
+            0.708376,
+            0.361307
+          ],
+          "gloss": 0.7826,
+          "dust": [
+            0.007843,
+            0.003922,
+            0.003922
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        1.56863,
+        3.37255,
+        4.96078,
+        1.0
+      ],
+      "extra_vectors": {}
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "105_omen_kador",
+      "name": "Omen Kador",
+      "skin_id": 105,
+      "path": "res://assets/sof_ships/omen/skins/105_omen_kador.json"
+    },
+    {
+      "id": "106_omen_sarum",
+      "name": "Omen Sarum",
+      "skin_id": 106,
+      "path": "res://assets/sof_ships/omen/skins/106_omen_sarum.json"
+    },
+    {
+      "id": "107_omen_tash-murkon",
+      "name": "Omen Tash-Murkon",
+      "skin_id": 107,
+      "path": "res://assets/sof_ships/omen/skins/107_omen_tash-murkon.json"
+    },
+    {
+      "id": "1020_omen_sarum_serenity_only",
+      "name": "Omen Sarum Serenity Only",
+      "skin_id": 1020,
+      "path": "res://assets/sof_ships/omen/skins/1020_omen_sarum_serenity_only.json"
+    },
+    {
+      "id": "1021_omen_tash-murkon_serenity_only",
+      "name": "Omen Tash-Murkon Serenity Only",
+      "skin_id": 1021,
+      "path": "res://assets/sof_ships/omen/skins/1021_omen_tash-murkon_serenity_only.json"
+    },
+    {
+      "id": "1023_omen_kador_serenity_only",
+      "name": "Omen Kador Serenity Only",
+      "skin_id": 1023,
+      "path": "res://assets/sof_ships/omen/skins/1023_omen_kador_serenity_only.json"
+    },
+    {
+      "id": "1616_omen_eom",
+      "name": "Omen EoM",
+      "skin_id": 1616,
+      "path": "res://assets/sof_ships/omen/skins/1616_omen_eom.json"
+    },
+    {
+      "id": "2183_omen_blood_raiders",
+      "name": "Omen Blood Raiders",
+      "skin_id": 2183,
+      "path": "res://assets/sof_ships/omen/skins/2183_omen_blood_raiders.json"
+    }
+  ]
+}

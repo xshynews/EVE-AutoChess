@@ -1,0 +1,359 @@
+{
+  "schema_version": 1,
+  "id": "incursus",
+  "type_id": 594,
+  "graphic_id": 61,
+  "faction_id": 500004,
+  "sof_hull": "gf4_t1",
+  "sof_faction": "gallentebase",
+  "sof_race": "gallente",
+  "dna": "gf4_t1:gallentebase:gallente",
+  "hull_glb": "res://assets/sof_ships/incursus/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -14.5511,
+    -14.4897,
+    -26.7233
+  ],
+  "bounds_max": [
+    14.5511,
+    14.8509,
+    42.1338
+  ],
+  "dims": [
+    29.1022,
+    29.3406,
+    68.8571
+  ],
+  "max_dim": 68.8571,
+  "ellipsoid_center": [
+    0.0,
+    3.4406,
+    7.8539
+  ],
+  "ellipsoid_radius": [
+    26.0,
+    26.0,
+    45.0
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": true,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 4770,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 436,
+      "materialName": "m0_a1"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/incursus/textures/gf4_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/incursus/textures/gf4_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/incursus/textures/incursus_a0_befff4_rmpg.png",
+        "dirt": "res://assets/sof_ships/incursus/textures/gf4_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            0.806952,
+            0.806952,
+            0.806952
+          ],
+          "gloss": 0.810446,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.015209,
+            0.015209,
+            0.014444
+          ],
+          "fresnel": [
+            0.011612,
+            0.011612,
+            0.011612
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.008568,
+            0.008023,
+            0.007499
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.004025,
+            0.01096,
+            0.006995
+          ],
+          "fresnel": [
+            0.057805,
+            0.074214,
+            0.07036
+          ],
+          "gloss": 0.5824,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        3.04124,
+        4.54966,
+        3.79533,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/incursus/textures/gf4_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/incursus/textures/gf4_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/incursus/textures/incursus_a0_befff4_rmpg.png",
+        "dirt": "res://assets/sof_ships/incursus/textures/gf4_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            0.806952,
+            0.806952,
+            0.806952
+          ],
+          "gloss": 0.810446,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.015209,
+            0.015209,
+            0.014444
+          ],
+          "fresnel": [
+            0.011612,
+            0.011612,
+            0.011612
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.008568,
+            0.008023,
+            0.007499
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.004025,
+            0.01096,
+            0.006995
+          ],
+          "fresnel": [
+            0.057805,
+            0.074214,
+            0.07036
+          ],
+          "gloss": 0.5824,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.48811,
+        1.27559,
+        1.09438,
+        1.0
+      ],
+      "extra_vectors": {}
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "162_incursus_aliastra",
+      "name": "Incursus Aliastra",
+      "skin_id": 162,
+      "path": "res://assets/sof_ships/incursus/skins/162_incursus_aliastra.json"
+    },
+    {
+      "id": "163_incursus_inner_zone_shipping",
+      "name": "Incursus Inner Zone Shipping",
+      "skin_id": 163,
+      "path": "res://assets/sof_ships/incursus/skins/163_incursus_inner_zone_shipping.json"
+    },
+    {
+      "id": "1141_incursus_aliastra_serenity_only",
+      "name": "Incursus Aliastra Serenity Only",
+      "skin_id": 1141,
+      "path": "res://assets/sof_ships/incursus/skins/1141_incursus_aliastra_serenity_only.json"
+    },
+    {
+      "id": "1142_incursus_inner_zone_shipping_serenity_only",
+      "name": "Incursus Inner Zone Shipping Serenity Only",
+      "skin_id": 1142,
+      "path": "res://assets/sof_ships/incursus/skins/1142_incursus_inner_zone_shipping_serenity_only.json"
+    },
+    {
+      "id": "1700_incursus_intaki_syndicate",
+      "name": "Incursus Intaki Syndicate",
+      "skin_id": 1700,
+      "path": "res://assets/sof_ships/incursus/skins/1700_incursus_intaki_syndicate.json"
+    },
+    {
+      "id": "2184_incursus_quafe",
+      "name": "Incursus Quafe",
+      "skin_id": 2184,
+      "path": "res://assets/sof_ships/incursus/skins/2184_incursus_quafe.json"
+    },
+    {
+      "id": "2235_incursus_valimor_legacy",
+      "name": "Incursus Valimor Legacy",
+      "skin_id": 2235,
+      "path": "res://assets/sof_ships/incursus/skins/2235_incursus_valimor_legacy.json"
+    },
+    {
+      "id": "2318_incursus_quafe_serenity_only",
+      "name": "Incursus Quafe Serenity Only",
+      "skin_id": 2318,
+      "path": "res://assets/sof_ships/incursus/skins/2318_incursus_quafe_serenity_only.json"
+    }
+  ]
+}

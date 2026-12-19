@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EVE-AutoChess Ship Skin / SKINR Recipe",
+  "type": "object",
+  "required": ["schema_version", "id", "kind"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "id": { "type": "string", "minLength": 1, "pattern": "^[a-zA-Z0-9_.-]+$" },
+    "name": { "type": "string" },
+    "kind": { "type": "string", "enum": ["default", "first_party", "skinr", "custom"] },
+    "skin_id": { "type": "integer" },
+    "skin_material_id": { "type": "integer" },
+    "material_set_id": { "type": "integer" },
+    "ship_ids": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "dna": { "type": "string" },
+    "faction_id": { "type": "integer" },
+    "blend_mode": {
+      "type": "string",
+      "enum": ["overlay", "subtract", "exclusion", "nested", "nested_inverted"]
+    },
+    "pbr_mode": {
+      "type": "string",
+      "enum": ["sof_4slot", "full_pbr"],
+      "description": "sof_4slot=EVE原版4槽索引材质(默认); full_pbr=直通全彩Albedo+可选ORM(AO/Roughness/Metallic)+可选RGB自发光"
+    },
+    "shader_override": {
+      "type": "string",
+      "description": "内置模板别名(standard/quad/quad_detail/quad_heat/quad_sails/quad_oil/iridescent/pulse_flow/galactic/hologram)或自定义 .gdshader 路径(支持 res:// 与相对路径)"
+    },
+    "shader_params": {
+      "type": "object",
+      "description": "传递给着色器的额外 uniform（数值/布尔/2~4维数组/贴图路径字符串）"
+    },
+    "glow_color": { "$ref": "#/$defs/vec3or4" },
+    "heat_glow_color": { "$ref": "#/$defs/vec3or4" },
+    "dirt_level": { "type": "number", "minimum": -2.0, "maximum": 1.0 },
+    "glow_intensity": { "type": "number", "minimum": 0.0, "maximum": 16.0 },
+    "general_data": { "$ref": "#/$defs/vec4" },
+    "materials": {
+      "type": "object",
+      "propertyNames": { "enum": ["1", "2", "3", "4"] },
+      "additionalProperties": { "$ref": "#/$defs/material" }
+    },
+    "skinr_slots": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "primary_nanocoating",
+          "secondary_nanocoating",
+          "tertiary_nanocoating",
+          "tech_area",
+          "pattern_material",
+          "secondary_pattern_material"
+        ]
+      },
+      "additionalProperties": { "$ref": "#/$defs/material" }
+    },
+    "patterns": {
+      "type": "array",
+      "maxItems": 2,
+      "items": { "$ref": "#/$defs/pattern" }
+    },
+    "area_overrides": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "area_index": { "type": "integer", "minimum": 0 },
+          "shader": { "type": "string" },
+          "shader_override": { "type": "string" },
+          "shader_params": { "type": "object" },
+          "pbr_mode": { "type": "string", "enum": ["sof_4slot", "full_pbr"] },
+          "materials": { "type": "object" },
+          "textures": { "type": "object" },
+          "vectors": { "type": "object" }
+        }
+      }
+    },
+    "attachments": {
+      "type": "array",
+      "description": "随皮肤挂载的额外 3D 挂件/粒子场景（单位：EVE 船体局部米制坐标，随舰船自动缩放旋转）",
+      "items": {
+        "type": "object",
+        "required": ["scene"],
+        "properties": {
+          "name": { "type": "string" },
+          "scene": { "type": "string", "minLength": 1 },
+          "position": { "$ref": "#/$defs/vec3" },
+          "rotation_deg": { "$ref": "#/$defs/vec3" },
+          "scale": { "$ref": "#/$defs/vec3" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "vec3": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+    "vec4": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+    "vec3or4": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 4 },
+    "material": {
+      "type": "object",
+      "properties": {
+        "ref": { "type": "string" },
+        "diffuse": { "$ref": "#/$defs/vec3or4" },
+        "fresnel": { "$ref": "#/$defs/vec3or4" },
+        "gloss": { "type": "number", "minimum": 0.0, "maximum": 2.0 },
+        "dust": { "$ref": "#/$defs/vec3or4" },
+        "heat_glow": { "$ref": "#/$defs/vec4" }
+      }
+    },
+    "pattern": {
+      "type": "object",
+      "properties": {
+        "ref": { "type": "string" },
+        "texture": { "type": "string" },
+        "material": { "$ref": "#/$defs/material" },
+        "target_areas": { "$ref": "#/$defs/vec4" },
+        "mirrored": { "type": "boolean" },
+        "projection_u": { "type": "string", "enum": ["clamp", "repeat", "border"] },
+        "projection_v": { "type": "string", "enum": ["clamp", "repeat", "border"] },
+        "clamp_uv": { "type": "boolean" },
+        "transform": {
+          "type": "object",
+          "required": ["position", "rotation", "scaling"],
+          "properties": {
+            "position": { "$ref": "#/$defs/vec3" },
+            "rotation": { "$ref": "#/$defs/vec4" },
+            "scaling": { "$ref": "#/$defs/vec3" }
+          }
+        },
+        "projection": {
+          "type": "object",
+          "properties": {
+            "yaw": { "type": "number", "minimum": -1.0, "maximum": 1.0 },
+            "pitch": { "type": "number", "minimum": -0.999, "maximum": 0.999 },
+            "twist": { "type": "number", "minimum": -1.0, "maximum": 1.0 },
+            "offset_x": { "type": "number", "minimum": -2.0, "maximum": 2.0 },
+            "offset_y": { "type": "number", "minimum": -2.0, "maximum": 2.0 },
+            "scale_ratio": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+            "scale_multiplier": { "type": "number", "minimum": 0.01, "maximum": 10000.0 }
+          }
+        }
+      }
+    }
+  }
+}
