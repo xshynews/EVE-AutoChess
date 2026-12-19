@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "id": "3004_condor_matigu_seabeast_serenity_only",
+  "name": "Condor Matigu Seabeast Serenity Only",
+  "kind": "first_party",
+  "skin_id": 3004,
+  "skin_material_id": 93,
+  "material_set_id": 85,
+  "ship_ids": [
+    "condor"
+  ],
+  "dna": "cf2_t1:caldaribase:caldari:material?black_satin_enamel;grey_darksteel_brushed;green_ocean_metallic;green_melange_enamel:respathinsert?none",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    2.72565,
+    4.49062,
+    5.69705,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.007499,
+        0.007499,
+        0.007499
+      ],
+      "fresnel": [
+        0.027321,
+        0.028426,
+        0.028426
+      ],
+      "gloss": 0.728,
+      "dust": [
+        0.027321,
+        0.022174,
+        0.013702
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.039546,
+        0.038204,
+        0.038204
+      ],
+      "fresnel": [
+        0.171441,
+        0.165132,
+        0.165132
+      ],
+      "gloss": 0.5733,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.008023,
+        0.017642,
+        0.015996
+      ],
+      "fresnel": [
+        0.021219,
+        0.036889,
+        0.045186
+      ],
+      "gloss": 0.5096,
+      "dust": [
+        0.033105,
+        0.029557,
+        0.025187
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.177888,
+        0.323143,
+        0.068478
+      ],
+      "fresnel": [
+        0.027321,
+        0.029557,
+        0.027321
+      ],
+      "gloss": 0.637,
+      "dust": [
+        0.05098,
+        0.047059,
+        0.043137
+      ]
+    }
+  },
+  "patterns": []
+}

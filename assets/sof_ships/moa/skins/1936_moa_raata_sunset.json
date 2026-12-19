@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "id": "1936_moa_raata_sunset",
+  "name": "Moa Raata Sunset",
+  "kind": "first_party",
+  "skin_id": 1936,
+  "skin_material_id": 67,
+  "material_set_id": 75,
+  "ship_ids": [
+    "moa"
+  ],
+  "dna": "cc2_t1:caldaribase:caldari:material?black_satin_enamel;grey_steel_brushed;red_signal_enamel;white_ghost_enamel:respathinsert?none",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    2.72565,
+    4.49062,
+    5.69705,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.007499,
+        0.007499,
+        0.007499
+      ],
+      "fresnel": [
+        0.027321,
+        0.028426,
+        0.028426
+      ],
+      "gloss": 0.728,
+      "dust": [
+        0.027321,
+        0.022174,
+        0.013702
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.052861,
+        0.057805,
+        0.061246
+      ],
+      "fresnel": [
+        0.411765,
+        0.439216,
+        0.482353
+      ],
+      "gloss": 0.6825,
+      "dust": [
+        0.06301,
+        0.06301,
+        0.06301
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.226966,
+        0.0185,
+        0.009721
+      ],
+      "fresnel": [
+        0.022174,
+        0.019382,
+        0.019382
+      ],
+      "gloss": 0.637,
+      "dust": [
+        0.056128,
+        0.046665,
+        0.03434
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.799103,
+        0.799103,
+        0.799103
+      ],
+      "fresnel": [
+        0.191202,
+        0.191202,
+        0.191202
+      ],
+      "gloss": 0.546,
+      "dust": [
+        0.12549,
+        0.12549,
+        0.109804
+      ]
+    }
+  },
+  "patterns": []
+}

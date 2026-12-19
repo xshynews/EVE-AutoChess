@@ -1,0 +1,728 @@
+{
+  "schema_version": 1,
+  "id": "thrasher",
+  "type_id": 16242,
+  "graphic_id": 2390,
+  "faction_id": 500002,
+  "sof_hull": "mde1_t1",
+  "sof_faction": "minmatarbase",
+  "sof_race": "minmatar",
+  "dna": "mde1_t1:minmatarbase:minmatar",
+  "hull_glb": "res://assets/sof_ships/thrasher/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -33.8595,
+    -37.7961,
+    -116.0683
+  ],
+  "bounds_max": [
+    33.8595,
+    24.1846,
+    150.5861
+  ],
+  "dims": [
+    67.7189,
+    61.9807,
+    266.6544
+  ],
+  "max_dim": 266.6544,
+  "ellipsoid_center": [
+    0.0,
+    -6.8,
+    13.0
+  ],
+  "ellipsoid_radius": [
+    42.0,
+    53.0,
+    145.0
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": false,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 4285,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 72,
+      "materialName": "m0_a1"
+    },
+    {
+      "surfaceIndex": 2,
+      "materialIndex": 2,
+      "groupIndex": 2,
+      "triCount": 184,
+      "materialName": "m0_a2"
+    },
+    {
+      "surfaceIndex": 3,
+      "materialIndex": 3,
+      "groupIndex": 3,
+      "triCount": 72,
+      "materialName": "m0_a3"
+    },
+    {
+      "surfaceIndex": 4,
+      "materialIndex": 4,
+      "groupIndex": 4,
+      "triCount": 72,
+      "materialName": "m0_a4"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/thrasher/textures/mde1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/thrasher/textures/mde1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/thrasher/textures/thrasher_a0_ec27ff_rmpg.png",
+        "dirt": "res://assets/sof_ships/thrasher/textures/mde1_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.5005,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.023153,
+            0.020289,
+            0.019382
+          ],
+          "fresnel": [
+            0.030713,
+            0.046665,
+            0.07036
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.021219,
+            0.017642,
+            0.012983
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.132868,
+            0.052861,
+            0.023153
+          ],
+          "fresnel": [
+            0.090842,
+            0.057805,
+            0.019382
+          ],
+          "gloss": 0.273,
+          "dust": [
+            0.009134,
+            0.004777,
+            0.002125
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        5.05532,
+        2.49792,
+        1.03089,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 2,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/thrasher/textures/mde1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/thrasher/textures/mde1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/thrasher/textures/thrasher_a0_ec27ff_rmpg.png",
+        "dirt": "res://assets/sof_ships/thrasher/textures/mde1_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.5005,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.023153,
+            0.020289,
+            0.019382
+          ],
+          "fresnel": [
+            0.030713,
+            0.046665,
+            0.07036
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.021219,
+            0.017642,
+            0.012983
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.132868,
+            0.052861,
+            0.023153
+          ],
+          "fresnel": [
+            0.090842,
+            0.057805,
+            0.019382
+          ],
+          "gloss": 0.273,
+          "dust": [
+            0.009134,
+            0.004777,
+            0.002125
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        1.6947,
+        0.83406,
+        0.41825,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_sails",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadsailsv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/thrasher/textures/mde1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/thrasher/textures/mde1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/thrasher/textures/thrasher_a0_ec27ff_rmpg.png",
+        "dirt": "res://assets/sof_ships/thrasher/textures/mde1_t1_d_dirt.png",
+        "sails_detail": "res://assets/sof_ships/thrasher/textures/minmatar_sail_pattern_t1_sails_detail.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.5005,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.023153,
+            0.020289,
+            0.019382
+          ],
+          "fresnel": [
+            0.030713,
+            0.046665,
+            0.07036
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.021219,
+            0.017642,
+            0.012983
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.002428,
+            0.002732,
+            0.003676
+          ],
+          "fresnel": [
+            0.021219,
+            0.027321,
+            0.033105
+          ],
+          "gloss": 0.819,
+          "dust": [
+            0.033105,
+            0.025187,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {
+        "SailsDetailData": [
+          36.0,
+          0.0,
+          0.15,
+          0.65
+        ]
+      }
+    },
+    {
+      "area_index": 3,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_sails",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadsailsv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/thrasher/textures/mde1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/thrasher/textures/mde1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/thrasher/textures/thrasher_a0_ec27ff_rmpg.png",
+        "dirt": "res://assets/sof_ships/thrasher/textures/mde1_t1_d_dirt.png",
+        "sails_detail": "res://assets/sof_ships/thrasher/textures/minmatar_sail_pattern_t1_sails_detail.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.5005,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.023153,
+            0.020289,
+            0.019382
+          ],
+          "fresnel": [
+            0.030713,
+            0.046665,
+            0.07036
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.021219,
+            0.017642,
+            0.012983
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.002428,
+            0.002732,
+            0.003676
+          ],
+          "fresnel": [
+            0.021219,
+            0.027321,
+            0.033105
+          ],
+          "gloss": 0.819,
+          "dust": [
+            0.033105,
+            0.025187,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {
+        "SailsDetailData": [
+          36.0,
+          0.0,
+          0.15,
+          0.65
+        ]
+      }
+    },
+    {
+      "area_index": 4,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_sails",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadsailsv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/thrasher/textures/mde1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/thrasher/textures/mde1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/thrasher/textures/thrasher_a0_ec27ff_rmpg.png",
+        "dirt": "res://assets/sof_ships/thrasher/textures/mde1_t1_d_dirt.png",
+        "sails_detail": "res://assets/sof_ships/thrasher/textures/minmatar_sail_pattern_t1_sails_detail.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.5005,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.023153,
+            0.020289,
+            0.019382
+          ],
+          "fresnel": [
+            0.030713,
+            0.046665,
+            0.07036
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.021219,
+            0.017642,
+            0.012983
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.002428,
+            0.002732,
+            0.003676
+          ],
+          "fresnel": [
+            0.021219,
+            0.027321,
+            0.033105
+          ],
+          "gloss": 0.819,
+          "dust": [
+            0.033105,
+            0.025187,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {
+        "SailsDetailData": [
+          36.0,
+          0.0,
+          0.15,
+          0.65
+        ]
+      }
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "138_thrasher_nefantar",
+      "name": "Thrasher Nefantar",
+      "skin_id": 138,
+      "path": "res://assets/sof_ships/thrasher/skins/138_thrasher_nefantar.json"
+    },
+    {
+      "id": "139_thrasher_thukker_tribe",
+      "name": "Thrasher Thukker Tribe",
+      "skin_id": 139,
+      "path": "res://assets/sof_ships/thrasher/skins/139_thrasher_thukker_tribe.json"
+    },
+    {
+      "id": "1058_thrasher_thukker_tribe_serenity_only",
+      "name": "Thrasher Thukker Tribe Serenity Only",
+      "skin_id": 1058,
+      "path": "res://assets/sof_ships/thrasher/skins/1058_thrasher_thukker_tribe_serenity_only.json"
+    },
+    {
+      "id": "1059_thrasher_nefantar_serenity_only",
+      "name": "Thrasher Nefantar Serenity Only",
+      "skin_id": 1059,
+      "path": "res://assets/sof_ships/thrasher/skins/1059_thrasher_nefantar_serenity_only.json"
+    },
+    {
+      "id": "1772_thrasher_justice",
+      "name": "Thrasher Justice",
+      "skin_id": 1772,
+      "path": "res://assets/sof_ships/thrasher/skins/1772_thrasher_justice.json"
+    },
+    {
+      "id": "2042_thrasher_valklear_glory",
+      "name": "Thrasher Valklear Glory",
+      "skin_id": 2042,
+      "path": "res://assets/sof_ships/thrasher/skins/2042_thrasher_valklear_glory.json"
+    },
+    {
+      "id": "2089_thrasher_blue_tiger",
+      "name": "Thrasher Blue Tiger",
+      "skin_id": 2089,
+      "path": "res://assets/sof_ships/thrasher/skins/2089_thrasher_blue_tiger.json"
+    },
+    {
+      "id": "2418_thrasher_justice_serenity_only",
+      "name": "Thrasher Justice Serenity Only",
+      "skin_id": 2418,
+      "path": "res://assets/sof_ships/thrasher/skins/2418_thrasher_justice_serenity_only.json"
+    }
+  ]
+}

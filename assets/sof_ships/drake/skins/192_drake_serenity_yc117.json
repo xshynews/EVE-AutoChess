@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "id": "192_drake_serenity_yc117",
+  "name": "Drake Serenity YC117",
+  "kind": "first_party",
+  "skin_id": 192,
+  "skin_material_id": 54,
+  "material_set_id": 50,
+  "ship_ids": [
+    "drake"
+  ],
+  "dna": "cbc2_t1:serenity:caldari:material?none;black_satin_enamel;black_onyx_brushed;white_ghost_enamel",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    4.85659,
+    2.92114,
+    1.37713,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "fresnel": [
+        1.0,
+        0.708376,
+        0.361307
+      ],
+      "gloss": 0.7826,
+      "dust": [
+        0.007843,
+        0.003922,
+        0.003922
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.007499,
+        0.007499,
+        0.007499
+      ],
+      "fresnel": [
+        0.027321,
+        0.028426,
+        0.028426
+      ],
+      "gloss": 0.728,
+      "dust": [
+        0.027321,
+        0.022174,
+        0.013702
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.002732,
+        0.002732,
+        0.002732
+      ],
+      "fresnel": [
+        0.009134,
+        0.009134,
+        0.009134
+      ],
+      "gloss": 0.6825,
+      "dust": [
+        0.012983,
+        0.009134,
+        0.006995
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.799103,
+        0.799103,
+        0.799103
+      ],
+      "fresnel": [
+        0.191202,
+        0.191202,
+        0.191202
+      ],
+      "gloss": 0.546,
+      "dust": [
+        0.12549,
+        0.12549,
+        0.109804
+      ]
+    }
+  },
+  "patterns": [],
+  "area_overrides": [
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/drake/textures/cbc2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/drake/textures/cbc2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/drake/textures/drake_s192_a0_0a35ab_rmpg.png",
+        "dirt": "res://assets/sof_ships/drake/textures/cbc2_t1_d_dirt.png"
+      },
+      "area_index": 0
+    },
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/drake/textures/cbc2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/drake/textures/cbc2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/drake/textures/drake_s192_a0_0a35ab_rmpg.png",
+        "dirt": "res://assets/sof_ships/drake/textures/cbc2_t1_d_dirt.png"
+      },
+      "area_index": 1
+    },
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/drake/textures/cbc2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/drake/textures/cbc2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/drake/textures/drake_s192_a0_0a35ab_rmpg.png",
+        "dirt": "res://assets/sof_ships/drake/textures/cbc2_t1_d_dirt.png"
+      },
+      "area_index": 2
+    }
+  ]
+}

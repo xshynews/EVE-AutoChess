@@ -1,0 +1,613 @@
+{
+  "schema_version": 1,
+  "id": "cormorant",
+  "type_id": 16238,
+  "graphic_id": 2388,
+  "faction_id": 500001,
+  "sof_hull": "cde1_t1",
+  "sof_faction": "caldaribase",
+  "sof_race": "caldari",
+  "dna": "cde1_t1:caldaribase:caldari",
+  "hull_glb": "res://assets/sof_ships/cormorant/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -80.8528,
+    -22.0583,
+    -101.6697
+  ],
+  "bounds_max": [
+    80.8528,
+    20.9637,
+    145.8157
+  ],
+  "dims": [
+    161.7057,
+    43.022,
+    247.4854
+  ],
+  "max_dim": 247.4854,
+  "ellipsoid_center": [
+    0.0,
+    -10.2409,
+    7.1318
+  ],
+  "ellipsoid_radius": [
+    102.1453,
+    50.0,
+    153.4315
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": true,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 8038,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 504,
+      "materialName": "m0_a1"
+    },
+    {
+      "surfaceIndex": 2,
+      "materialIndex": 2,
+      "groupIndex": 2,
+      "triCount": 264,
+      "materialName": "m0_a2"
+    },
+    {
+      "surfaceIndex": 3,
+      "materialIndex": 3,
+      "groupIndex": 3,
+      "triCount": 16,
+      "materialName": "m0_a3"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/cormorant/textures/cde1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/cormorant/textures/cde1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/cormorant/textures/cormorant_a0_08e23c_rmpg.png",
+        "dirt": "res://assets/sof_ships/cormorant/textures/cde1_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.007499,
+            0.007499,
+            0.007499
+          ],
+          "fresnel": [
+            0.027321,
+            0.028426,
+            0.028426
+          ],
+          "gloss": 0.728,
+          "dust": [
+            0.027321,
+            0.022174,
+            0.013702
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.057805,
+            0.072272,
+            0.078187
+          ],
+          "fresnel": [
+            0.068478,
+            0.072272,
+            0.076185
+          ],
+          "gloss": 0.637,
+          "dust": [
+            0.048172,
+            0.040915,
+            0.03434
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.799103,
+            0.799103,
+            0.799103
+          ],
+          "fresnel": [
+            0.191202,
+            0.191202,
+            0.191202
+          ],
+          "gloss": 0.546,
+          "dust": [
+            0.12549,
+            0.12549,
+            0.109804
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        2.72565,
+        4.49062,
+        5.69705,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/cormorant/textures/cde1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/cormorant/textures/cde1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/cormorant/textures/cormorant_a0_08e23c_rmpg.png",
+        "dirt": "res://assets/sof_ships/cormorant/textures/cde1_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.007499,
+            0.007499,
+            0.007499
+          ],
+          "fresnel": [
+            0.027321,
+            0.028426,
+            0.028426
+          ],
+          "gloss": 0.728,
+          "dust": [
+            0.027321,
+            0.022174,
+            0.013702
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.057805,
+            0.072272,
+            0.078187
+          ],
+          "fresnel": [
+            0.068478,
+            0.072272,
+            0.076185
+          ],
+          "gloss": 0.637,
+          "dust": [
+            0.048172,
+            0.040915,
+            0.03434
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.799103,
+            0.799103,
+            0.799103
+          ],
+          "fresnel": [
+            0.191202,
+            0.191202,
+            0.191202
+          ],
+          "gloss": 0.546,
+          "dust": [
+            0.12549,
+            0.12549,
+            0.109804
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.65885,
+        1.22561,
+        1.80653,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 2,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/cormorant/textures/cde1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/cormorant/textures/cde1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/cormorant/textures/cormorant_a0_08e23c_rmpg.png",
+        "dirt": "res://assets/sof_ships/cormorant/textures/cde1_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.007499,
+            0.007499,
+            0.007499
+          ],
+          "fresnel": [
+            0.027321,
+            0.028426,
+            0.028426
+          ],
+          "gloss": 0.728,
+          "dust": [
+            0.027321,
+            0.022174,
+            0.013702
+          ],
+          "heat_glow": [
+            0.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ],
+          "heat_glow": [
+            0.0,
+            0.005,
+            8.0,
+            0.001
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.057805,
+            0.072272,
+            0.078187
+          ],
+          "fresnel": [
+            0.068478,
+            0.072272,
+            0.076185
+          ],
+          "gloss": 0.637,
+          "dust": [
+            0.048172,
+            0.040915,
+            0.03434
+          ],
+          "heat_glow": [
+            0.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.799103,
+            0.799103,
+            0.799103
+          ],
+          "fresnel": [
+            0.191202,
+            0.191202,
+            0.191202
+          ],
+          "gloss": 0.546,
+          "dust": [
+            0.12549,
+            0.12549,
+            0.109804
+          ],
+          "heat_glow": [
+            0.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        2.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.88945,
+        3.50584,
+        5.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 3,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_glass",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadglassv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/cormorant/textures/cde1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/cormorant/textures/cde1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/cormorant/textures/cormorant_a0_08e23c_rmpg.png",
+        "dirt": "res://assets/sof_ships/cormorant/textures/cde1_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.007499,
+            0.007499,
+            0.007499
+          ],
+          "fresnel": [
+            0.027321,
+            0.028426,
+            0.028426
+          ],
+          "gloss": 0.728,
+          "dust": [
+            0.027321,
+            0.022174,
+            0.013702
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.057805,
+            0.072272,
+            0.078187
+          ],
+          "fresnel": [
+            0.068478,
+            0.072272,
+            0.076185
+          ],
+          "gloss": 0.637,
+          "dust": [
+            0.048172,
+            0.040915,
+            0.03434
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.002428,
+            0.002732,
+            0.003676
+          ],
+          "fresnel": [
+            0.021219,
+            0.027321,
+            0.033105
+          ],
+          "gloss": 0.819,
+          "dust": [
+            0.033105,
+            0.025187,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        2.60594,
+        4.2934,
+        5.44685,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "128_cormorant_guristas",
+      "name": "Cormorant Guristas",
+      "skin_id": 128,
+      "path": "res://assets/sof_ships/cormorant/skins/128_cormorant_guristas.json"
+    },
+    {
+      "id": "1123_cormorant_guristas_serenity_only",
+      "name": "Cormorant Guristas Serenity Only",
+      "skin_id": 1123,
+      "path": "res://assets/sof_ships/cormorant/skins/1123_cormorant_guristas_serenity_only.json"
+    },
+    {
+      "id": "1683_cormorant_wiyrkomi",
+      "name": "Cormorant Wiyrkomi",
+      "skin_id": 1683,
+      "path": "res://assets/sof_ships/cormorant/skins/1683_cormorant_wiyrkomi.json"
+    },
+    {
+      "id": "1932_cormorant_raata_sunset",
+      "name": "Cormorant Raata Sunset",
+      "skin_id": 1932,
+      "path": "res://assets/sof_ships/cormorant/skins/1932_cormorant_raata_sunset.json"
+    },
+    {
+      "id": "1996_cormorant_blue_tiger",
+      "name": "Cormorant Blue Tiger",
+      "skin_id": 1996,
+      "path": "res://assets/sof_ships/cormorant/skins/1996_cormorant_blue_tiger.json"
+    },
+    {
+      "id": "2345_cormorant_wiyrkomi_serenity_only",
+      "name": "Cormorant Wiyrkomi Serenity Only",
+      "skin_id": 2345,
+      "path": "res://assets/sof_ships/cormorant/skins/2345_cormorant_wiyrkomi_serenity_only.json"
+    },
+    {
+      "id": "2509_cormorant_raata_sunset_serenity_only",
+      "name": "Cormorant Raata Sunset Serenity Only",
+      "skin_id": 2509,
+      "path": "res://assets/sof_ships/cormorant/skins/2509_cormorant_raata_sunset_serenity_only.json"
+    },
+    {
+      "id": "2601_cormorant_blue_tiger_serenity_only",
+      "name": "Cormorant Blue Tiger Serenity Only",
+      "skin_id": 2601,
+      "path": "res://assets/sof_ships/cormorant/skins/2601_cormorant_blue_tiger_serenity_only.json"
+    }
+  ]
+}

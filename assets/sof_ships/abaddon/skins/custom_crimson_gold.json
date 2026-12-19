@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "id": "custom_crimson_gold",
+  "name": "赤金定制示例 (Custom)",
+  "kind": "custom",
+  "ship_ids": ["abaddon", "caracal", "tristan", "rifter", "dominix", "cyclone"],
+  "blend_mode": "overlay",
+  "glow_color": [4.2, 1.6, 0.35, 1.0],
+  "heat_glow_color": [4.8, 1.9, 0.25, 1.0],
+  "dirt_level": -0.6,
+  "materials": {
+    "1": { "diffuse": [0.34, 0.025, 0.025], "fresnel": [0.06, 0.02, 0.02], "gloss": 0.72 },
+    "2": { "diffuse": [0.04, 0.04, 0.05], "fresnel": [0.22, 0.22, 0.25], "gloss": 0.65 },
+    "3": { "diffuse": [0.015, 0.015, 0.02], "fresnel": [0.05, 0.05, 0.06], "gloss": 0.55 },
+    "4": { "diffuse": [0.0, 0.0, 0.0], "fresnel": [1.0, 0.74, 0.32], "gloss": 0.88 }
+  }
+}

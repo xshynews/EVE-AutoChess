@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "id": "203_megathron_federal_police",
+  "name": "Megathron Federal Police",
+  "kind": "first_party",
+  "skin_id": 203,
+  "skin_material_id": 18,
+  "material_set_id": 18,
+  "ship_ids": [
+    "megathron"
+  ],
+  "dna": "gb2_t1:police:gallente:material?none;none;none;none",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    2.16064,
+    3.8273,
+    4.52223,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.039546,
+        0.038204,
+        0.038204
+      ],
+      "fresnel": [
+        0.171441,
+        0.165132,
+        0.165132
+      ],
+      "gloss": 0.5733,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.015209,
+        0.015209,
+        0.014444
+      ],
+      "fresnel": [
+        0.011612,
+        0.011612,
+        0.011612
+      ],
+      "gloss": 0.5915,
+      "dust": [
+        0.008568,
+        0.008023,
+        0.007499
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.005605,
+        0.005605,
+        0.006512
+      ],
+      "fresnel": [
+        0.015209,
+        0.025187,
+        0.038204
+      ],
+      "gloss": 0.819,
+      "dust": [
+        0.002732,
+        0.002732,
+        0.002732
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.799103,
+        0.799103,
+        0.799103
+      ],
+      "fresnel": [
+        0.191202,
+        0.191202,
+        0.191202
+      ],
+      "gloss": 0.546,
+      "dust": [
+        0.12549,
+        0.12549,
+        0.109804
+      ]
+    }
+  },
+  "patterns": [],
+  "area_overrides": [
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/megathron/textures/gb2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/megathron/textures/gb2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/megathron/textures/megathron_s203_a0_63a103_rmpg.png",
+        "dirt": "res://assets/sof_ships/megathron/textures/gb2_t1_d_dirt.png"
+      },
+      "area_index": 0
+    },
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/megathron/textures/gb2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/megathron/textures/gb2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/megathron/textures/megathron_s203_a0_63a103_rmpg.png",
+        "dirt": "res://assets/sof_ships/megathron/textures/gb2_t1_d_dirt.png"
+      },
+      "area_index": 2
+    },
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/megathron/textures/gb2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/megathron/textures/gb2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/megathron/textures/megathron_s203_a0_63a103_rmpg.png",
+        "dirt": "res://assets/sof_ships/megathron/textures/gb2_t1_d_dirt.png"
+      },
+      "area_index": 1
+    }
+  ]
+}

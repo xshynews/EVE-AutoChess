@@ -1,0 +1,474 @@
+{
+  "schema_version": 1,
+  "id": "scorpion",
+  "type_id": 640,
+  "graphic_id": 50,
+  "faction_id": 500001,
+  "sof_hull": "cb2_t1",
+  "sof_faction": "caldaribase",
+  "sof_race": "caldari",
+  "dna": "cb2_t1:caldaribase:caldari",
+  "hull_glb": "res://assets/sof_ships/scorpion/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -325.1987,
+    -91.1794,
+    -442.2562
+  ],
+  "bounds_max": [
+    327.0313,
+    241.9769,
+    284.6498
+  ],
+  "dims": [
+    652.23,
+    333.1564,
+    726.9061
+  ],
+  "max_dim": 726.9061,
+  "ellipsoid_center": [
+    0.0,
+    50.0,
+    -70.0
+  ],
+  "ellipsoid_radius": [
+    510.0,
+    270.0,
+    450.0
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": true,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 10770,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 34,
+      "materialName": "m0_a1"
+    },
+    {
+      "surfaceIndex": 2,
+      "materialIndex": 2,
+      "groupIndex": 2,
+      "triCount": 150,
+      "materialName": "m0_a2"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/scorpion/textures/cb2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/scorpion/textures/cb2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/scorpion/textures/scorpion_a0_68305c_rmpg.png",
+        "dirt": "res://assets/sof_ships/scorpion/textures/cb2_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.007499,
+            0.007499,
+            0.007499
+          ],
+          "fresnel": [
+            0.027321,
+            0.028426,
+            0.028426
+          ],
+          "gloss": 0.728,
+          "dust": [
+            0.027321,
+            0.022174,
+            0.013702
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.057805,
+            0.072272,
+            0.078187
+          ],
+          "fresnel": [
+            0.068478,
+            0.072272,
+            0.076185
+          ],
+          "gloss": 0.637,
+          "dust": [
+            0.048172,
+            0.040915,
+            0.03434
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.799103,
+            0.799103,
+            0.799103
+          ],
+          "fresnel": [
+            0.191202,
+            0.191202,
+            0.191202
+          ],
+          "gloss": 0.546,
+          "dust": [
+            0.12549,
+            0.12549,
+            0.109804
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        2.72565,
+        4.49062,
+        5.69705,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_glass",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadglassv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/scorpion/textures/cb2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/scorpion/textures/cb2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/scorpion/textures/scorpion_a0_68305c_rmpg.png",
+        "dirt": "res://assets/sof_ships/scorpion/textures/cb2_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.007499,
+            0.007499,
+            0.007499
+          ],
+          "fresnel": [
+            0.027321,
+            0.028426,
+            0.028426
+          ],
+          "gloss": 0.728,
+          "dust": [
+            0.027321,
+            0.022174,
+            0.013702
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.057805,
+            0.072272,
+            0.078187
+          ],
+          "fresnel": [
+            0.068478,
+            0.072272,
+            0.076185
+          ],
+          "gloss": 0.637,
+          "dust": [
+            0.048172,
+            0.040915,
+            0.03434
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.002428,
+            0.002732,
+            0.003676
+          ],
+          "fresnel": [
+            0.021219,
+            0.027321,
+            0.033105
+          ],
+          "gloss": 0.819,
+          "dust": [
+            0.033105,
+            0.025187,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        2.60594,
+        4.2934,
+        5.44685,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 2,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/scorpion/textures/cb2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/scorpion/textures/cb2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/scorpion/textures/scorpion_a0_68305c_rmpg.png",
+        "dirt": "res://assets/sof_ships/scorpion/textures/cb2_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.007499,
+            0.007499,
+            0.007499
+          ],
+          "fresnel": [
+            0.027321,
+            0.028426,
+            0.028426
+          ],
+          "gloss": 0.728,
+          "dust": [
+            0.027321,
+            0.022174,
+            0.013702
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.057805,
+            0.072272,
+            0.078187
+          ],
+          "fresnel": [
+            0.068478,
+            0.072272,
+            0.076185
+          ],
+          "gloss": 0.637,
+          "dust": [
+            0.048172,
+            0.040915,
+            0.03434
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.799103,
+            0.799103,
+            0.799103
+          ],
+          "fresnel": [
+            0.191202,
+            0.191202,
+            0.191202
+          ],
+          "gloss": 0.546,
+          "dust": [
+            0.12549,
+            0.12549,
+            0.109804
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.65885,
+        1.22561,
+        1.80653,
+        1.0
+      ],
+      "extra_vectors": {}
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "42_scorpion_ishukone",
+      "name": "Scorpion Ishukone",
+      "skin_id": 42,
+      "path": "res://assets/sof_ships/scorpion/skins/42_scorpion_ishukone.json"
+    },
+    {
+      "id": "1169_scorpion_ishukone_serenity_only",
+      "name": "Scorpion Ishukone Serenity Only",
+      "skin_id": 1169,
+      "path": "res://assets/sof_ships/scorpion/skins/1169_scorpion_ishukone_serenity_only.json"
+    },
+    {
+      "id": "1664_scorpion_wiyrkomi",
+      "name": "Scorpion Wiyrkomi",
+      "skin_id": 1664,
+      "path": "res://assets/sof_ships/scorpion/skins/1664_scorpion_wiyrkomi.json"
+    },
+    {
+      "id": "1951_scorpion_raata_sunset",
+      "name": "Scorpion Raata Sunset",
+      "skin_id": 1951,
+      "path": "res://assets/sof_ships/scorpion/skins/1951_scorpion_raata_sunset.json"
+    },
+    {
+      "id": "2015_scorpion_blue_tiger",
+      "name": "Scorpion Blue Tiger",
+      "skin_id": 2015,
+      "path": "res://assets/sof_ships/scorpion/skins/2015_scorpion_blue_tiger.json"
+    },
+    {
+      "id": "2330_scorpion_wiyrkomi_serenity_only",
+      "name": "Scorpion Wiyrkomi Serenity Only",
+      "skin_id": 2330,
+      "path": "res://assets/sof_ships/scorpion/skins/2330_scorpion_wiyrkomi_serenity_only.json"
+    },
+    {
+      "id": "2528_scorpion_raata_sunset_serenity_only",
+      "name": "Scorpion Raata Sunset Serenity Only",
+      "skin_id": 2528,
+      "path": "res://assets/sof_ships/scorpion/skins/2528_scorpion_raata_sunset_serenity_only.json"
+    },
+    {
+      "id": "2620_scorpion_blue_tiger_serenity_only",
+      "name": "Scorpion Blue Tiger Serenity Only",
+      "skin_id": 2620,
+      "path": "res://assets/sof_ships/scorpion/skins/2620_scorpion_blue_tiger_serenity_only.json"
+    }
+  ]
+}

@@ -1,0 +1,474 @@
+{
+  "schema_version": 1,
+  "id": "algos",
+  "type_id": 32872,
+  "graphic_id": 20201,
+  "faction_id": 500004,
+  "sof_hull": "gde2_t1",
+  "sof_faction": "gallentebase",
+  "sof_race": "gallente",
+  "dna": "gde2_t1:gallentebase:gallente",
+  "hull_glb": "res://assets/sof_ships/algos/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -53.4125,
+    -22.811,
+    -96.7945
+  ],
+  "bounds_max": [
+    53.4126,
+    26.6737,
+    141.9956
+  ],
+  "dims": [
+    106.8251,
+    49.4847,
+    238.7902
+  ],
+  "max_dim": 238.7902,
+  "ellipsoid_center": [
+    0.0,
+    1.9,
+    31.0
+  ],
+  "ellipsoid_radius": [
+    80.0,
+    34.0,
+    136.0
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": true,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 5908,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 210,
+      "materialName": "m0_a1"
+    },
+    {
+      "surfaceIndex": 2,
+      "materialIndex": 2,
+      "groupIndex": 2,
+      "triCount": 626,
+      "materialName": "m0_a2"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/algos/textures/gde2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/algos/textures/gde2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/algos/textures/algos_a0_bf685c_rmpg.png",
+        "dirt": "res://assets/sof_ships/algos/textures/gde2_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            0.806952,
+            0.806952,
+            0.806952
+          ],
+          "gloss": 0.810446,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.015209,
+            0.015209,
+            0.014444
+          ],
+          "fresnel": [
+            0.011612,
+            0.011612,
+            0.011612
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.008568,
+            0.008023,
+            0.007499
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.004025,
+            0.01096,
+            0.006995
+          ],
+          "fresnel": [
+            0.057805,
+            0.074214,
+            0.07036
+          ],
+          "gloss": 0.5824,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        3.04124,
+        4.54966,
+        3.79533,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/algos/textures/gde2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/algos/textures/gde2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/algos/textures/algos_a0_bf685c_rmpg.png",
+        "dirt": "res://assets/sof_ships/algos/textures/gde2_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            0.806952,
+            0.806952,
+            0.806952
+          ],
+          "gloss": 0.810446,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.015209,
+            0.015209,
+            0.014444
+          ],
+          "fresnel": [
+            0.011612,
+            0.011612,
+            0.011612
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.008568,
+            0.008023,
+            0.007499
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.004025,
+            0.01096,
+            0.006995
+          ],
+          "fresnel": [
+            0.057805,
+            0.074214,
+            0.07036
+          ],
+          "gloss": 0.5824,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.48811,
+        1.27559,
+        1.09438,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 2,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_glass",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/skinned_quadglassv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/algos/textures/gde2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/algos/textures/gde2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/algos/textures/algos_a0_bf685c_rmpg.png",
+        "dirt": "res://assets/sof_ships/algos/textures/gde2_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            0.806952,
+            0.806952,
+            0.806952
+          ],
+          "gloss": 0.810446,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.015209,
+            0.015209,
+            0.014444
+          ],
+          "fresnel": [
+            0.011612,
+            0.011612,
+            0.011612
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.008568,
+            0.008023,
+            0.007499
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.004025,
+            0.005182,
+            0.004391
+          ],
+          "fresnel": [
+            0.056128,
+            0.132868,
+            0.104617
+          ],
+          "gloss": 0.819,
+          "dust": [
+            0.033105,
+            0.025187,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        3.57663,
+        5.28637,
+        4.39542,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "129_algos_intaki_syndicate",
+      "name": "Algos Intaki Syndicate",
+      "skin_id": 129,
+      "path": "res://assets/sof_ships/algos/skins/129_algos_intaki_syndicate.json"
+    },
+    {
+      "id": "130_algos_interbus",
+      "name": "Algos InterBus",
+      "skin_id": 130,
+      "path": "res://assets/sof_ships/algos/skins/130_algos_interbus.json"
+    },
+    {
+      "id": "1053_algos_interbus_serenity_only",
+      "name": "Algos InterBus Serenity Only",
+      "skin_id": 1053,
+      "path": "res://assets/sof_ships/algos/skins/1053_algos_interbus_serenity_only.json"
+    },
+    {
+      "id": "1124_algos_intaki_syndicate_serenity_only",
+      "name": "Algos Intaki Syndicate Serenity Only",
+      "skin_id": 1124,
+      "path": "res://assets/sof_ships/algos/skins/1124_algos_intaki_syndicate_serenity_only.json"
+    },
+    {
+      "id": "2246_algos_valimor_legacy",
+      "name": "Algos Valimor Legacy",
+      "skin_id": 2246,
+      "path": "res://assets/sof_ships/algos/skins/2246_algos_valimor_legacy.json"
+    },
+    {
+      "id": "2740_algos_valimor_legacy_serenity_only",
+      "name": "Algos Valimor Legacy Serenity Only",
+      "skin_id": 2740,
+      "path": "res://assets/sof_ships/algos/skins/2740_algos_valimor_legacy_serenity_only.json"
+    },
+    {
+      "id": "3086_algos_serpentis",
+      "name": "Algos Serpentis",
+      "skin_id": 3086,
+      "path": "res://assets/sof_ships/algos/skins/3086_algos_serpentis.json"
+    },
+    {
+      "id": "3141_algos_serpentis_serenity_only",
+      "name": "Algos Serpentis Serenity Only",
+      "skin_id": 3141,
+      "path": "res://assets/sof_ships/algos/skins/3141_algos_serpentis_serenity_only.json"
+    }
+  ]
+}

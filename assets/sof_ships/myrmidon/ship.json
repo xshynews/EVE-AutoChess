@@ -1,0 +1,359 @@
+{
+  "schema_version": 1,
+  "id": "myrmidon",
+  "type_id": 24700,
+  "graphic_id": 3168,
+  "faction_id": 500004,
+  "sof_hull": "gbc2_t1",
+  "sof_faction": "gallentebase",
+  "sof_race": "gallente",
+  "dna": "gbc2_t1:gallentebase:gallente",
+  "hull_glb": "res://assets/sof_ships/myrmidon/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -69.1933,
+    -374.4616,
+    -129.7306
+  ],
+  "bounds_max": [
+    69.2127,
+    226.8178,
+    180.8509
+  ],
+  "dims": [
+    138.406,
+    601.2795,
+    310.5815
+  ],
+  "max_dim": 601.2795,
+  "ellipsoid_center": [
+    0.0,
+    -88.0,
+    -1.5
+  ],
+  "ellipsoid_radius": [
+    110.0,
+    366.3,
+    264.0
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": false,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 6664,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 336,
+      "materialName": "m0_a1"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/myrmidon/textures/gbc2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/myrmidon/textures/gbc2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/myrmidon/textures/myrmidon_a0_a1fb24_rmpg.png",
+        "dirt": "res://assets/sof_ships/myrmidon/textures/gbc2_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            0.806952,
+            0.806952,
+            0.806952
+          ],
+          "gloss": 0.810446,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.015209,
+            0.015209,
+            0.014444
+          ],
+          "fresnel": [
+            0.011612,
+            0.011612,
+            0.011612
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.008568,
+            0.008023,
+            0.007499
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.004025,
+            0.01096,
+            0.006995
+          ],
+          "fresnel": [
+            0.057805,
+            0.074214,
+            0.07036
+          ],
+          "gloss": 0.5824,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        3.04124,
+        4.54966,
+        3.79533,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/myrmidon/textures/gbc2_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/myrmidon/textures/gbc2_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/myrmidon/textures/myrmidon_a0_a1fb24_rmpg.png",
+        "dirt": "res://assets/sof_ships/myrmidon/textures/gbc2_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            0.806952,
+            0.806952,
+            0.806952
+          ],
+          "gloss": 0.810446,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.015209,
+            0.015209,
+            0.014444
+          ],
+          "fresnel": [
+            0.011612,
+            0.011612,
+            0.011612
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.008568,
+            0.008023,
+            0.007499
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.004025,
+            0.01096,
+            0.006995
+          ],
+          "fresnel": [
+            0.057805,
+            0.074214,
+            0.07036
+          ],
+          "gloss": 0.5824,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.48811,
+        1.27559,
+        1.09438,
+        1.0
+      ],
+      "extra_vectors": {}
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "20_myrmidon_intaki_syndicate",
+      "name": "Myrmidon Intaki Syndicate",
+      "skin_id": 20,
+      "path": "res://assets/sof_ships/myrmidon/skins/20_myrmidon_intaki_syndicate.json"
+    },
+    {
+      "id": "24_myrmidon_interbus",
+      "name": "Myrmidon InterBus",
+      "skin_id": 24,
+      "path": "res://assets/sof_ships/myrmidon/skins/24_myrmidon_interbus.json"
+    },
+    {
+      "id": "1060_myrmidon_interbus_serenity_only",
+      "name": "Myrmidon InterBus Serenity Only",
+      "skin_id": 1060,
+      "path": "res://assets/sof_ships/myrmidon/skins/1060_myrmidon_interbus_serenity_only.json"
+    },
+    {
+      "id": "1064_myrmidon_intaki_syndicate_serenity_only",
+      "name": "Myrmidon Intaki Syndicate Serenity Only",
+      "skin_id": 1064,
+      "path": "res://assets/sof_ships/myrmidon/skins/1064_myrmidon_intaki_syndicate_serenity_only.json"
+    },
+    {
+      "id": "2260_myrmidon_valimor_legacy",
+      "name": "Myrmidon Valimor Legacy",
+      "skin_id": 2260,
+      "path": "res://assets/sof_ships/myrmidon/skins/2260_myrmidon_valimor_legacy.json"
+    },
+    {
+      "id": "2754_myrmidon_valimor_legacy_serenity_only",
+      "name": "Myrmidon Valimor Legacy Serenity Only",
+      "skin_id": 2754,
+      "path": "res://assets/sof_ships/myrmidon/skins/2754_myrmidon_valimor_legacy_serenity_only.json"
+    },
+    {
+      "id": "3103_myrmidon_serpentis",
+      "name": "Myrmidon Serpentis",
+      "skin_id": 3103,
+      "path": "res://assets/sof_ships/myrmidon/skins/3103_myrmidon_serpentis.json"
+    },
+    {
+      "id": "3158_myrmidon_serpentis_serenity_only",
+      "name": "Myrmidon Serpentis Serenity Only",
+      "skin_id": 3158,
+      "path": "res://assets/sof_ships/myrmidon/skins/3158_myrmidon_serpentis_serenity_only.json"
+    }
+  ]
+}

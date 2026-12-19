@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "id": "2015_scorpion_blue_tiger",
+  "name": "Scorpion Blue Tiger",
+  "kind": "first_party",
+  "skin_id": 2015,
+  "skin_material_id": 68,
+  "material_set_id": 74,
+  "ship_ids": [
+    "scorpion"
+  ],
+  "dna": "cb2_t1:caldaribase:caldari:material?black_satin_enamel;grey_steel_brushed;blue_cobalt_enamel;gold_true_metallic:respathinsert?none",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    2.72565,
+    4.49062,
+    5.69705,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.007499,
+        0.007499,
+        0.007499
+      ],
+      "fresnel": [
+        0.027321,
+        0.028426,
+        0.028426
+      ],
+      "gloss": 0.728,
+      "dust": [
+        0.027321,
+        0.022174,
+        0.013702
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.052861,
+        0.057805,
+        0.061246
+      ],
+      "fresnel": [
+        0.411765,
+        0.439216,
+        0.482353
+      ],
+      "gloss": 0.6825,
+      "dust": [
+        0.06301,
+        0.06301,
+        0.06301
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.017642,
+        0.049707,
+        0.104617
+      ],
+      "fresnel": [
+        0.016807,
+        0.022174,
+        0.027321
+      ],
+      "gloss": 0.5915,
+      "dust": [
+        0.033105,
+        0.029557,
+        0.025187
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "fresnel": [
+        1.0,
+        0.708376,
+        0.361307
+      ],
+      "gloss": 0.6552,
+      "dust": [
+        0.007843,
+        0.003922,
+        0.003922
+      ]
+    }
+  },
+  "patterns": []
+}

@@ -1,0 +1,359 @@
+{
+  "schema_version": 1,
+  "id": "hyperion",
+  "type_id": 24690,
+  "graphic_id": 3207,
+  "faction_id": 500004,
+  "sof_hull": "gb3_t1",
+  "sof_faction": "gallentebase",
+  "sof_race": "gallente",
+  "dna": "gb3_t1:gallentebase:gallente",
+  "hull_glb": "res://assets/sof_ships/hyperion/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -253.5564,
+    -330.871,
+    -616.2763
+  ],
+  "bounds_max": [
+    253.5564,
+    309.7484,
+    878.4136
+  ],
+  "dims": [
+    507.1129,
+    640.6194,
+    1494.6899
+  ],
+  "max_dim": 1494.6899,
+  "ellipsoid_center": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "ellipsoid_radius": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": false,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 9816,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 216,
+      "materialName": "m0_a1"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/hyperion/textures/gb3_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/hyperion/textures/gb3_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/hyperion/textures/hyperion_a0_f24c0a_rmpg.png",
+        "dirt": "res://assets/sof_ships/hyperion/textures/gb3_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            0.806952,
+            0.806952,
+            0.806952
+          ],
+          "gloss": 0.810446,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.015209,
+            0.015209,
+            0.014444
+          ],
+          "fresnel": [
+            0.011612,
+            0.011612,
+            0.011612
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.008568,
+            0.008023,
+            0.007499
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.004025,
+            0.01096,
+            0.006995
+          ],
+          "fresnel": [
+            0.057805,
+            0.074214,
+            0.07036
+          ],
+          "gloss": 0.5824,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        3.04124,
+        4.54966,
+        3.79533,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/hyperion/textures/gb3_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/hyperion/textures/gb3_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/hyperion/textures/hyperion_a0_f24c0a_rmpg.png",
+        "dirt": "res://assets/sof_ships/hyperion/textures/gb3_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            0.806952,
+            0.806952,
+            0.806952
+          ],
+          "gloss": 0.810446,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.015209,
+            0.015209,
+            0.014444
+          ],
+          "fresnel": [
+            0.011612,
+            0.011612,
+            0.011612
+          ],
+          "gloss": 0.5915,
+          "dust": [
+            0.008568,
+            0.008023,
+            0.007499
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.039546,
+            0.038204,
+            0.038204
+          ],
+          "fresnel": [
+            0.171441,
+            0.165132,
+            0.165132
+          ],
+          "gloss": 0.5733,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.004025,
+            0.01096,
+            0.006995
+          ],
+          "fresnel": [
+            0.057805,
+            0.074214,
+            0.07036
+          ],
+          "gloss": 0.5824,
+          "dust": [
+            0.028426,
+            0.024158,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.48811,
+        1.27559,
+        1.09438,
+        1.0
+      ],
+      "extra_vectors": {}
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "61_hyperion_aliastra",
+      "name": "Hyperion Aliastra",
+      "skin_id": 61,
+      "path": "res://assets/sof_ships/hyperion/skins/61_hyperion_aliastra.json"
+    },
+    {
+      "id": "62_hyperion_inner_zone_shipping",
+      "name": "Hyperion Inner Zone Shipping",
+      "skin_id": 62,
+      "path": "res://assets/sof_ships/hyperion/skins/62_hyperion_inner_zone_shipping.json"
+    },
+    {
+      "id": "1125_hyperion_aliastra_serenity_only",
+      "name": "Hyperion Aliastra Serenity Only",
+      "skin_id": 1125,
+      "path": "res://assets/sof_ships/hyperion/skins/1125_hyperion_aliastra_serenity_only.json"
+    },
+    {
+      "id": "1126_hyperion_inner_zone_shipping_serenity_only",
+      "name": "Hyperion Inner Zone Shipping Serenity Only",
+      "skin_id": 1126,
+      "path": "res://assets/sof_ships/hyperion/skins/1126_hyperion_inner_zone_shipping_serenity_only.json"
+    },
+    {
+      "id": "1735_hyperion_intaki_syndicate",
+      "name": "Hyperion Intaki Syndicate",
+      "skin_id": 1735,
+      "path": "res://assets/sof_ships/hyperion/skins/1735_hyperion_intaki_syndicate.json"
+    },
+    {
+      "id": "2185_hyperion_quafe",
+      "name": "Hyperion Quafe",
+      "skin_id": 2185,
+      "path": "res://assets/sof_ships/hyperion/skins/2185_hyperion_quafe.json"
+    },
+    {
+      "id": "2265_hyperion_valimor_legacy",
+      "name": "Hyperion Valimor Legacy",
+      "skin_id": 2265,
+      "path": "res://assets/sof_ships/hyperion/skins/2265_hyperion_valimor_legacy.json"
+    },
+    {
+      "id": "2319_hyperion_quafe_serenity_only",
+      "name": "Hyperion Quafe Serenity Only",
+      "skin_id": 2319,
+      "path": "res://assets/sof_ships/hyperion/skins/2319_hyperion_quafe_serenity_only.json"
+    }
+  ]
+}

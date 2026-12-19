@@ -1,0 +1,359 @@
+{
+  "schema_version": 1,
+  "id": "prophecy",
+  "type_id": 16233,
+  "graphic_id": 2385,
+  "faction_id": 500003,
+  "sof_hull": "abc1_t1",
+  "sof_faction": "amarrbase",
+  "sof_race": "amarr",
+  "dna": "abc1_t1:amarrbase:amarr",
+  "hull_glb": "res://assets/sof_ships/prophecy/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -128.1673,
+    -34.0746,
+    -129.443
+  ],
+  "bounds_max": [
+    128.1673,
+    96.0857,
+    198.1046
+  ],
+  "dims": [
+    256.3346,
+    130.1603,
+    327.5476
+  ],
+  "max_dim": 327.5476,
+  "ellipsoid_center": [
+    0.0,
+    10.0,
+    25.0
+  ],
+  "ellipsoid_radius": [
+    165.0,
+    110.0,
+    200.0
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": false,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 913,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 4869,
+      "materialName": "m0_a1"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/prophecy/textures/abc1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/prophecy/textures/abc1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/prophecy/textures/prophecy_a0_9d7e98_rmpg.png",
+        "dirt": "res://assets/sof_ships/prophecy/textures/abc1_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.780392,
+            0.65098,
+            0.513726
+          ],
+          "fresnel": [
+            0.187821,
+            0.201556,
+            0.223228
+          ],
+          "gloss": 0.348348,
+          "dust": [
+            0.088656,
+            0.06301,
+            0.046665
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            1.0,
+            0.708376,
+            0.361307
+          ],
+          "gloss": 0.7826,
+          "dust": [
+            0.007843,
+            0.003922,
+            0.003922
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        3.72062,
+        4.91585,
+        3.72062,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/prophecy/textures/abc1_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/prophecy/textures/abc1_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/prophecy/textures/prophecy_a0_9d7e98_rmpg.png",
+        "dirt": "res://assets/sof_ships/prophecy/textures/abc1_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.780392,
+            0.65098,
+            0.513726
+          ],
+          "fresnel": [
+            0.187821,
+            0.201556,
+            0.223228
+          ],
+          "gloss": 0.348348,
+          "dust": [
+            0.088656,
+            0.06301,
+            0.046665
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            1.0,
+            0.708376,
+            0.361307
+          ],
+          "gloss": 0.7826,
+          "dust": [
+            0.007843,
+            0.003922,
+            0.003922
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        1.56863,
+        3.37255,
+        4.96078,
+        1.0
+      ],
+      "extra_vectors": {}
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "11_prophecy_blood_raiders",
+      "name": "Prophecy Blood Raiders",
+      "skin_id": 11,
+      "path": "res://assets/sof_ships/prophecy/skins/11_prophecy_blood_raiders.json"
+    },
+    {
+      "id": "12_prophecy_kador",
+      "name": "Prophecy Kador",
+      "skin_id": 12,
+      "path": "res://assets/sof_ships/prophecy/skins/12_prophecy_kador.json"
+    },
+    {
+      "id": "13_prophecy_tash-murkon",
+      "name": "Prophecy Tash-Murkon",
+      "skin_id": 13,
+      "path": "res://assets/sof_ships/prophecy/skins/13_prophecy_tash-murkon.json"
+    },
+    {
+      "id": "1093_prophecy_blood_raiders_serenity_only",
+      "name": "Prophecy Blood Raiders Serenity Only",
+      "skin_id": 1093,
+      "path": "res://assets/sof_ships/prophecy/skins/1093_prophecy_blood_raiders_serenity_only.json"
+    },
+    {
+      "id": "1095_prophecy_tash-murkon_serenity_only",
+      "name": "Prophecy Tash-Murkon Serenity Only",
+      "skin_id": 1095,
+      "path": "res://assets/sof_ships/prophecy/skins/1095_prophecy_tash-murkon_serenity_only.json"
+    },
+    {
+      "id": "1096_prophecy_kador_serenity_only",
+      "name": "Prophecy Kador Serenity Only",
+      "skin_id": 1096,
+      "path": "res://assets/sof_ships/prophecy/skins/1096_prophecy_kador_serenity_only.json"
+    },
+    {
+      "id": "1634_prophecy_eom",
+      "name": "Prophecy EoM",
+      "skin_id": 1634,
+      "path": "res://assets/sof_ships/prophecy/skins/1634_prophecy_eom.json"
+    },
+    {
+      "id": "2215_prophecy_raata_sunset",
+      "name": "Prophecy Raata Sunset",
+      "skin_id": 2215,
+      "path": "res://assets/sof_ships/prophecy/skins/2215_prophecy_raata_sunset.json"
+    }
+  ]
+}

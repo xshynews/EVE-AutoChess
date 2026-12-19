@@ -1,0 +1,359 @@
+{
+  "schema_version": 1,
+  "id": "punisher",
+  "type_id": 597,
+  "graphic_id": 300,
+  "faction_id": 500003,
+  "sof_hull": "af3_t1",
+  "sof_faction": "amarrbase",
+  "sof_race": "amarr",
+  "dna": "af3_t1:amarrbase:amarr",
+  "hull_glb": "res://assets/sof_ships/punisher/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -18.2991,
+    -16.6432,
+    -24.6334
+  ],
+  "bounds_max": [
+    18.2991,
+    10.7685,
+    40.8743
+  ],
+  "dims": [
+    36.5982,
+    27.4117,
+    65.5077
+  ],
+  "max_dim": 65.5077,
+  "ellipsoid_center": [
+    0.0,
+    -5.0,
+    0.0
+  ],
+  "ellipsoid_radius": [
+    23.0,
+    20.0,
+    45.0
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": false,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 3568,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 410,
+      "materialName": "m0_a1"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/punisher/textures/af3_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/punisher/textures/af3_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/punisher/textures/punisher_a0_f3e861_rmpg.png",
+        "dirt": "res://assets/sof_ships/punisher/textures/af3_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.780392,
+            0.65098,
+            0.513726
+          ],
+          "fresnel": [
+            0.187821,
+            0.201556,
+            0.223228
+          ],
+          "gloss": 0.348348,
+          "dust": [
+            0.088656,
+            0.06301,
+            0.046665
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            1.0,
+            0.708376,
+            0.361307
+          ],
+          "gloss": 0.7826,
+          "dust": [
+            0.007843,
+            0.003922,
+            0.003922
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        3.72062,
+        4.91585,
+        3.72062,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/punisher/textures/af3_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/punisher/textures/af3_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/punisher/textures/punisher_a0_f3e861_rmpg.png",
+        "dirt": "res://assets/sof_ships/punisher/textures/af3_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.780392,
+            0.65098,
+            0.513726
+          ],
+          "fresnel": [
+            0.187821,
+            0.201556,
+            0.223228
+          ],
+          "gloss": 0.348348,
+          "dust": [
+            0.088656,
+            0.06301,
+            0.046665
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.013702,
+            0.013702,
+            0.013702
+          ],
+          "fresnel": [
+            0.039216,
+            0.043137,
+            0.047059
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.023153,
+            0.022174,
+            0.019382
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "fresnel": [
+            1.0,
+            0.708376,
+            0.361307
+          ],
+          "gloss": 0.7826,
+          "dust": [
+            0.007843,
+            0.003922,
+            0.003922
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        1.56863,
+        3.37255,
+        4.96078,
+        1.0
+      ],
+      "extra_vectors": {}
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "150_punisher_kador",
+      "name": "Punisher Kador",
+      "skin_id": 150,
+      "path": "res://assets/sof_ships/punisher/skins/150_punisher_kador.json"
+    },
+    {
+      "id": "151_punisher_tash-murkon",
+      "name": "Punisher Tash-Murkon",
+      "skin_id": 151,
+      "path": "res://assets/sof_ships/punisher/skins/151_punisher_tash-murkon.json"
+    },
+    {
+      "id": "1156_punisher_tash-murkon_serenity_only",
+      "name": "Punisher Tash-Murkon Serenity Only",
+      "skin_id": 1156,
+      "path": "res://assets/sof_ships/punisher/skins/1156_punisher_tash-murkon_serenity_only.json"
+    },
+    {
+      "id": "1157_punisher_kador_serenity_only",
+      "name": "Punisher Kador Serenity Only",
+      "skin_id": 1157,
+      "path": "res://assets/sof_ships/punisher/skins/1157_punisher_kador_serenity_only.json"
+    },
+    {
+      "id": "1609_punisher_eom",
+      "name": "Punisher EoM",
+      "skin_id": 1609,
+      "path": "res://assets/sof_ships/punisher/skins/1609_punisher_eom.json"
+    },
+    {
+      "id": "2191_punisher_raata_sunset",
+      "name": "Punisher Raata Sunset",
+      "skin_id": 2191,
+      "path": "res://assets/sof_ships/punisher/skins/2191_punisher_raata_sunset.json"
+    },
+    {
+      "id": "2454_punisher_eom_serenity_only",
+      "name": "Punisher EoM Serenity Only",
+      "skin_id": 2454,
+      "path": "res://assets/sof_ships/punisher/skins/2454_punisher_eom_serenity_only.json"
+    },
+    {
+      "id": "2545_punisher_raata_sunset_serenity_only",
+      "name": "Punisher Raata Sunset Serenity Only",
+      "skin_id": 2545,
+      "path": "res://assets/sof_ships/punisher/skins/2545_punisher_raata_sunset_serenity_only.json"
+    }
+  ]
+}

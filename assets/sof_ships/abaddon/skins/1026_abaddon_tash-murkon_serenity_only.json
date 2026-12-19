@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "id": "1026_abaddon_tash-murkon_serenity_only",
+  "name": "Abaddon Tash-Murkon Serenity Only",
+  "kind": "first_party",
+  "skin_id": 1026,
+  "skin_material_id": 6,
+  "material_set_id": 6,
+  "ship_ids": [
+    "abaddon"
+  ],
+  "dna": "ab3_t1:tash-murkon:amarr:material?none;none;none;none",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    1.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    4.84477,
+    3.95035,
+    2.55776,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.021219,
+        0.021219,
+        0.021219
+      ],
+      "fresnel": [
+        0.042311,
+        0.048172,
+        0.05448
+      ],
+      "gloss": 0.5915,
+      "dust": [
+        0.019382,
+        0.0185,
+        0.014444
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.039546,
+        0.038204,
+        0.038204
+      ],
+      "fresnel": [
+        0.171441,
+        0.165132,
+        0.165132
+      ],
+      "gloss": 0.5733,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.001214,
+        0.001214,
+        0.001214
+      ],
+      "fresnel": [
+        0.033105,
+        0.033105,
+        0.033105
+      ],
+      "gloss": 0.5915,
+      "dust": [
+        0.009134,
+        0.007499,
+        0.005605
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.025187,
+        0.001821,
+        0.001821
+      ],
+      "fresnel": [
+        0.160784,
+        0.031373,
+        0.015686
+      ],
+      "gloss": 0.728,
+      "dust": [
+        0.014444,
+        0.01096,
+        0.007499
+      ]
+    }
+  },
+  "patterns": []
+}

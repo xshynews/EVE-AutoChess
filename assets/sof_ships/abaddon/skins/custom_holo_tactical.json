@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "custom_holo_tactical",
+  "name": "战术全息蜂窝 (模板: hologram)",
+  "kind": "custom",
+  "ship_ids": ["abaddon"],
+  "shader_override": "hologram",
+  "glow_color": [0.35, 2.6, 3.8, 1.0],
+  "glow_intensity": 1.1,
+  "dirt_level": -2.0,
+  "shader_params": {
+    "holo_color": [0.03, 0.44, 0.92],
+    "holo_accent": [0.18, 0.84, 1.25],
+    "hex_scale": 0.028,
+    "hex_intensity": 0.68,
+    "scan_freq": 0.14,
+    "scan_speed": 6.0,
+    "scan_intensity": 0.28,
+    "rim_power": 2.8,
+    "rim_intensity": 0.92,
+    "glitch_strength": 0.16
+  }
+}

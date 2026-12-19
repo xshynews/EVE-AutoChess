@@ -1,0 +1,474 @@
+{
+  "schema_version": 1,
+  "id": "kestrel",
+  "type_id": 602,
+  "graphic_id": 313,
+  "faction_id": 500001,
+  "sof_hull": "cf6_t1",
+  "sof_faction": "caldaribase",
+  "sof_race": "caldari",
+  "dna": "cf6_t1:caldaribase:caldari",
+  "hull_glb": "res://assets/sof_ships/kestrel/hull.glb",
+  "canonical_bow": [
+    0,
+    0,
+    1
+  ],
+  "canonical_up": [
+    0,
+    1,
+    0
+  ],
+  "bounds_min": [
+    -48.9956,
+    -11.7515,
+    -24.6449
+  ],
+  "bounds_max": [
+    50.7242,
+    13.1987,
+    53.9072
+  ],
+  "dims": [
+    99.7198,
+    24.9502,
+    78.5521
+  ],
+  "max_dim": 99.7198,
+  "ellipsoid_center": [
+    -3.0,
+    -3.0,
+    14.0
+  ],
+  "ellipsoid_radius": [
+    67.0,
+    26.0,
+    50.0
+  ],
+  "initial_dirt_level": 0.0,
+  "is_skinned_source": false,
+  "surfaces": [
+    {
+      "surfaceIndex": 0,
+      "materialIndex": 0,
+      "groupIndex": 0,
+      "triCount": 3770,
+      "materialName": "m0_a0"
+    },
+    {
+      "surfaceIndex": 1,
+      "materialIndex": 1,
+      "groupIndex": 1,
+      "triCount": 34,
+      "materialName": "m0_a1"
+    },
+    {
+      "surfaceIndex": 2,
+      "materialIndex": 2,
+      "groupIndex": 2,
+      "triCount": 160,
+      "materialName": "m0_a2"
+    }
+  ],
+  "areas": [
+    {
+      "area_index": 0,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/kestrel/textures/cf6_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/kestrel/textures/cf6_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/kestrel/textures/kestrel_a0_af5afa_rmpg.png",
+        "dirt": "res://assets/sof_ships/kestrel/textures/cf6_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.007499,
+            0.007499,
+            0.007499
+          ],
+          "fresnel": [
+            0.027321,
+            0.028426,
+            0.028426
+          ],
+          "gloss": 0.728,
+          "dust": [
+            0.027321,
+            0.022174,
+            0.013702
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.057805,
+            0.072272,
+            0.078187
+          ],
+          "fresnel": [
+            0.068478,
+            0.072272,
+            0.076185
+          ],
+          "gloss": 0.637,
+          "dust": [
+            0.048172,
+            0.040915,
+            0.03434
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.799103,
+            0.799103,
+            0.799103
+          ],
+          "fresnel": [
+            0.191202,
+            0.191202,
+            0.191202
+          ],
+          "gloss": 0.546,
+          "dust": [
+            0.12549,
+            0.12549,
+            0.109804
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        2.72565,
+        4.49062,
+        5.69705,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 2,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_heat",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadheatv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/kestrel/textures/cf6_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/kestrel/textures/cf6_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/kestrel/textures/kestrel_a0_af5afa_rmpg.png",
+        "dirt": "res://assets/sof_ships/kestrel/textures/cf6_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.007499,
+            0.007499,
+            0.007499
+          ],
+          "fresnel": [
+            0.027321,
+            0.028426,
+            0.028426
+          ],
+          "gloss": 0.728,
+          "dust": [
+            0.027321,
+            0.022174,
+            0.013702
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.057805,
+            0.072272,
+            0.078187
+          ],
+          "fresnel": [
+            0.068478,
+            0.072272,
+            0.076185
+          ],
+          "gloss": 0.637,
+          "dust": [
+            0.048172,
+            0.040915,
+            0.03434
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.799103,
+            0.799103,
+            0.799103
+          ],
+          "fresnel": [
+            0.191202,
+            0.191202,
+            0.191202
+          ],
+          "gloss": 0.546,
+          "dust": [
+            0.12549,
+            0.12549,
+            0.109804
+          ],
+          "heat_glow": [
+            1.0,
+            0.025,
+            4.0,
+            0.002
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.65885,
+        1.22561,
+        1.80653,
+        1.0
+      ],
+      "extra_vectors": {}
+    },
+    {
+      "area_index": 1,
+      "area_count": 1,
+      "batch": "Opaque",
+      "shader": "quad_glass",
+      "source_effect": "res:/graphics/effect/managed/space/spaceobject/v5/quad/quadglassv5.fx",
+      "alpha_cutout": false,
+      "blend_mode": "overlay",
+      "textures": {
+        "albedo": "res://assets/sof_ships/kestrel/textures/cf6_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/kestrel/textures/cf6_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/kestrel/textures/kestrel_a0_af5afa_rmpg.png",
+        "dirt": "res://assets/sof_ships/kestrel/textures/cf6_t1_d_dirt.png"
+      },
+      "materials": {
+        "1": {
+          "diffuse": [
+            0.007499,
+            0.007499,
+            0.007499
+          ],
+          "fresnel": [
+            0.027321,
+            0.028426,
+            0.028426
+          ],
+          "gloss": 0.728,
+          "dust": [
+            0.027321,
+            0.022174,
+            0.013702
+          ]
+        },
+        "2": {
+          "diffuse": [
+            0.052861,
+            0.057805,
+            0.061246
+          ],
+          "fresnel": [
+            0.411765,
+            0.439216,
+            0.482353
+          ],
+          "gloss": 0.6825,
+          "dust": [
+            0.06301,
+            0.06301,
+            0.06301
+          ]
+        },
+        "3": {
+          "diffuse": [
+            0.057805,
+            0.072272,
+            0.078187
+          ],
+          "fresnel": [
+            0.068478,
+            0.072272,
+            0.076185
+          ],
+          "gloss": 0.637,
+          "dust": [
+            0.048172,
+            0.040915,
+            0.03434
+          ]
+        },
+        "4": {
+          "diffuse": [
+            0.002428,
+            0.002732,
+            0.003676
+          ],
+          "fresnel": [
+            0.021219,
+            0.027321,
+            0.033105
+          ],
+          "gloss": 0.819,
+          "dust": [
+            0.033105,
+            0.025187,
+            0.019382
+          ]
+        }
+      },
+      "general_data": [
+        1.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "glow_color": [
+        2.60594,
+        4.2934,
+        5.44685,
+        1.0
+      ],
+      "heat_glow_color": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "extra_vectors": {}
+    }
+  ],
+  "patterns": [],
+  "skins": [
+    {
+      "id": "155_kestrel_wiyrkomi",
+      "name": "Kestrel Wiyrkomi",
+      "skin_id": 155,
+      "path": "res://assets/sof_ships/kestrel/skins/155_kestrel_wiyrkomi.json"
+    },
+    {
+      "id": "1160_kestrel_wiyrkomi_serenity_only",
+      "name": "Kestrel Wiyrkomi Serenity Only",
+      "skin_id": 1160,
+      "path": "res://assets/sof_ships/kestrel/skins/1160_kestrel_wiyrkomi_serenity_only.json"
+    },
+    {
+      "id": "1922_kestrel_raata_sunset",
+      "name": "Kestrel Raata Sunset",
+      "skin_id": 1922,
+      "path": "res://assets/sof_ships/kestrel/skins/1922_kestrel_raata_sunset.json"
+    },
+    {
+      "id": "1986_kestrel_blue_tiger",
+      "name": "Kestrel Blue Tiger",
+      "skin_id": 1986,
+      "path": "res://assets/sof_ships/kestrel/skins/1986_kestrel_blue_tiger.json"
+    },
+    {
+      "id": "2499_kestrel_raata_sunset_serenity_only",
+      "name": "Kestrel Raata Sunset Serenity Only",
+      "skin_id": 2499,
+      "path": "res://assets/sof_ships/kestrel/skins/2499_kestrel_raata_sunset_serenity_only.json"
+    },
+    {
+      "id": "2591_kestrel_blue_tiger_serenity_only",
+      "name": "Kestrel Blue Tiger Serenity Only",
+      "skin_id": 2591,
+      "path": "res://assets/sof_ships/kestrel/skins/2591_kestrel_blue_tiger_serenity_only.json"
+    },
+    {
+      "id": "2863_kestrel_matigu_seabeast",
+      "name": "Kestrel Matigu Seabeast",
+      "skin_id": 2863,
+      "path": "res://assets/sof_ships/kestrel/skins/2863_kestrel_matigu_seabeast.json"
+    },
+    {
+      "id": "3007_kestrel_matigu_seabeast_serenity_only",
+      "name": "Kestrel Matigu Seabeast Serenity Only",
+      "skin_id": 3007,
+      "path": "res://assets/sof_ships/kestrel/skins/3007_kestrel_matigu_seabeast_serenity_only.json"
+    }
+  ]
+}

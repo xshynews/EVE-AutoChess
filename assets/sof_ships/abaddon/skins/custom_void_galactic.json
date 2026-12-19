@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "custom_void_galactic",
+  "name": "星海虚空视窗 (模板: galactic)",
+  "kind": "custom",
+  "ship_ids": ["abaddon"],
+  "shader_override": "galactic",
+  "glow_color": [1.2, 2.2, 4.5, 1.0],
+  "glow_intensity": 1.1,
+  "dirt_level": -2.0,
+  "materials": {
+    "1": { "diffuse": [0.01, 0.01, 0.02], "fresnel": [0.2, 0.3, 0.5], "gloss": 0.92 },
+    "2": { "diffuse": [0.01, 0.01, 0.02], "fresnel": [0.2, 0.3, 0.5], "gloss": 0.92 },
+    "3": { "diffuse": [0.03, 0.035, 0.045], "fresnel": [0.55, 0.60, 0.68], "gloss": 0.76 },
+    "4": { "diffuse": [0.02, 0.015, 0.01], "fresnel": [0.98, 0.82, 0.38], "gloss": 0.92 }
+  },
+  "shader_params": {
+    "galactic_slot_mask": [1.0, 0.85, 0.0, 0.0],
+    "nebula_tint_a": [0.36, 0.06, 0.88],
+    "nebula_tint_b": [0.06, 0.72, 1.15],
+    "nebula_boost": 0.92,
+    "star_density": 185.0,
+    "star_brightness": 3.0,
+    "edge_rim_color": [0.32, 0.68, 1.35]
+  }
+}

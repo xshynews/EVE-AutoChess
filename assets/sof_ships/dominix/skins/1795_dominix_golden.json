@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "id": "1795_dominix_golden",
+  "name": "Dominix Golden",
+  "kind": "first_party",
+  "skin_id": 1795,
+  "skin_material_id": 59,
+  "material_set_id": 82,
+  "ship_ids": [
+    "dominix"
+  ],
+  "dna": "gb1_t1:gallentebase:gallente:material?chrome_metallic;grey_gunmetal_brushed;gold_true_polished;gold_true_metallic",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    3.04124,
+    4.54966,
+    3.79533,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "fresnel": [
+        0.806952,
+        0.806952,
+        0.806952
+      ],
+      "gloss": 0.810446,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.015209,
+        0.015209,
+        0.015209
+      ],
+      "fresnel": [
+        0.015996,
+        0.015996,
+        0.015996
+      ],
+      "gloss": 0.5824,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "fresnel": [
+        1.0,
+        0.708376,
+        0.361307
+      ],
+      "gloss": 0.7826,
+      "dust": [
+        0.007843,
+        0.003922,
+        0.003922
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "fresnel": [
+        1.0,
+        0.708376,
+        0.361307
+      ],
+      "gloss": 0.6552,
+      "dust": [
+        0.007843,
+        0.003922,
+        0.003922
+      ]
+    }
+  },
+  "patterns": []
+}

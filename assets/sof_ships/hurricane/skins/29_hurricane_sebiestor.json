@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "id": "29_hurricane_sebiestor",
+  "name": "Hurricane Sebiestor",
+  "kind": "first_party",
+  "skin_id": 29,
+  "skin_material_id": 23,
+  "material_set_id": 23,
+  "ship_ids": [
+    "hurricane"
+  ],
+  "dna": "mbc2_t1:sebiestor:minmatar:material?none;none;none;none",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    3.45215,
+    4.60671,
+    5.14202,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.015209,
+        0.015209,
+        0.015209
+      ],
+      "fresnel": [
+        0.015996,
+        0.015996,
+        0.015996
+      ],
+      "gloss": 0.5824,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.039546,
+        0.038204,
+        0.038204
+      ],
+      "fresnel": [
+        0.171441,
+        0.165132,
+        0.165132
+      ],
+      "gloss": 0.5733,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.003676,
+        0.003676,
+        0.003676
+      ],
+      "fresnel": [
+        0.025187,
+        0.027321,
+        0.029557
+      ],
+      "gloss": 0.728,
+      "dust": [
+        0.027321,
+        0.023153,
+        0.019382
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.001214,
+        0.001214,
+        0.001214
+      ],
+      "fresnel": [
+        0.008023,
+        0.008023,
+        0.008023
+      ],
+      "gloss": 0.546,
+      "dust": [
+        0.009134,
+        0.007499,
+        0.005605
+      ]
+    }
+  },
+  "patterns": []
+}

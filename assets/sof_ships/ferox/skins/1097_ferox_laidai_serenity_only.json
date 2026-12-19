@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "id": "1097_ferox_laidai_serenity_only",
+  "name": "Ferox Laidai Serenity Only",
+  "kind": "first_party",
+  "skin_id": 1097,
+  "skin_material_id": 9,
+  "material_set_id": 9,
+  "ship_ids": [
+    "ferox"
+  ],
+  "dna": "cbc1_t1:laidai:caldari:material?none;none;none;none",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    4.68128,
+    2.49668,
+    0.80775,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.007499,
+        0.007499,
+        0.007499
+      ],
+      "fresnel": [
+        0.027321,
+        0.028426,
+        0.028426
+      ],
+      "gloss": 0.728,
+      "dust": [
+        0.027321,
+        0.022174,
+        0.013702
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.039546,
+        0.038204,
+        0.038204
+      ],
+      "fresnel": [
+        0.171441,
+        0.165132,
+        0.165132
+      ],
+      "gloss": 0.5733,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.076185,
+        0.064803,
+        0.046665
+      ],
+      "fresnel": [
+        0.030713,
+        0.030713,
+        0.027321
+      ],
+      "gloss": 0.5005,
+      "dust": [
+        0.029557,
+        0.020289,
+        0.012983
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.187821,
+        0.05448,
+        0.020289
+      ],
+      "fresnel": [
+        0.056128,
+        0.049707,
+        0.043735
+      ],
+      "gloss": 0.455,
+      "dust": [
+        0.019382,
+        0.016807,
+        0.012287
+      ]
+    }
+  },
+  "patterns": []
+}

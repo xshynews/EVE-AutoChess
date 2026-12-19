@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "id": "115_thorax_aliastra",
+  "name": "Thorax Aliastra",
+  "kind": "first_party",
+  "skin_id": 115,
+  "skin_material_id": 13,
+  "material_set_id": 13,
+  "ship_ids": [
+    "thorax"
+  ],
+  "dna": "gc4_t1:aliastra:gallente:material?none;none;none;none",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    2.9622,
+    4.26858,
+    4.50693,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "fresnel": [
+        0.806952,
+        0.806952,
+        0.806952
+      ],
+      "gloss": 0.810446,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.028426,
+        0.024158,
+        0.019382
+      ],
+      "fresnel": [
+        0.015996,
+        0.015996,
+        0.015996
+      ],
+      "gloss": 0.5824,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.039546,
+        0.038204,
+        0.038204
+      ],
+      "fresnel": [
+        0.171441,
+        0.165132,
+        0.165132
+      ],
+      "gloss": 0.5733,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.088656,
+        0.026241,
+        0.015996
+      ],
+      "fresnel": [
+        0.03434,
+        0.026241,
+        0.023153
+      ],
+      "gloss": 0.810446,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    }
+  },
+  "patterns": [],
+  "area_overrides": [
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/thorax/textures/gc4_base_a_albedo.png",
+        "normal": "res://assets/sof_ships/thorax/textures/gc4_base_n_normal.png",
+        "rmpg": "res://assets/sof_ships/thorax/textures/thorax_s115_a6_2894e8_rmpg.png",
+        "dirt": "res://assets/sof_ships/thorax/textures/gc4_base_d_dirt.png"
+      },
+      "area_index": 6
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "id": "custom_cyber_pulse",
+  "name": "赛博脉冲流光 (模板: pulse_flow)",
+  "kind": "custom",
+  "ship_ids": ["abaddon"],
+  "shader_override": "pulse_flow",
+  "blend_mode": "overlay",
+  "glow_color": [0.25, 3.2, 4.4, 1.0],
+  "glow_intensity": 1.15,
+  "dirt_level": -1.5,
+  "materials": {
+    "1": { "diffuse": [0.02, 0.025, 0.035], "fresnel": [0.14, 0.18, 0.24], "gloss": 0.72 },
+    "2": { "diffuse": [0.015, 0.018, 0.025], "fresnel": [0.28, 0.32, 0.40], "gloss": 0.78 },
+    "3": { "diffuse": [0.01, 0.012, 0.016], "fresnel": [0.08, 0.09, 0.11], "gloss": 0.48 },
+    "4": { "diffuse": [0.015, 0.015, 0.02], "fresnel": [0.55, 0.72, 0.90], "gloss": 0.86 }
+  },
+  "patterns": [
+    {
+      "texture": "res://assets/sof_ships/_shared/patterns/cosm_camo_01_2k_7c9063.png",
+      "mirrored": true,
+      "projection_u": "repeat",
+      "projection_v": "repeat",
+      "target_areas": [1, 1, 0, 0],
+      "transform": {
+        "position": [0, 0, 0],
+        "rotation": [0, 0.707107, 0, 0.707107],
+        "scaling": [260, 260, 260]
+      },
+      "material": { "diffuse": [0.01, 0.03, 0.05], "fresnel": [0.15, 0.85, 1.0], "gloss": 0.88 }
+    }
+  ],
+  "shader_params": {
+    "flow_speed": [0.16, 0.04],
+    "pulse_speed": 2.4,
+    "pat1_emissive_color": [0.04, 0.76, 1.20],
+    "pat1_emissive_intensity": 0.78,
+    "wave_color": [0.10, 0.88, 1.35],
+    "wave_intensity": 0.90,
+    "rim_intensity": 0.30
+  }
+}

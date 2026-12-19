@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "id": "19_brutix_serpentis",
+  "name": "Brutix Serpentis",
+  "kind": "first_party",
+  "skin_id": 19,
+  "skin_material_id": 29,
+  "material_set_id": 29,
+  "ship_ids": [
+    "brutix"
+  ],
+  "dna": "gbc1_t1:serpentis:gallente:material?none;none;none;none",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    3.60695,
+    4.53089,
+    2.6297,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "fresnel": [
+        0.806952,
+        0.806952,
+        0.806952
+      ],
+      "gloss": 0.810446,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.015209,
+        0.015209,
+        0.014444
+      ],
+      "fresnel": [
+        0.011612,
+        0.011612,
+        0.011612
+      ],
+      "gloss": 0.5915,
+      "dust": [
+        0.008568,
+        0.008023,
+        0.007499
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.021219,
+        0.021219,
+        0.021219
+      ],
+      "fresnel": [
+        0.056128,
+        0.066626,
+        0.08022
+      ],
+      "gloss": 0.5915,
+      "dust": [
+        0.019382,
+        0.0185,
+        0.014444
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.001214,
+        0.001214,
+        0.001214
+      ],
+      "fresnel": [
+        0.008023,
+        0.008023,
+        0.008023
+      ],
+      "gloss": 0.546,
+      "dust": [
+        0.009134,
+        0.007499,
+        0.005605
+      ]
+    }
+  },
+  "patterns": []
+}

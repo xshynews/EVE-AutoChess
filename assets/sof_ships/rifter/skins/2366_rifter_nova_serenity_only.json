@@ -1,0 +1,244 @@
+{
+  "schema_version": 1,
+  "id": "2366_rifter_nova_serenity_only",
+  "name": "Rifter Nova Serenity Only",
+  "kind": "first_party",
+  "skin_id": 2366,
+  "skin_material_id": 90,
+  "material_set_id": 94,
+  "ship_ids": [
+    "rifter"
+  ],
+  "dna": "mf4_t1:serenity:minmatar:material?grey_gunmetal_metallic;grey_steel_brushed;red_crimson_metallic;red_crimson_metallic:respathinsert?nefantar:pattern?heroine_minmatar;white_snow_enamel;red_crimson_metallic",
+  "blend_mode": "overlay",
+  "general_data": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "glow_color": [
+    4.85659,
+    2.92114,
+    1.37713,
+    1.0
+  ],
+  "heat_glow_color": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "materials": {
+    "1": {
+      "diffuse": [
+        0.015209,
+        0.015209,
+        0.015209
+      ],
+      "fresnel": [
+        0.035601,
+        0.035601,
+        0.035601
+      ],
+      "gloss": 0.637,
+      "dust": [
+        0.028426,
+        0.024158,
+        0.019382
+      ]
+    },
+    "2": {
+      "diffuse": [
+        0.052861,
+        0.057805,
+        0.061246
+      ],
+      "fresnel": [
+        0.411765,
+        0.439216,
+        0.482353
+      ],
+      "gloss": 0.6825,
+      "dust": [
+        0.06301,
+        0.06301,
+        0.06301
+      ]
+    },
+    "3": {
+      "diffuse": [
+        0.059511,
+        0.001821,
+        0.0
+      ],
+      "fresnel": [
+        0.084376,
+        0.012983,
+        0.009721
+      ],
+      "gloss": 0.637,
+      "dust": [
+        0.029557,
+        0.024158,
+        0.020289
+      ]
+    },
+    "4": {
+      "diffuse": [
+        0.059511,
+        0.001821,
+        0.0
+      ],
+      "fresnel": [
+        0.084376,
+        0.012983,
+        0.009721
+      ],
+      "gloss": 0.637,
+      "dust": [
+        0.029557,
+        0.024158,
+        0.020289
+      ]
+    }
+  },
+  "patterns": [
+    {
+      "texture": "res://assets/sof_ships/_shared/patterns/halfcut_minmatarlady_01_23c7b5.png",
+      "material": {
+        "diffuse": [
+          0.806952,
+          0.806952,
+          0.806952
+        ],
+        "fresnel": [
+          0.093059,
+          0.093059,
+          0.093059
+        ],
+        "gloss": 0.637
+      },
+      "target_areas": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "mirrored": true,
+      "projection_u": "clamp",
+      "projection_v": "clamp",
+      "clamp_uv": false,
+      "transform": {
+        "position": [
+          0.0,
+          -25.15005,
+          41.07528
+        ],
+        "rotation": [
+          0.427762,
+          0.0,
+          0.0,
+          0.903892
+        ],
+        "scaling": [
+          3.0,
+          3.0,
+          3.0
+        ]
+      }
+    },
+    {
+      "texture": "res://assets/sof_ships/_shared/patterns/halfcut_stripes_09_3d44be.png",
+      "material": {
+        "diffuse": [
+          0.059511,
+          0.001821,
+          0.0
+        ],
+        "fresnel": [
+          0.084376,
+          0.012983,
+          0.009721
+        ],
+        "gloss": 0.637
+      },
+      "target_areas": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "mirrored": true,
+      "projection_u": "clamp",
+      "projection_v": "clamp",
+      "clamp_uv": false,
+      "transform": {
+        "position": [
+          43.07964,
+          2.54776,
+          -0.91036
+        ],
+        "rotation": [
+          0.272545,
+          -0.652472,
+          0.272545,
+          0.652471
+        ],
+        "scaling": [
+          18.92658,
+          18.92658,
+          20.38767
+        ]
+      }
+    }
+  ],
+  "area_overrides": [
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/rifter/textures/mf4_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/rifter/textures/mf4_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/rifter/textures/rifter_s171_a0_33c20a_rmpg.png",
+        "dirt": "res://assets/sof_ships/rifter/textures/mf4_t1_d_dirt.png"
+      },
+      "area_index": 0
+    },
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/rifter/textures/mf4_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/rifter/textures/mf4_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/rifter/textures/rifter_s171_a0_33c20a_rmpg.png",
+        "dirt": "res://assets/sof_ships/rifter/textures/mf4_t1_d_dirt.png"
+      },
+      "area_index": 1
+    },
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/rifter/textures/mf4_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/rifter/textures/mf4_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/rifter/textures/rifter_s171_a0_33c20a_rmpg.png",
+        "dirt": "res://assets/sof_ships/rifter/textures/mf4_t1_d_dirt.png"
+      },
+      "area_index": 4
+    },
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/rifter/textures/mf4_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/rifter/textures/mf4_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/rifter/textures/rifter_s171_a0_33c20a_rmpg.png",
+        "dirt": "res://assets/sof_ships/rifter/textures/mf4_t1_d_dirt.png",
+        "sails_detail": "res://assets/sof_ships/rifter/textures/minmatar_sail_pattern_t1_sails_detail.png"
+      },
+      "area_index": 2
+    },
+    {
+      "textures": {
+        "albedo": "res://assets/sof_ships/rifter/textures/mf4_t1_a_albedo.png",
+        "normal": "res://assets/sof_ships/rifter/textures/mf4_t1_n_normal.png",
+        "rmpg": "res://assets/sof_ships/rifter/textures/rifter_s171_a0_33c20a_rmpg.png",
+        "dirt": "res://assets/sof_ships/rifter/textures/mf4_t1_d_dirt.png"
+      },
+      "area_index": 3
+    }
+  ]
+}
