@@ -7,3 +7,7 @@ assets/vfx/combat/electronic/electronic_assets.gd linguist-generated=true
 assets/vfx/combat/scourge/scourge_source.gd linguist-generated=true
 assets/vfx/combat/**/*.obj linguist-generated=true
 assets/vfx/combat/drones/drone_models.gd linguist-generated=true
+assets/sof_ships/**/*.json linguist-generated=true
+assets/sof_ships/**/*.import linguist-generated=true
+assets/paperdoll/**/*.json linguist-generated=true
+assets/paperdoll/**/*.import linguist-generated=true

@@ -84,6 +84,16 @@ WORK = _setting("EVE_WORK_DIR", "work_dir", os.path.join(ROOT, ".pipeline_work")
 # EVE 客户端缓存（音频、星云、模型等原始资源）。属于 CCP 的版权资源，不入库。
 CLIENT = _setting("EVE_CLIENT_DIR", "client_dir")
 
+# GrassRootAI 仓库根目录（只读，仅用于复用 tools/space-assets 的 GR2/BLACK/SOF 解析器）。
+GRASSROOT_DIR = _setting("EVE_GRASSROOT_DIR", "grassroot_dir")
+
+# EVE Serenity 原始资产根目录（含 serenity/resfileindex*.txt 与 ResFiles/）。
+EVE_ASSETS_DIR = _setting(
+    "EVE_ASSETS_DIR",
+    "eve_assets_dir",
+    os.path.join(GRASSROOT_DIR, "resource", "eve-assets") if GRASSROOT_DIR else CLIENT,
+)
+
 # 卡牌正面原图（设计侧提供的 PNG）。默认目录已加入 .gitignore。
 CARD_SRC = _setting("EVE_CARD_SRC", "card_src", os.path.join(ROOT, ".incoming", "cards"))
 
@@ -94,6 +104,8 @@ EXPORT_DIR = _setting("EVE_EXPORT_DIR", "export_dir", os.path.join(ROOT, "build"
 YAW_GD = os.path.join(ROOT, "scripts", "data", "eve_ship_yaw.gd")
 SHIP_INDEX_GD = os.path.join(ROOT, "scripts", "data", "eve_ship_asset_index.gd")
 GLB_DIR = os.path.join(ROOT, "assets", "ships3d")
+SOF_SHIPS_DIR = os.path.join(ROOT, "assets", "sof_ships")
+PAPERDOLL_DIR = os.path.join(ROOT, "assets", "paperdoll")
 CARDS_DIR = os.path.join(ROOT, "assets", "cards")
 TIER_DIR = os.path.join(ROOT, "assets", "ui", "tier")
 
@@ -141,6 +153,14 @@ def godot_bin(console=True):
 def python_bin():
     """供 subprocess 调用的 Python 解释器。"""
     return _setting("EVE_PYTHON", "python") or sys.executable
+
+
+def node_bin():
+    """供 subprocess 调用的 Node.js 可执行文件。"""
+    configured = _setting("EVE_NODE_BIN", "node_bin")
+    if configured:
+        return configured
+    return shutil.which("node") or "node"
 
 
 def texconv():

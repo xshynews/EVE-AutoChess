@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EVE-AutoChess PaperDoll Character Outfit Recipe",
+  "type": "object",
+  "required": ["schema_version", "id", "gender", "modifiers"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "id": { "type": "string", "minLength": 1, "pattern": "^[a-zA-Z0-9_.-]+$" },
+    "name": { "type": "string" },
+    "gender": { "type": "string", "enum": ["female", "male"] },
+    "bloodline": { "type": "string" },
+    "skin_tone": {
+      "oneOf": [
+        { "type": "string" },
+        { "$ref": "#/$defs/vec3or4" }
+      ]
+    },
+    "hair_darkness": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+    "auto_fill_nude": { "type": "boolean" },
+    "modifiers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "category": { "type": "string" },
+          "weight": { "type": "number", "minimum": 0.0, "maximum": 2.0 },
+          "tuck": { "type": "boolean" },
+          "variation": { "type": "string" },
+          "color_variation": { "type": "string" },
+          "colors": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": { "$ref": "#/$defs/vec4" }
+          },
+          "specular_colors": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": { "$ref": "#/$defs/vec4" }
+          },
+          "pattern": { "type": "string" },
+          "pattern_colors": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "items": { "$ref": "#/$defs/vec4" }
+          },
+          "pattern_transform": { "$ref": "#/$defs/vec4" },
+          "pattern_rotation": { "type": "number" },
+          "resource_id": { "type": "integer" },
+          "cloth": {
+            "type": "object",
+            "properties": {
+              "enabled": { "type": "boolean" },
+              "profile": { "type": "string", "enum": ["robe", "coat", "jacket", "skirt", "hair_long", "hair_bob"] },
+              "max_distance": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+              "stiffness": { "type": "number", "minimum": 0.1, "maximum": 0.999 },
+              "damping": { "type": "number", "minimum": 0.2, "maximum": 20.0 },
+              "gravity_scale": { "type": "number" },
+              "wind_scale": { "type": "number", "minimum": 0.0, "maximum": 5.0 },
+              "anim_drive": { "type": "number", "minimum": 0.0, "maximum": 0.6 },
+              "backstop": { "type": "number", "minimum": 0.0, "maximum": 0.2 },
+              "pin_height": { "type": "number" },
+              "normal_blend": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+              "iterations": { "type": "integer", "minimum": 1, "maximum": 6 }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "vec4": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+    "vec3or4": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 4 }
+  }
+}
