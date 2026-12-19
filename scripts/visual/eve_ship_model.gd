@@ -58,21 +58,28 @@ static func scene(ship_id: StringName) -> PackedScene:
 
 
 static func has_model(ship_id: StringName) -> bool:
-	return scene(ship_id) != null
+	return EveSofCatalog.has_ship(ship_id) or scene(ship_id) != null
+
+
+static func has_sof_model(ship_id: StringName) -> bool:
+	return EveSofCatalog.has_ship(ship_id)
 
 
 ## 实例化一艘船。返回 Node3D（调用方自己 add_child），没有模型时返回 null。
 ##
 ## 做两件事：
-##   ① 把场景实例化出来
-##   ② `upgrade_material`（默认开）= 把退化掉的 glb 材质换成
-##      `ship_hull.gdshader`（ramp 复现 Blender 的 metallic / roughness）。
-##      详见 EveShipMaterial 的类注释 —— 不换的话白甲板会发银灰、金饰发哑。
-##      缺 `_s` 图时它会自动放弃并保留原材质（不会把船变成一面镜子）。
+##   ① `prefer_sof`（默认开）且已导出原生 SOF 资产时，优先走 `EveSofShip.instantiate()`
+##      （支持 1P/3P SKINR 与自定义皮肤），否则回退旧 `assets/ships3d/<id>.glb`；
+##   ② `upgrade_material`（默认开）= 把旧 glb 退化材质换成 `ship_hull.gdshader`
+##      （ramp 复现 Blender 的 metallic / roughness），缺 `_s` 图时保留原材质。
 ##
 ## **不**设 scale：因为"多大"取决于挂在哪个场景里（棋盘 / 备战席 / 档案窗差
 ## 很多），归一化尺度由调用方用 `max_dim_m()` 自己算。
-static func instantiate(ship_id: StringName, upgrade_material := true) -> Node3D:
+static func instantiate(ship_id: StringName, upgrade_material := true, prefer_sof := true, skin: Variant = null) -> Node3D:
+	if prefer_sof and upgrade_material and EveSofCatalog.has_ship(ship_id):
+		var sof_node := EveSofShip.instantiate(ship_id, skin)
+		if sof_node != null:
+			return sof_node
 	var ps := scene(ship_id)
 	if ps == null:
 		return null

@@ -29,6 +29,19 @@ var label_root: Node3D = null
 ##    量出来的包围盒会把护盾椭球算进去（比船体大一圈，见 2026-11-07 实测）。
 var model_root: Node3D = null
 
+
+## 为原生 SOF 舰船切换皮肤（传入 skin_id 字符串、"default" 或配方 Dictionary）。
+func apply_skin(skin: Variant) -> bool:
+	if not is_instance_valid(model_root):
+		return false
+	var ctrl := EveSofShip.controller_of(model_root)
+	if ctrl == null:
+		return false
+	if skin is Dictionary:
+		ctrl.apply_skin(skin as Dictionary)
+		return true
+	return ctrl.apply_skin_id(String(skin))
+
 var _shield_bar: MeshInstance3D = null
 var _armor_bar: MeshInstance3D = null
 var _hull_bar: MeshInstance3D = null
@@ -696,6 +709,17 @@ func _build_hull_model(model: Node3D) -> void:
 	#     看起来只是「天怎么黑了」，极难往单位上想。
 	var s := HULL_REF_LENGTH / span_m
 	hull_root.add_child(model)
+	if model.has_meta(&"sof_canonical_axes"):
+		# 原生 SOF .glb 统一为 EVE 右手系：舰艏 +Z、船背 +Y，跳过旧 EveShipYawTable。
+		var sof_ctrl := EveSofShip.controller_of(model)
+		var sof_span := float(sof_ctrl.ship_def.get("max_dim", span_m)) if sof_ctrl != null else span_m
+		if sof_span > 0.001:
+			s = HULL_REF_LENGTH / sof_span
+		model.basis = Basis.IDENTITY
+		model.scale = Vector3.ONE * s
+		model.name = "Model_%s" % String(ship.ship_key)
+		_capture_bow_axes(Basis.IDENTITY, Vector3(0.0, 0.0, 1.0), Vector3(0.0, 1.0, 0.0))
+		return
 
 	# ══════════════════════════════════════════════════════════════════
 	#  ★★★ 47 轮最重大修正：**把 glb 内层网格的旋转提升到根节点** ★★★
