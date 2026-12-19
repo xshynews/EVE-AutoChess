@@ -15,13 +15,24 @@ const SHADERS := {
 
 var ship_id: String = ""
 var ship_def: Dictionary = {}
-static var _instantiated_count: int = 0
+static var _live_instances: Array[WeakRef] = []
 static var _compat_checked: bool = false
 static var _is_compat_renderer: bool = false
 
 
 static func instantiated_count() -> int:
-	return _instantiated_count
+	# 仅统计仍在场景树中的存活节点；历史实例化过不能作为当前战场已走 SOF 的证据。
+	var alive: Array[WeakRef] = []
+	for ref in _live_instances:
+		var obj: Variant = ref.get_ref() if ref != null else null
+		if obj == null or not is_instance_valid(obj):
+			continue
+		var node := obj as Node3D
+		if node == null or not node.is_inside_tree() or node.is_queued_for_deletion():
+			continue
+		alive.append(ref)
+	_live_instances = alive
+	return alive.size()
 
 
 static func _is_compat() -> bool:
@@ -86,7 +97,7 @@ static func instantiate(id: StringName, skin: Variant = null, env_map: Texture2D
 	node.set_meta(&"sof_controller", ctrl)
 	node.set_meta(&"sof_canonical_axes", true)
 	node.set_meta(&"sof_ship_id", k)
-	_instantiated_count += 1
+	_live_instances.append(weakref(node))
 	return node
 
 
@@ -166,7 +177,7 @@ func _build_area_material(area_def: Dictionary, shader_override: String = "", un
 		skind = base_kind
 	var sm := ShaderMaterial.new()
 	sm.shader = sh
-	_apply_area_textures(sm, area_def.get("textures", {}), skind, false, "")
+	_apply_area_textures(sm, area_def.get("textures", {}), skind, uncached, base_dir)
 	sm.set_shader_parameter("alpha_cutout", bool(area_def.get("alpha_cutout", false)))
 	var ev: Dictionary = area_def.get("extra_vectors", {})
 	if ev.has("DetailSelector"):

@@ -98,6 +98,10 @@ static func load_texture(path: String, uncached: bool = false, base_dir: String 
 			if img_u != null and not img_u.is_empty():
 				img_u.generate_mipmaps()
 				return ImageTexture.create_from_image(img_u)
+		# [WHY] 导出包里 res:// 资源在 PCK 内，globalize_path 后的磁盘路径不存在；
+		#       uncached 只用于绕过编辑器内的旧导入缓存，不能因此让导出版丢贴图。
+		if rp.begins_with("res://") and ResourceLoader.exists(rp):
+			return load(rp) as Texture2D
 		return null
 	if _tex_cache.has(rp):
 		return _tex_cache[rp] as Texture2D

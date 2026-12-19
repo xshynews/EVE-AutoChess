@@ -126,6 +126,7 @@ func _run_all() -> void:
 	_expect(ab != null, "instantiate abaddon SOF")
 	if ab != null:
 		add_child(ab)
+		_expect(EveSofShip.instantiated_count() == 1, "SOF live instance count == 1 after add_child (got %d)" % EveSofShip.instantiated_count())
 		var ctrl := EveSofShip.controller_of(ab)
 		_expect(ctrl != null and ctrl._area_materials.size() >= 2, "abaddon has >= 2 SOF area materials")
 		_expect(bool(ab.get_meta(&"sof_canonical_axes", false)), "abaddon carries sof_canonical_axes")
@@ -219,6 +220,8 @@ func _run_all() -> void:
 		DirAccess.remove_absolute(tmp_kit.path_join("skin.meta.json"))
 		DirAccess.remove_absolute(tmp_kit)
 		ab.queue_free()
+		await get_tree().process_frame
+		_expect(EveSofShip.instantiated_count() == 0, "SOF live instance count returns to 0 after free (got %d)" % EveSofShip.instantiated_count())
 
 	# 4. EveShipModel 向后兼容
 	var via_sof := EveShipModel.instantiate(&"abaddon", true, true)

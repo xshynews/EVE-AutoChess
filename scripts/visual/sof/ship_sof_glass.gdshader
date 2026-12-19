@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode ambient_light_disabled, cull_disabled, blend_mix, depth_draw_opaque;
+render_mode ambient_light_disabled, cull_disabled, blend_mix, depth_draw_never;
 
 // EVE SOF quadglassv5（半透明玻璃罩，菲涅尔反射 + FRONT_FACING 法线翻转 + 不透明度按 Albedo/PaintMask 调制）。
 
