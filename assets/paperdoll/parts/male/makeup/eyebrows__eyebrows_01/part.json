@@ -1,0 +1,330 @@
+{
+  "schema_version": 1,
+  "gender": "male",
+  "respath": "makeup/eyebrows/eyebrows_01",
+  "category": "makeup",
+  "group": "eyebrows",
+  "colorize": true,
+  "maps": {
+    "l": {
+      "head": {
+        "l8": false,
+        "l8a8": true,
+        "cutout": [
+          0.712891,
+          0.820313,
+          0.160156,
+          0.173828
+        ],
+        "path": "res://assets/paperdoll/parts/male/makeup/eyebrows__eyebrows_01/textures/colorize_head_l.png"
+      }
+    },
+    "z": {
+      "head": {
+        "l8": true,
+        "l8a8": false,
+        "cutout": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/male/makeup/eyebrows__eyebrows_01/textures/colorize_head_z.png"
+      }
+    },
+    "n": {
+      "head": {
+        "l8": false,
+        "l8a8": true,
+        "cutout": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/male/makeup/eyebrows__eyebrows_01/textures/comp_head_n.png"
+      }
+    },
+    "s": {
+      "head": {
+        "l8": false,
+        "l8a8": true,
+        "cutout": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/male/makeup/eyebrows__eyebrows_01/textures/comp_head_s.png"
+      }
+    }
+  },
+  "meshes": [],
+  "color_variations": {
+    "black": {
+      "colors": [
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_colors": [
+        [
+          0.2,
+          0.2,
+          0.2,
+          1.0
+        ],
+        [
+          0.6,
+          0.6,
+          0.6,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_transform": [
+        0.0,
+        0.0,
+        8.0,
+        8.0
+      ],
+      "pattern_rotation": 0.0
+    },
+    "blond": {
+      "colors": [
+        [
+          0.921569,
+          0.917647,
+          0.827451,
+          1.0
+        ],
+        [
+          0.921569,
+          0.917647,
+          0.827451,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_colors": [
+        [
+          0.2,
+          0.2,
+          0.2,
+          1.0
+        ],
+        [
+          0.6,
+          0.6,
+          0.6,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_transform": [
+        0.0,
+        0.0,
+        8.0,
+        8.0
+      ],
+      "pattern_rotation": 0.0
+    },
+    "default": {
+      "colors": [
+        [
+          0.121569,
+          0.121569,
+          0.121569,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "specular_colors": [
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_colors": [
+        [
+          0.2,
+          0.2,
+          0.2,
+          1.0
+        ],
+        [
+          0.6,
+          0.6,
+          0.6,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_transform": [
+        0.0,
+        0.0,
+        8.0,
+        8.0
+      ],
+      "pattern_rotation": 0.0
+    },
+    "reddish": {
+      "colors": [
+        [
+          0.082353,
+          0.062745,
+          0.05098,
+          1.0
+        ],
+        [
+          0.486275,
+          0.4,
+          0.313725,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_colors": [
+        [
+          0.2,
+          0.2,
+          0.2,
+          1.0
+        ],
+        [
+          0.6,
+          0.6,
+          0.6,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_transform": [
+        0.0,
+        0.0,
+        8.0,
+        8.0
+      ],
+      "pattern_rotation": 0.0
+    }
+  },
+  "metadata": {}
+}

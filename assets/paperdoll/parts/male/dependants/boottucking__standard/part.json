@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "gender": "male",
+  "respath": "dependants/boottucking/standard",
+  "category": "dependants",
+  "group": "boottucking",
+  "colorize": false,
+  "maps": {},
+  "meshes": [],
+  "color_variations": {},
+  "metadata": {
+    "occludesModifiers": [
+      "utilityshapes/pinchbootankleshape",
+      "utilityshapes/pinchboothighshinshape",
+      "utilityshapes/pinchbootkneeshape",
+      "utilityshapes/pinchbootlowshinshape"
+    ],
+    "hidesBootShin": false,
+    "swapTops": false,
+    "swapBottom": false,
+    "swapSocks": false,
+    "dependantModifiers": []
+  }
+}

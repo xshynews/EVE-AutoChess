@@ -1,0 +1,697 @@
+{
+  "schema_version": 1,
+  "gender": "female",
+  "respath": "outer/jacketaf01",
+  "category": "outer",
+  "group": "",
+  "colorize": true,
+  "maps": {
+    "l": {
+      "body": {
+        "l8": false,
+        "l8a8": true,
+        "cutout": [
+          0.176758,
+          0.058594,
+          0.822266,
+          0.9375
+        ],
+        "path": "res://assets/paperdoll/parts/female/outer/jacketaf01/textures/colorize_body_l.png"
+      }
+    },
+    "z": {
+      "body": {
+        "l8": true,
+        "l8a8": false,
+        "cutout": [
+          0.176758,
+          0.058594,
+          0.822266,
+          0.9375
+        ],
+        "path": "res://assets/paperdoll/parts/female/outer/jacketaf01/textures/colorize_body_z.png"
+      }
+    },
+    "mask": {
+      "body": {
+        "l8": false,
+        "l8a8": false,
+        "cutout": [
+          0.029297,
+          0.191406,
+          0.94043,
+          0.443359
+        ],
+        "path": "res://assets/paperdoll/parts/female/outer/jacketaf01/textures/comp_body_m.png"
+      }
+    },
+    "n": {
+      "body": {
+        "l8": false,
+        "l8a8": true,
+        "cutout": [
+          0.176758,
+          0.058594,
+          0.822266,
+          0.9375
+        ],
+        "path": "res://assets/paperdoll/parts/female/outer/jacketaf01/textures/jacketaf01_n.png"
+      }
+    },
+    "s": {
+      "body": {
+        "l8": false,
+        "l8a8": true,
+        "cutout": [
+          0.176758,
+          0.058594,
+          0.822266,
+          0.9375
+        ],
+        "path": "res://assets/paperdoll/parts/female/outer/jacketaf01/textures/jacketaf01_s.png"
+      }
+    }
+  },
+  "meshes": [
+    {
+      "name": "TrenchCoatShape",
+      "node_name": "TrenchCoatShape",
+      "glb": "res://assets/paperdoll/parts/female/outer/jacketaf01/mesh.glb",
+      "source_mesh_index": 0,
+      "surfaces": [
+        {
+          "surfaceIndex": 0,
+          "materialIndex": 0,
+          "groupIndex": 0,
+          "triCount": 2967,
+          "materialName": "m0_a0"
+        }
+      ],
+      "morph_names": [],
+      "areas": [
+        {
+          "batch": "opaque",
+          "name": "TrenchCoatShape",
+          "index": 0,
+          "count": 1,
+          "effect_name": "C_Standard_JacketAF01",
+          "effect_path": "res:/graphics/effect/managed/interior/avatar/skinnedavatarbrdflinear.fx",
+          "params": {
+            "TransformUV0": [
+              0,
+              0,
+              0.5,
+              1
+            ],
+            "CutMaskInfluence": 0,
+            "MaterialSpecularCurve": [
+              400,
+              50,
+              0.5,
+              0
+            ],
+            "MaterialSpecularFactors": [
+              3,
+              6,
+              0,
+              0
+            ],
+            "FresnelFactors": [
+              1,
+              1,
+              0.6000000238418579,
+              0
+            ],
+            "MaterialLibraryID": [
+              14,
+              0,
+              0,
+              0
+            ],
+            "FilmicMappingParams1": [
+              0.2199999988079071,
+              0.30000001192092896,
+              0.10000000149011612,
+              0.20000000298023224
+            ],
+            "FilmicMappingParams2": [
+              0.009999999776482582,
+              0.30000001192092896,
+              1,
+              1
+            ]
+          },
+          "extra_textures": {}
+        }
+      ]
+    }
+  ],
+  "color_variations": {
+    "amarr": {
+      "colors": [
+        [
+          0.666667,
+          0.607843,
+          0.533333,
+          1.0
+        ],
+        [
+          0.109804,
+          0.12549,
+          0.121569,
+          1.0
+        ],
+        [
+          0.227451,
+          0.196078,
+          0.152941,
+          1.0
+        ]
+      ],
+      "specular_colors": [
+        [
+          0.121569,
+          0.137255,
+          0.137255,
+          1.0
+        ],
+        [
+          0.301961,
+          0.25098,
+          0.215686,
+          1.0
+        ],
+        [
+          0.596078,
+          0.458824,
+          0.270588,
+          1.0
+        ]
+      ],
+      "pattern_colors": [
+        [
+          0.2,
+          0.2,
+          0.2,
+          1.0
+        ],
+        [
+          0.6,
+          0.6,
+          0.6,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.066667,
+          0.082353,
+          0.090196,
+          1.0
+        ]
+      ],
+      "pattern_transform": [
+        0.0,
+        0.0,
+        8.0,
+        8.0
+      ],
+      "pattern_rotation": 0.0
+    },
+    "default": {
+      "colors": [
+        [
+          0.090196,
+          0.090196,
+          0.117647,
+          1.0
+        ],
+        [
+          0.2,
+          0.196078,
+          0.294118,
+          1.0
+        ],
+        [
+          0.2,
+          0.196078,
+          0.294118,
+          1.0
+        ]
+      ],
+      "specular_colors": [
+        [
+          0.196078,
+          0.188235,
+          0.247059,
+          1.0
+        ],
+        [
+          0.415686,
+          0.415686,
+          0.415686,
+          1.0
+        ],
+        [
+          0.564706,
+          0.564706,
+          0.564706,
+          1.0
+        ]
+      ],
+      "pattern_colors": [
+        [
+          0.2,
+          0.2,
+          0.2,
+          1.0
+        ],
+        [
+          0.6,
+          0.6,
+          0.6,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      ],
+      "pattern_transform": [
+        0.0,
+        0.0,
+        8.0,
+        8.0
+      ],
+      "pattern_rotation": 0.0
+    },
+    "generic01": {
+      "colors": [
+        [
+          0.105882,
+          0.105882,
+          0.113725,
+          1.0
+        ],
+        [
+          0.196078,
+          0.227451,
+          0.227451,
+          1.0
+        ],
+        [
+          0.168627,
+          0.168627,
+          0.2,
+          1.0
+        ]
+      ],
+      "specular_colors": [
+        [
+          0.090196,
+          0.086275,
+          0.121569,
+          1.0
+        ],
+        [
+          0.239216,
+          0.25098,
+          0.254902,
+          1.0
+        ],
+        [
+          0.372549,
+          0.372549,
+          0.372549,
+          1.0
+        ]
+      ],
+      "pattern_colors": [
+        [
+          0.2,
+          0.2,
+          0.2,
+          1.0
+        ],
+        [
+          0.6,
+          0.6,
+          0.6,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      ],
+      "pattern_transform": [
+        0.0,
+        0.0,
+        8.0,
+        8.0
+      ],
+      "pattern_rotation": 0.0
+    },
+    "generic02": {
+      "colors": [
+        [
+          0.086275,
+          0.07451,
+          0.054902,
+          1.0
+        ],
+        [
+          0.388235,
+          0.258824,
+          0.196078,
+          1.0
+        ],
+        [
+          0.168627,
+          0.168627,
+          0.2,
+          1.0
+        ]
+      ],
+      "specular_colors": [
+        [
+          0.203922,
+          0.192157,
+          0.152941,
+          1.0
+        ],
+        [
+          0.32549,
+          0.258824,
+          0.14902,
+          1.0
+        ],
+        [
+          0.372549,
+          0.372549,
+          0.372549,
+          1.0
+        ]
+      ],
+      "pattern_colors": [
+        [
+          0.2,
+          0.2,
+          0.2,
+          1.0
+        ],
+        [
+          0.6,
+          0.6,
+          0.6,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      ],
+      "pattern_transform": [
+        0.0,
+        0.0,
+        8.0,
+        8.0
+      ],
+      "pattern_rotation": 0.0
+    },
+    "khanid": {
+      "colors": [
+        [
+          0.043137,
+          0.054902,
+          0.058824,
+          1.0
+        ],
+        [
+          0.105882,
+          0.129412,
+          0.145098,
+          1.0
+        ],
+        [
+          0.117647,
+          0.145098,
+          0.176471,
+          1.0
+        ]
+      ],
+      "specular_colors": [
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        [
+          0.145098,
+          0.168627,
+          0.172549,
+          1.0
+        ]
+      ],
+      "pattern_colors": [
+        [
+          0.2,
+          0.2,
+          0.2,
+          1.0
+        ],
+        [
+          0.6,
+          0.6,
+          0.6,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.066667,
+          0.082353,
+          0.090196,
+          1.0
+        ]
+      ],
+      "pattern_transform": [
+        0.0,
+        0.0,
+        8.0,
+        8.0
+      ],
+      "pattern_rotation": 0.0
+    },
+    "nikunni": {
+      "colors": [
+        [
+          0.062745,
+          0.058824,
+          0.07451,
+          1.0
+        ],
+        [
+          0.090196,
+          0.094118,
+          0.109804,
+          1.0
+        ],
+        [
+          0.007843,
+          0.015686,
+          0.039216,
+          1.0
+        ]
+      ],
+      "specular_colors": [
+        [
+          0.129412,
+          0.129412,
+          0.180392,
+          1.0
+        ],
+        [
+          0.078431,
+          0.082353,
+          0.094118,
+          1.0
+        ],
+        [
+          0.176471,
+          0.176471,
+          0.176471,
+          1.0
+        ]
+      ],
+      "pattern": "Amarr_B",
+      "pattern_colors": [
+        [
+          0.082353,
+          0.043137,
+          0.066667,
+          1.0
+        ],
+        [
+          0.117647,
+          0.133333,
+          0.156863,
+          1.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        [
+          0.07451,
+          0.047059,
+          0.078431,
+          1.0
+        ],
+        [
+          0.007843,
+          0.015686,
+          0.039216,
+          1.0
+        ]
+      ],
+      "pattern_transform": [
+        0.0,
+        0.0,
+        8.0,
+        8.0
+      ],
+      "pattern_rotation": 0.0
+    }
+  },
+  "metadata": {
+    "occludesModifiers": [
+      "utilityshapes/pinchlefthipsshape",
+      "utilityshapes/pinchleftlowerhipsshape",
+      "utilityshapes/pinchleftmiddlehipsshape",
+      "utilityshapes/pinchleftupperhipsshape",
+      "utilityshapes/pinchrighthipsshape",
+      "utilityshapes/pinchrightlowerhipsshape",
+      "utilityshapes/pinchrightmiddlehipsshape",
+      "utilityshapes/pinchrightupperhipsshape",
+      "dependants/ragdoll/ragdollhair",
+      "tattoo/upperback",
+      "tattoo/lowerback",
+      "tattoo/chest",
+      "tattoo/abs",
+      "tattoo/leftarm",
+      "tattoo/rightarm",
+      "dependants/sleevesupper",
+      "dependants/tuck",
+      "dependants/drape",
+      "dependants/sleeveslower",
+      "topunderwear",
+      "topmiddle",
+      "topunderwear",
+      "topouter",
+      "utilityshapes/pushjackethighshape#0.9",
+      "utilityshapes/pushdrapeshape",
+      "utilityshapes/pushhemshape"
+    ],
+    "hidesBootShin": false,
+    "swapTops": false,
+    "swapBottom": false,
+    "swapSocks": false,
+    "dependantModifiers": [
+      "utilityshapes/PushHairOutShape###0.25",
+      "utilityshapes/PushHairUpShape###0.3",
+      "utilityshapes/pinchskirtsidesshape###0.7",
+      "utilityshapes/pinchskirtbackshape###0.7",
+      "utilityshapes/pinchskirtfrontshape###0.7",
+      "utilityshapes/pinchleftouterhipsshape",
+      "utilityshapes/pinchleftouterlowerhipsshape",
+      "utilityshapes/pinchleftoutermiddlehipsshape",
+      "utilityshapes/pinchleftouterupperhipsshape",
+      "utilityshapes/pinchrightouterhipsshape",
+      "utilityshapes/pinchrightouterlowerhipsshape",
+      "utilityshapes/pinchrightoutermiddlehipsshape",
+      "utilityshapes/pinchrightouterupperhipsshape",
+      "dependants/ragdoll/ragdollthickTop",
+      "dependants/ragdoll/ragdolllegs",
+      "utilityshapes/pinchchestshape",
+      "utilityshapes/pinchForearmLowShape",
+      "utilityshapes/tightwaistshape",
+      "utilityshapes/tighhhipsShape",
+      "utilityshapes/pinchhemlongShape###0.8",
+      "utilityshapes/pinchhemfullShape###0.2",
+      "utilityshapes/pinchOuterhemlongShape###0.8",
+      "utilityshapes/pinchOuterhemfullShape###0.2"
+    ]
+  }
+}

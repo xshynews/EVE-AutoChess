@@ -1,0 +1,1337 @@
+{
+  "schema_version": 1,
+  "gender": "male",
+  "respath": "head/head_generic",
+  "category": "head",
+  "group": "",
+  "colorize": false,
+  "maps": {
+    "d": {
+      "head": {
+        "l8": false,
+        "l8a8": false,
+        "cutout": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/male/head/head_generic/textures/genericmale_head_d.png"
+      },
+      "body": {
+        "l8": false,
+        "l8a8": false,
+        "cutout": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/male/head/head_generic/textures/genericmalebody_d.png"
+      }
+    },
+    "mask": {
+      "head": {
+        "l8": false,
+        "l8a8": false,
+        "cutout": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/male/head/head_generic/textures/genericmale_head_m.png"
+      },
+      "body": {
+        "l8": false,
+        "l8a8": false,
+        "cutout": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/male/head/head_generic/textures/genericmalebody_m.png"
+      }
+    },
+    "n": {
+      "head": {
+        "l8": false,
+        "l8a8": true,
+        "cutout": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/male/head/head_generic/textures/genericmale_head_n.png"
+      },
+      "body": {
+        "l8": false,
+        "l8a8": true,
+        "cutout": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/male/head/head_generic/textures/genericmalebody_n.png"
+      }
+    },
+    "s": {
+      "head": {
+        "l8": false,
+        "l8a8": false,
+        "cutout": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/male/head/head_generic/textures/genericmale_head_s.png"
+      },
+      "body": {
+        "l8": false,
+        "l8a8": false,
+        "cutout": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/male/head/head_generic/textures/genericmalebody_s.png"
+      }
+    }
+  },
+  "meshes": [
+    {
+      "name": "Eyeball_Right_GeoShape",
+      "node_name": "Eyeball_Right_GeoShape",
+      "glb": "res://assets/paperdoll/parts/male/head/head_generic/mesh.glb",
+      "source_mesh_index": 8,
+      "surfaces": [
+        {
+          "surfaceIndex": 0,
+          "materialIndex": 0,
+          "groupIndex": 0,
+          "triCount": 198,
+          "materialName": "m8_a0"
+        }
+      ],
+      "morph_names": [],
+      "areas": [
+        {
+          "batch": "opaque",
+          "name": "Eyeball_Right_GeoShape",
+          "index": 0,
+          "count": 1,
+          "effect_name": "C_Eyes",
+          "effect_path": "res:/Graphics/Effect/Managed/Interior/Avatar/EyeShader.fx",
+          "params": {
+            "CutMaskInfluence": 0,
+            "TransformUV0": [
+              0.5,
+              0,
+              1,
+              0.5
+            ],
+            "MaterialSpecularCurve": [
+              1,
+              800,
+              0.009999999776482582,
+              10
+            ],
+            "MaterialSpecularFactors": [
+              10,
+              10.5,
+              0,
+              0
+            ],
+            "MaterialLibraryID": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "MaterialSpecularColor": [
+              2.3478260040283203,
+              2.590061902999878,
+              3,
+              1
+            ],
+            "Material2SpecularFactors": [
+              2,
+              2,
+              1,
+              1
+            ],
+            "Material2SpecularCurve": [
+              5,
+              800,
+              0.009999999776482582,
+              10
+            ],
+            "Material2SpecularColor": [
+              1.8433740139007568,
+              2.289155960083008,
+              3,
+              1
+            ],
+            "Material2LibraryID": [
+              10,
+              23,
+              26,
+              0
+            ]
+          },
+          "extra_textures": {}
+        }
+      ]
+    },
+    {
+      "name": "Tongue_GeoShape",
+      "node_name": "Tongue_GeoShape",
+      "glb": "res://assets/paperdoll/parts/male/head/head_generic/mesh.glb",
+      "source_mesh_index": 1,
+      "surfaces": [
+        {
+          "surfaceIndex": 0,
+          "materialIndex": 0,
+          "groupIndex": 0,
+          "triCount": 376,
+          "materialName": "m1_a0"
+        }
+      ],
+      "morph_names": [],
+      "areas": [
+        {
+          "batch": "opaque",
+          "name": "Tongue_GeoShape",
+          "index": 0,
+          "count": 1,
+          "effect_name": "C_Teeth",
+          "effect_path": "res:/Graphics/Effect/Managed/Interior/Avatar/PortraitBasic.fx",
+          "params": {
+            "TransformUV0": [
+              0.5,
+              0,
+              1,
+              0.5
+            ],
+            "MaterialSpecularCurve": [
+              0,
+              400,
+              0,
+              10
+            ],
+            "MaterialSpecularFactors": [
+              0.22333340346813202,
+              0.9116668105125427,
+              0,
+              0
+            ],
+            "MaterialSpecularColor": [
+              3,
+              3,
+              3,
+              1
+            ],
+            "MaterialDiffuseColor": [
+              0.9137254953384399,
+              0.9137254953384399,
+              0.9137254953384399,
+              1
+            ],
+            "ShadingOptions": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "extra_textures": {}
+        }
+      ]
+    },
+    {
+      "name": "meshShape",
+      "node_name": "meshShape",
+      "glb": "res://assets/paperdoll/parts/male/head/head_generic/mesh.glb",
+      "source_mesh_index": 0,
+      "surfaces": [
+        {
+          "surfaceIndex": 0,
+          "materialIndex": 0,
+          "groupIndex": 0,
+          "triCount": 6000,
+          "materialName": "m0_a0"
+        }
+      ],
+      "morph_names": [],
+      "areas": [
+        {
+          "batch": "decal",
+          "name": "meshShape",
+          "index": 0,
+          "count": 1,
+          "effect_name": "C_Skin_blinn1",
+          "effect_path": "res:/Graphics/Effect/Managed/Interior/Avatar/SkinnedAvatarBRDFLinear.fx",
+          "params": {
+            "TransformUV0": [
+              0.5,
+              0,
+              1,
+              0.5
+            ],
+            "WrinkleNormalStrength1": [
+              0,
+              0,
+              0,
+              0.0003173000004608184
+            ],
+            "WrinkleNormalStrength2": [
+              0,
+              0,
+              0.0052756997756659985,
+              0.0036842001136392355
+            ],
+            "WrinkleNormalStrength3": [
+              0.0009970000246539712,
+              0,
+              0,
+              0.0028347999323159456
+            ],
+            "WrinkleParams": [
+              1,
+              1,
+              0,
+              0
+            ],
+            "CutMaskInfluence": 0.9990000128746033,
+            "MaterialSpecularCurve": [
+              0,
+              20,
+              0,
+              10
+            ],
+            "MaterialSpecularFactors": [
+              1,
+              2,
+              0,
+              0
+            ],
+            "MaterialLibraryID": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "MaterialSpecularColor": [
+              2.5764710903167725,
+              2.5764710903167725,
+              2.5764710903167725,
+              1
+            ],
+            "Material2SpecularFactors": [
+              3,
+              0,
+              1,
+              1
+            ],
+            "Material2SpecularCurve": [
+              50,
+              300,
+              0.20000000298023224,
+              10
+            ],
+            "Material2SpecularColor": [
+              3,
+              3,
+              3,
+              1
+            ],
+            "Material2LibraryID": [
+              10,
+              23,
+              26,
+              0
+            ],
+            "WrinkleDarkeningFactor": [
+              0,
+              2,
+              0,
+              0
+            ],
+            "ColorCorrectionSource": [
+              0.5,
+              0.5,
+              0.5,
+              0
+            ],
+            "ColorCorrectionTarget": [
+              0.5,
+              0.5,
+              0.5,
+              0
+            ],
+            "PhotoFilterMoodColor": [
+              0.5,
+              0.5,
+              0.5,
+              1
+            ],
+            "PhotoFilterParams": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "FilmicMappingParams1": [
+              0.2199999988079071,
+              0.30000001192092896,
+              0.10000000149011612,
+              0.20000000298023224
+            ],
+            "FilmicMappingParams2": [
+              0.009999999776482582,
+              0.30000001192092896,
+              1,
+              1
+            ],
+            "PortraitRoughnessParams": [
+              -1,
+              1,
+              0,
+              0
+            ]
+          },
+          "extra_textures": {}
+        }
+      ]
+    },
+    {
+      "name": "TeethUpper_GeoShape",
+      "node_name": "TeethUpper_GeoShape",
+      "glb": "res://assets/paperdoll/parts/male/head/head_generic/mesh.glb",
+      "source_mesh_index": 3,
+      "surfaces": [
+        {
+          "surfaceIndex": 0,
+          "materialIndex": 0,
+          "groupIndex": 0,
+          "triCount": 832,
+          "materialName": "m3_a0"
+        }
+      ],
+      "morph_names": [],
+      "areas": [
+        {
+          "batch": "opaque",
+          "name": "TeethUpper_GeoShape",
+          "index": 0,
+          "count": 1,
+          "effect_name": "C_Teeth",
+          "effect_path": "res:/Graphics/Effect/Managed/Interior/Avatar/PortraitBasic.fx",
+          "params": {
+            "TransformUV0": [
+              0.5,
+              0,
+              1,
+              0.5
+            ],
+            "MaterialSpecularCurve": [
+              0,
+              400,
+              0,
+              10
+            ],
+            "MaterialSpecularFactors": [
+              0.22333340346813202,
+              0.9116668105125427,
+              0,
+              0
+            ],
+            "MaterialSpecularColor": [
+              3,
+              3,
+              3,
+              1
+            ],
+            "MaterialDiffuseColor": [
+              0.9137254953384399,
+              0.9137254953384399,
+              0.9137254953384399,
+              1
+            ],
+            "ShadingOptions": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "extra_textures": {}
+        }
+      ]
+    },
+    {
+      "name": "EyeShadow_GeoShape",
+      "node_name": "EyeShadow_GeoShape",
+      "glb": "res://assets/paperdoll/parts/male/head/head_generic/mesh.glb",
+      "source_mesh_index": 6,
+      "surfaces": [
+        {
+          "surfaceIndex": 0,
+          "materialIndex": 0,
+          "groupIndex": 0,
+          "triCount": 92,
+          "materialName": "m6_a0"
+        }
+      ],
+      "morph_names": [],
+      "areas": [
+        {
+          "batch": "transparent",
+          "name": "EyeShadow_GeoShape",
+          "index": 0,
+          "count": 1,
+          "effect_name": "C_SkinShiny_EyeLashes",
+          "effect_path": "res:/Graphics/Effect/Managed/Interior/Avatar/SkinnedAvatarBRDFDoubleLinear.fx",
+          "params": {
+            "TransformUV0": [
+              0,
+              0,
+              0.5,
+              1
+            ],
+            "WrinkleNormalStrength1": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleNormalStrength2": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleNormalStrength3": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleParams": [
+              1,
+              1,
+              0,
+              0
+            ],
+            "CutMaskInfluence": 0,
+            "MaterialSpecularCurve": [
+              0,
+              20,
+              0,
+              10
+            ],
+            "MaterialSpecularFactors": [
+              1,
+              2,
+              0,
+              0
+            ],
+            "MaterialLibraryID": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "MaterialSpecularColor": [
+              2.5764710903167725,
+              2.5764710903167725,
+              2.5764710903167725,
+              1
+            ],
+            "Material2SpecularFactors": [
+              3,
+              6,
+              0,
+              0
+            ],
+            "Material2SpecularCurve": [
+              400,
+              50,
+              0.5,
+              0
+            ],
+            "Material2LibraryID": [
+              14,
+              23,
+              26,
+              0
+            ],
+            "WrinkleDarkeningFactor": [
+              0,
+              2,
+              0,
+              0
+            ],
+            "ColorCorrectionSource": [
+              0.5,
+              0.5,
+              0.5,
+              0
+            ],
+            "ColorCorrectionTarget": [
+              0.5,
+              0.5,
+              0.5,
+              0
+            ],
+            "PhotoFilterMoodColor": [
+              0.5,
+              0.5,
+              0.5,
+              1
+            ],
+            "PhotoFilterParams": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "FilmicMappingParams1": [
+              0.2199999988079071,
+              0.30000001192092896,
+              0.10000000149011612,
+              0.20000000298023224
+            ],
+            "FilmicMappingParams2": [
+              0.009999999776482582,
+              0.30000001192092896,
+              1,
+              1
+            ],
+            "PortraitRoughnessParams": [
+              -1,
+              1,
+              0,
+              0
+            ],
+            "MaterialCutoutColor": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "PortraitShaderArtParams": [
+              0,
+              1,
+              1,
+              0
+            ]
+          },
+          "extra_textures": {}
+        }
+      ]
+    },
+    {
+      "name": "EyeWet_GeoShape",
+      "node_name": "EyeWet_GeoShape",
+      "glb": "res://assets/paperdoll/parts/male/head/head_generic/mesh.glb",
+      "source_mesh_index": 5,
+      "surfaces": [
+        {
+          "surfaceIndex": 0,
+          "materialIndex": 0,
+          "groupIndex": 0,
+          "triCount": 80,
+          "materialName": "m5_a0"
+        }
+      ],
+      "morph_names": [],
+      "areas": [
+        {
+          "batch": "transparent",
+          "name": "EyeWet_GeoShape",
+          "index": 0,
+          "count": 1,
+          "effect_name": "C_eyewetness_eyes",
+          "effect_path": "res:/Graphics/Effect/Managed/Interior/Avatar/SkinnedAvatarBRDF.fx",
+          "params": {
+            "TransformUV0": [
+              0,
+              0,
+              1,
+              1
+            ],
+            "MaterialSpecularCurve": [
+              0,
+              50,
+              0,
+              0
+            ],
+            "MaterialCutoutColor": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "MaterialSpecularFactors": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "CutMaskInfluence": 0,
+            "MaterialLibraryID": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "MaterialCubeReflection": [
+              0,
+              0,
+              1,
+              0
+            ],
+            "MaterialCubeReflectionControl": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "extra_textures": {}
+        }
+      ]
+    },
+    {
+      "name": "Eyeball_Left_GeoShape",
+      "node_name": "Eyeball_Left_GeoShape",
+      "glb": "res://assets/paperdoll/parts/male/head/head_generic/mesh.glb",
+      "source_mesh_index": 9,
+      "surfaces": [
+        {
+          "surfaceIndex": 0,
+          "materialIndex": 0,
+          "groupIndex": 0,
+          "triCount": 198,
+          "materialName": "m9_a0"
+        }
+      ],
+      "morph_names": [],
+      "areas": [
+        {
+          "batch": "opaque",
+          "name": "Eyeball_Left_GeoShape",
+          "index": 0,
+          "count": 1,
+          "effect_name": "C_Eyes",
+          "effect_path": "res:/Graphics/Effect/Managed/Interior/Avatar/EyeShader.fx",
+          "params": {
+            "CutMaskInfluence": 0,
+            "TransformUV0": [
+              0.5,
+              0,
+              1,
+              0.5
+            ],
+            "MaterialSpecularCurve": [
+              1,
+              800,
+              0.009999999776482582,
+              10
+            ],
+            "MaterialSpecularFactors": [
+              10,
+              10.5,
+              0,
+              0
+            ],
+            "MaterialLibraryID": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "MaterialSpecularColor": [
+              2.3478260040283203,
+              2.590061902999878,
+              3,
+              1
+            ],
+            "Material2SpecularFactors": [
+              2,
+              2,
+              1,
+              1
+            ],
+            "Material2SpecularCurve": [
+              5,
+              800,
+              0.009999999776482582,
+              10
+            ],
+            "Material2SpecularColor": [
+              1.8433740139007568,
+              2.289155960083008,
+              3,
+              1
+            ],
+            "Material2LibraryID": [
+              10,
+              23,
+              26,
+              0
+            ]
+          },
+          "extra_textures": {}
+        }
+      ]
+    },
+    {
+      "name": "Eyelashes_GeoShape",
+      "node_name": "Eyelashes_GeoShape",
+      "glb": "res://assets/paperdoll/parts/male/head/head_generic/mesh.glb",
+      "source_mesh_index": 7,
+      "surfaces": [
+        {
+          "surfaceIndex": 0,
+          "materialIndex": 0,
+          "groupIndex": 0,
+          "triCount": 252,
+          "materialName": "m7_a0"
+        }
+      ],
+      "morph_names": [],
+      "areas": [
+        {
+          "batch": "transparent",
+          "name": "Eyelashes_GeoShape",
+          "index": 0,
+          "count": 1,
+          "effect_name": "C_SkinShiny_EyeLashes",
+          "effect_path": "res:/Graphics/Effect/Managed/Interior/Avatar/SkinnedAvatarBRDFDoubleLinear.fx",
+          "params": {
+            "TransformUV0": [
+              0,
+              0,
+              0.5,
+              1
+            ],
+            "WrinkleNormalStrength1": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleNormalStrength2": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleNormalStrength3": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleParams": [
+              1,
+              1,
+              0,
+              0
+            ],
+            "CutMaskInfluence": 0,
+            "MaterialSpecularCurve": [
+              0,
+              20,
+              0,
+              10
+            ],
+            "MaterialSpecularFactors": [
+              1,
+              2,
+              0,
+              0
+            ],
+            "MaterialLibraryID": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "MaterialSpecularColor": [
+              2.5764710903167725,
+              2.5764710903167725,
+              2.5764710903167725,
+              1
+            ],
+            "Material2SpecularFactors": [
+              3,
+              6,
+              0,
+              0
+            ],
+            "Material2SpecularCurve": [
+              400,
+              50,
+              0.5,
+              0
+            ],
+            "Material2LibraryID": [
+              14,
+              23,
+              26,
+              0
+            ],
+            "WrinkleDarkeningFactor": [
+              0,
+              2,
+              0,
+              0
+            ],
+            "ColorCorrectionSource": [
+              0.5,
+              0.5,
+              0.5,
+              0
+            ],
+            "ColorCorrectionTarget": [
+              0.5,
+              0.5,
+              0.5,
+              0
+            ],
+            "PhotoFilterMoodColor": [
+              0.5,
+              0.5,
+              0.5,
+              1
+            ],
+            "PhotoFilterParams": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "FilmicMappingParams1": [
+              0.2199999988079071,
+              0.30000001192092896,
+              0.10000000149011612,
+              0.20000000298023224
+            ],
+            "FilmicMappingParams2": [
+              0.009999999776482582,
+              0.30000001192092896,
+              1,
+              1
+            ],
+            "PortraitRoughnessParams": [
+              -1,
+              1,
+              0,
+              0
+            ],
+            "MaterialCutoutColor": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "PortraitShaderArtParams": [
+              0,
+              1,
+              1,
+              0
+            ]
+          },
+          "extra_textures": {}
+        },
+        {
+          "batch": "transparent",
+          "name": "Eyelashes_GeoShape",
+          "index": 0,
+          "count": 1,
+          "effect_name": "C_SkinShiny_EyeLashes",
+          "effect_path": "res:/Graphics/Effect/Managed/Interior/Avatar/SkinnedAvatarBRDFDoubleLinear.fx",
+          "params": {
+            "TransformUV0": [
+              0,
+              0,
+              0.5,
+              1
+            ],
+            "WrinkleNormalStrength1": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleNormalStrength2": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleNormalStrength3": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleParams": [
+              1,
+              1,
+              0,
+              0
+            ],
+            "CutMaskInfluence": 0,
+            "MaterialSpecularCurve": [
+              0,
+              20,
+              0,
+              10
+            ],
+            "MaterialSpecularFactors": [
+              1,
+              2,
+              0,
+              0
+            ],
+            "MaterialLibraryID": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "MaterialSpecularColor": [
+              2.5764710903167725,
+              2.5764710903167725,
+              2.5764710903167725,
+              1
+            ],
+            "Material2SpecularFactors": [
+              3,
+              6,
+              0,
+              0
+            ],
+            "Material2SpecularCurve": [
+              400,
+              50,
+              0.5,
+              0
+            ],
+            "Material2LibraryID": [
+              14,
+              23,
+              26,
+              0
+            ],
+            "WrinkleDarkeningFactor": [
+              0,
+              2,
+              0,
+              0
+            ],
+            "ColorCorrectionSource": [
+              0.5,
+              0.5,
+              0.5,
+              0
+            ],
+            "ColorCorrectionTarget": [
+              0.5,
+              0.5,
+              0.5,
+              0
+            ],
+            "PhotoFilterMoodColor": [
+              0.5,
+              0.5,
+              0.5,
+              1
+            ],
+            "PhotoFilterParams": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "FilmicMappingParams1": [
+              0.2199999988079071,
+              0.30000001192092896,
+              0.10000000149011612,
+              0.20000000298023224
+            ],
+            "FilmicMappingParams2": [
+              0.009999999776482582,
+              0.30000001192092896,
+              1,
+              1
+            ],
+            "PortraitRoughnessParams": [
+              -1,
+              1,
+              0,
+              0
+            ],
+            "MaterialCutoutColor": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "PortraitShaderArtParams": [
+              0,
+              1,
+              1,
+              0
+            ]
+          },
+          "extra_textures": {}
+        }
+      ]
+    },
+    {
+      "name": "Tearducts_GeoShape",
+      "node_name": "Tearducts_GeoShape",
+      "glb": "res://assets/paperdoll/parts/male/head/head_generic/mesh.glb",
+      "source_mesh_index": 4,
+      "surfaces": [
+        {
+          "surfaceIndex": 0,
+          "materialIndex": 0,
+          "groupIndex": 0,
+          "triCount": 34,
+          "materialName": "m4_a0"
+        }
+      ],
+      "morph_names": [],
+      "areas": [
+        {
+          "batch": "opaque",
+          "name": "Tearducts_GeoShape",
+          "index": 0,
+          "count": 1,
+          "effect_name": "C_SkinShiny_TearDucts",
+          "effect_path": "res:/Graphics/Effect/Managed/Interior/Avatar/SkinnedAvatarBRDFDoubleLinear.fx",
+          "params": {
+            "TransformUV0": [
+              0,
+              0,
+              0.5,
+              1
+            ],
+            "WrinkleNormalStrength1": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleNormalStrength2": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleNormalStrength3": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleParams": [
+              1,
+              1,
+              0,
+              0
+            ],
+            "CutMaskInfluence": 0.9990000128746033,
+            "MaterialSpecularCurve": [
+              0,
+              20,
+              0,
+              10
+            ],
+            "MaterialSpecularFactors": [
+              1,
+              2,
+              0,
+              0
+            ],
+            "MaterialLibraryID": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "MaterialSpecularColor": [
+              2.5764710903167725,
+              2.5764710903167725,
+              2.5764710903167725,
+              1
+            ],
+            "Material2SpecularFactors": [
+              3,
+              6,
+              0,
+              0
+            ],
+            "Material2SpecularCurve": [
+              400,
+              50,
+              0.5,
+              0
+            ],
+            "Material2LibraryID": [
+              14,
+              23,
+              26,
+              0
+            ],
+            "WrinkleDarkeningFactor": [
+              0,
+              2,
+              0,
+              0
+            ],
+            "ColorCorrectionSource": [
+              0.5,
+              0.5,
+              0.5,
+              0
+            ],
+            "ColorCorrectionTarget": [
+              0.5,
+              0.5,
+              0.5,
+              0
+            ],
+            "PhotoFilterMoodColor": [
+              0.5,
+              0.5,
+              0.5,
+              1
+            ],
+            "PhotoFilterParams": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "FilmicMappingParams1": [
+              0.2199999988079071,
+              0.30000001192092896,
+              0.10000000149011612,
+              0.20000000298023224
+            ],
+            "FilmicMappingParams2": [
+              0.009999999776482582,
+              0.30000001192092896,
+              1,
+              1
+            ],
+            "PortraitRoughnessParams": [
+              -1,
+              1,
+              0,
+              0
+            ],
+            "MaterialCutoutColor": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "PortraitShaderArtParams": [
+              0,
+              1,
+              1,
+              0
+            ]
+          },
+          "extra_textures": {}
+        }
+      ]
+    },
+    {
+      "name": "TeethLower_GeoShape",
+      "node_name": "TeethLower_GeoShape",
+      "glb": "res://assets/paperdoll/parts/male/head/head_generic/mesh.glb",
+      "source_mesh_index": 2,
+      "surfaces": [
+        {
+          "surfaceIndex": 0,
+          "materialIndex": 0,
+          "groupIndex": 0,
+          "triCount": 484,
+          "materialName": "m2_a0"
+        }
+      ],
+      "morph_names": [],
+      "areas": [
+        {
+          "batch": "opaque",
+          "name": "TeethLower_GeoShape",
+          "index": 0,
+          "count": 1,
+          "effect_name": "C_Teeth",
+          "effect_path": "res:/Graphics/Effect/Managed/Interior/Avatar/PortraitBasic.fx",
+          "params": {
+            "TransformUV0": [
+              0.5,
+              0,
+              1,
+              0.5
+            ],
+            "MaterialSpecularCurve": [
+              0,
+              400,
+              0,
+              10
+            ],
+            "MaterialSpecularFactors": [
+              0.22333340346813202,
+              0.9116668105125427,
+              0,
+              0
+            ],
+            "MaterialSpecularColor": [
+              3,
+              3,
+              3,
+              1
+            ],
+            "MaterialDiffuseColor": [
+              0.9137254953384399,
+              0.9137254953384399,
+              0.9137254953384399,
+              1
+            ],
+            "ShadingOptions": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "extra_textures": {}
+        }
+      ]
+    }
+  ],
+  "color_variations": {},
+  "metadata": {
+    "hidesBootShin": false,
+    "swapTops": false,
+    "swapBottom": false,
+    "swapSocks": false,
+    "dependantModifiers": []
+  }
+}

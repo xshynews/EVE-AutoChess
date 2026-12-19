@@ -1,0 +1,567 @@
+{
+  "schema_version": 1,
+  "id": "civiremaleclothing",
+  "name": "civiremaleclothing",
+  "gender": "male",
+  "bloodline": "caldari_civire",
+  "skin_tone": "c6",
+  "hair_darkness": 0.25,
+  "auto_fill_nude": true,
+  "modifiers": [
+    {
+      "path": "skintone/basic",
+      "category": "skintone",
+      "weight": 1.0,
+      "tuck": true,
+      "colors": [
+        [
+          0.509804,
+          0.4,
+          0.337255,
+          1.0
+        ],
+        [
+          0.509804,
+          0.4,
+          0.337255,
+          1.0
+        ],
+        [
+          0.509804,
+          0.4,
+          0.337255,
+          1.0
+        ]
+      ]
+    },
+    {
+      "path": "skintype/cc",
+      "category": "skintype",
+      "weight": 1.0,
+      "tuck": true
+    },
+    {
+      "path": "head/head_generic",
+      "category": "head",
+      "weight": 1.0,
+      "tuck": true,
+      "colors": [
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ]
+    },
+    {
+      "path": "beard/fiveoc/v1",
+      "category": "beard",
+      "weight": 1.0,
+      "tuck": true,
+      "colors": [
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ]
+    },
+    {
+      "path": "head/caldari_civire",
+      "category": "head",
+      "weight": 1.0,
+      "tuck": true,
+      "colors": [
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ]
+    },
+    {
+      "path": "makeup/eyes/eyes_01",
+      "category": "makeup",
+      "weight": 1.0,
+      "tuck": true,
+      "colors": [
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ]
+    },
+    {
+      "path": "makeup/eyelashes/eyelashes_01",
+      "category": "makeup",
+      "weight": 1.0,
+      "tuck": true,
+      "colors": [
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ]
+    },
+    {
+      "path": "makeup/eyebrows/eyebrows_01",
+      "category": "makeup",
+      "weight": 1.0,
+      "tuck": true,
+      "colors": [
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ]
+    },
+    {
+      "path": "makeup/implants/plugs_01",
+      "category": "makeup",
+      "weight": 1.0,
+      "tuck": true,
+      "colors": [
+        [
+          0.541176,
+          0.560784,
+          0.584314,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "specular_colors": [
+        [
+          0.572549,
+          0.654902,
+          0.694118,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ]
+    },
+    {
+      "path": "topinner/torso_nude",
+      "category": "topinner",
+      "weight": 1.0,
+      "tuck": true,
+      "colors": [
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ]
+    },
+    {
+      "path": "topmiddle/shirtcm01",
+      "category": "topmiddle",
+      "weight": 1.0,
+      "tuck": true,
+      "color_variation": "civire",
+      "colors": [
+        [
+          0.407843,
+          0.396078,
+          0.317647,
+          1.0
+        ],
+        [
+          0.305882,
+          0.305882,
+          0.262745,
+          1.0
+        ],
+        [
+          0.447059,
+          0.447059,
+          0.380392,
+          1.0
+        ]
+      ],
+      "specular_colors": [
+        [
+          0.113725,
+          0.113725,
+          0.113725,
+          0.25
+        ],
+        [
+          0.2,
+          0.227451,
+          0.243137,
+          1.0
+        ],
+        [
+          0.192157,
+          0.192157,
+          0.192157,
+          1.0
+        ]
+      ],
+      "pattern": "CamoCaldari"
+    },
+    {
+      "path": "dependants/drape/standard",
+      "category": "dependants",
+      "weight": 1.0,
+      "tuck": true,
+      "variation": "v1",
+      "colors": [
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ]
+    },
+    {
+      "path": "dependants/boottucking/shin",
+      "category": "dependants",
+      "weight": 1.0,
+      "tuck": true,
+      "colors": [
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ]
+    },
+    {
+      "path": "bottomouter/pantscm01",
+      "category": "bottomouter",
+      "weight": 1.0,
+      "tuck": true,
+      "color_variation": "civire",
+      "colors": [
+        [
+          0.568627,
+          0.52549,
+          0.466667,
+          1.0
+        ],
+        [
+          0.372549,
+          0.352941,
+          0.278431,
+          1.0
+        ],
+        [
+          0.290196,
+          0.27451,
+          0.215686,
+          1.0
+        ]
+      ],
+      "specular_colors": [
+        [
+          0.337255,
+          0.360784,
+          0.454902,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern": "CamoTriangular"
+    },
+    {
+      "path": "feet/bootscm01",
+      "category": "feet",
+      "weight": 1.0,
+      "tuck": true,
+      "color_variation": "civire",
+      "colors": [
+        [
+          0.247059,
+          0.239216,
+          0.211765,
+          1.0
+        ],
+        [
+          0.254902,
+          0.227451,
+          0.211765,
+          1.0
+        ],
+        [
+          0.137255,
+          0.129412,
+          0.113725,
+          1.0
+        ]
+      ],
+      "specular_colors": [
+        [
+          0.894118,
+          0.894118,
+          0.894118,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.886275,
+          0.886275,
+          0.886275,
+          1.0
+        ]
+      ]
+    },
+    {
+      "path": "hands/hands_nude",
+      "category": "hands",
+      "weight": 1.0,
+      "tuck": true,
+      "colors": [
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ]
+    },
+    {
+      "path": "hair/hair_mohawkcut_01",
+      "category": "hair",
+      "weight": 1.0,
+      "tuck": true,
+      "colors": [
+        [
+          0.368627,
+          0.341176,
+          0.333333,
+          1.0
+        ],
+        [
+          0.156863,
+          0.137255,
+          0.133333,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ]
+    },
+    {
+      "path": "outer/jacketcm01",
+      "category": "outer",
+      "weight": 1.0,
+      "tuck": true,
+      "color_variation": "civire",
+      "colors": [
+        [
+          0.286275,
+          0.270588,
+          0.203922,
+          1.0
+        ],
+        [
+          0.501961,
+          0.482353,
+          0.423529,
+          1.0
+        ],
+        [
+          0.501961,
+          0.482353,
+          0.423529,
+          1.0
+        ]
+      ],
+      "specular_colors": [
+        [
+          0.317647,
+          0.317647,
+          0.317647,
+          1.0
+        ],
+        [
+          0.333333,
+          0.501961,
+          0.666667,
+          1.5
+        ],
+        [
+          0.384314,
+          0.384314,
+          0.384314,
+          1.0
+        ]
+      ]
+    }
+  ]
+}

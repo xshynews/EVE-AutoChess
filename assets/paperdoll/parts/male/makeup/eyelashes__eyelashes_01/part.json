@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "gender": "male",
+  "respath": "makeup/eyelashes/eyelashes_01",
+  "category": "makeup",
+  "group": "eyelashes",
+  "colorize": true,
+  "maps": {
+    "l": {
+      "head": {
+        "l8": false,
+        "l8a8": true,
+        "cutout": [
+          0.277344,
+          0.0,
+          0.364258,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/male/makeup/eyelashes__eyelashes_01/textures/colorize_head_l.png"
+      }
+    },
+    "z": {
+      "head": {
+        "l8": true,
+        "l8a8": false,
+        "cutout": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/male/makeup/eyelashes__eyelashes_01/textures/colorize_head_z.png"
+      }
+    },
+    "s": {
+      "head": {
+        "l8": false,
+        "l8a8": true,
+        "cutout": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/male/makeup/eyelashes__eyelashes_01/textures/comp_head_s.png"
+      }
+    }
+  },
+  "meshes": [],
+  "color_variations": {},
+  "metadata": {}
+}

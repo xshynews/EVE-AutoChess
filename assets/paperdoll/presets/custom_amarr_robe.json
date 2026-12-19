@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "id": "custom_amarr_robe",
+  "name": "自定义艾玛长袍与长发 (布料示例)",
+  "gender": "female",
+  "bloodline": "amarr_amarr",
+  "skin_tone": "c5",
+  "hair_darkness": 0.25,
+  "auto_fill_nude": true,
+  "modifiers": [
+    { "path": "head/head_generic" },
+    { "path": "head/amarr_amarr" },
+    { "path": "skintype/aa" },
+    { "path": "skintone/basic", "colors": [[0.580392, 0.443137, 0.356863, 1.0], [0.580392, 0.443137, 0.356863, 1.0], [0.580392, 0.443137, 0.356863, 1.0]] },
+    { "path": "makeup/eyes/eyes_01" },
+    {
+      "path": "outer/robef01",
+      "colors": [
+        [0.42, 0.12, 0.14, 1.0],
+        [0.72, 0.56, 0.24, 1.0],
+        [0.18, 0.14, 0.13, 1.0]
+      ]
+    },
+    { "path": "bottomouter/pantsaf01", "color_variation": "amarr" },
+    { "path": "feet/bootsaf01", "color_variation": "amarr" },
+    {
+      "path": "hair/hair_long_01",
+      "colors": [
+        [0.24, 0.16, 0.11, 1.0],
+        [0.24, 0.16, 0.11, 1.0],
+        [0.24, 0.16, 0.11, 1.0]
+      ]
+    },
+    { "path": "makeup/eyelashes/eyelashes_01" },
+    { "path": "makeup/eyebrows/eyebrows_02", "colors": [[0.24, 0.16, 0.11, 1.0], [0.24, 0.16, 0.11, 1.0], [0.24, 0.16, 0.11, 1.0]] },
+    { "path": "makeup/eyeliner/eyeliner_02", "colors": [[0.0, 0.0, 0.0, 1.0], [0.5, 0.5, 0.5, 1.0], [0.5, 0.5, 0.5, 1.0]] },
+    { "path": "makeup/lipstick/lipstick_02", "weight": 0.42, "colors": [[0.54, 0.16, 0.19, 1.0], [0.5, 0.5, 0.5, 1.0], [0.5, 0.5, 0.5, 1.0]] }
+  ]
+}

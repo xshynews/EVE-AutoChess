@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "gender": "female",
+  "respath": "makeup/implants/plugs_02",
+  "category": "makeup",
+  "group": "implants",
+  "colorize": true,
+  "maps": {
+    "l": {
+      "body": {
+        "l8": false,
+        "l8a8": true,
+        "cutout": [
+          0.001953,
+          0.001953,
+          0.545898,
+          0.411133
+        ],
+        "path": "res://assets/paperdoll/parts/female/makeup/implants__plugs_02/textures/colorize_body_l.png"
+      }
+    },
+    "z": {
+      "body": {
+        "l8": true,
+        "l8a8": false,
+        "cutout": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/female/makeup/implants__plugs_02/textures/colorize_body_z.png"
+      }
+    },
+    "s": {
+      "body": {
+        "l8": false,
+        "l8a8": false,
+        "cutout": [
+          0.001953,
+          0.001953,
+          0.545898,
+          0.411133
+        ],
+        "path": "res://assets/paperdoll/parts/female/makeup/implants__plugs_02/textures/comp_body_s.png"
+      }
+    },
+    "tn": {
+      "body": {
+        "l8": false,
+        "l8a8": true,
+        "cutout": [
+          0.001953,
+          0.001953,
+          0.545898,
+          0.416992
+        ],
+        "path": "res://assets/paperdoll/parts/female/makeup/implants__plugs_02/textures/comp_body_tn.png"
+      }
+    }
+  },
+  "meshes": [],
+  "color_variations": {
+    "default": {
+      "colors": [
+        [
+          0.541176,
+          0.560784,
+          0.584314,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "specular_colors": [
+        [
+          0.572549,
+          0.654902,
+          0.694118,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_colors": [
+        [
+          0.2,
+          0.2,
+          0.2,
+          1.0
+        ],
+        [
+          0.6,
+          0.6,
+          0.6,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_transform": [
+        0.0,
+        0.0,
+        8.0,
+        8.0
+      ],
+      "pattern_rotation": 0.0
+    }
+  },
+  "metadata": {}
+}

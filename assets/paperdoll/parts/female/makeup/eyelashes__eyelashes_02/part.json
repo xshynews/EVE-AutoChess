@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "gender": "female",
+  "respath": "makeup/eyelashes/eyelashes_02",
+  "category": "makeup",
+  "group": "eyelashes",
+  "colorize": true,
+  "maps": {
+    "l": {
+      "head": {
+        "l8": false,
+        "l8a8": true,
+        "cutout": [
+          0.27832,
+          0.0,
+          0.363281,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/female/makeup/eyelashes__eyelashes_02/textures/colorize_head_l.png"
+      }
+    },
+    "z": {
+      "head": {
+        "l8": true,
+        "l8a8": false,
+        "cutout": [
+          0.27832,
+          0.0,
+          0.363281,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/female/makeup/eyelashes__eyelashes_02/textures/colorize_head_z.png"
+      }
+    },
+    "s": {
+      "head": {
+        "l8": false,
+        "l8a8": true,
+        "cutout": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/female/makeup/eyelashes__eyelashes_02/textures/comp_head_s.png"
+      }
+    }
+  },
+  "meshes": [],
+  "color_variations": {
+    "default": {
+      "colors": [
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "specular_colors": [
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_colors": [
+        [
+          0.2,
+          0.2,
+          0.2,
+          1.0
+        ],
+        [
+          0.6,
+          0.6,
+          0.6,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_transform": [
+        0.0,
+        0.0,
+        8.0,
+        8.0
+      ],
+      "pattern_rotation": 0.0
+    }
+  },
+  "metadata": {}
+}

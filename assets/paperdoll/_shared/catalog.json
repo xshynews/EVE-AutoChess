@@ -1,0 +1,1865 @@
+{
+  "schema_version": 1,
+  "skeletons": {
+    "female": "res://assets/paperdoll/_shared/skeleton_female.glb",
+    "male": "res://assets/paperdoll/_shared/skeleton_male.glb"
+  },
+  "textures": {
+    "brdflibrary.png": "res://assets/paperdoll/_shared/textures/brdflibrary.png",
+    "ndotllibrary.png": "res://assets/paperdoll/_shared/textures/ndotllibrary.png",
+    "headtangents.png": "res://assets/paperdoll/_shared/textures/headtangents.png",
+    "flatnormal.png": "res://assets/paperdoll/_shared/textures/flatnormal.png",
+    "50gray.png": "res://assets/paperdoll/_shared/textures/50gray.png",
+    "stub.png": "res://assets/paperdoll/_shared/textures/stub.png",
+    "noise1d.png": "res://assets/paperdoll/_shared/textures/noise1d.png",
+    "generic_reflection.png": "res://assets/paperdoll/_shared/textures/generic_reflection.png",
+    "eye_reflection.png": "res://assets/paperdoll/_shared/textures/eye_reflection.png",
+    "glass_reflection.png": "res://assets/paperdoll/_shared/textures/glass_reflection.png"
+  },
+  "atlas_uvs": {
+    "body": [
+      0.0,
+      0.0,
+      0.5,
+      1.0
+    ],
+    "head": [
+      0.5,
+      0.0,
+      1.0,
+      0.5
+    ],
+    "hair": [
+      0.5,
+      0.5,
+      0.75,
+      1.0
+    ],
+    "accessories": [
+      0.75,
+      0.5,
+      1.0,
+      1.0
+    ]
+  },
+  "default_nude_parts": [
+    "head/head_generic",
+    "bottominner/legs_nude",
+    "feet/feet_nude",
+    "hands/hands_nude",
+    "dependants/sleeveslower/standard",
+    "dependants/sleevesupper/standard",
+    "topinner/torso_nude"
+  ],
+  "desired_order": [
+    "skin",
+    "head",
+    "dependants",
+    "archetypes",
+    "bodyshapes",
+    "skintype",
+    "skintone",
+    "tattoo",
+    "makeup",
+    "scars",
+    "beard",
+    "bottominner",
+    "topinner",
+    "bottomunderweartucked",
+    "bottomunderwear",
+    "bottomtight",
+    "topunderweartucked",
+    "sockstucked",
+    "bottommiddle",
+    "topunderwear",
+    "socks",
+    "handsinner",
+    "feettucked",
+    "bottomoutertucked",
+    "toptight",
+    "topmiddle",
+    "bottomouter",
+    "feet",
+    "accessories",
+    "hands",
+    "topouter",
+    "hair",
+    "outer"
+  ],
+  "makeup_groups": [
+    "implants",
+    "eyes",
+    "eyeshadow",
+    "eyebrowbase",
+    "eyebrows",
+    "scarring",
+    "freckles",
+    "blush",
+    "eyelashes",
+    "augmentations"
+  ],
+  "tuck_mapping": {
+    "topmiddle": {
+      "dependant": "dependants/drape",
+      "targets": [
+        "topmiddle"
+      ],
+      "default_var": "standard"
+    },
+    "outer": {
+      "dependant": "dependants/hood",
+      "targets": [
+        "outer"
+      ],
+      "default_var": "robeam1"
+    },
+    "feet": {
+      "dependant": "dependants/boottucking",
+      "targets": [
+        "bottomouter"
+      ],
+      "default_var": "standard"
+    },
+    "bottomouter": {
+      "dependant": "dependants/waisttucking",
+      "targets": [
+        "topmiddle",
+        "topouter"
+      ],
+      "default_var": "standard"
+    }
+  },
+  "masking_categories": [
+    "feet",
+    "outer",
+    "topinner",
+    "topmiddle",
+    "toptight",
+    "topouter",
+    "hands",
+    "bottominner",
+    "bottomouter",
+    "dependants"
+  ],
+  "clean_material_categories": [
+    "outer",
+    "topouter",
+    "feet",
+    "bottomouter",
+    "hands",
+    "accessories"
+  ],
+  "skin_type_colors": {
+    "c1": [
+      0.678431,
+      0.580392,
+      0.552941,
+      1.0
+    ],
+    "c2": [
+      0.721569,
+      0.556863,
+      0.470588,
+      1.0
+    ],
+    "c3": [
+      0.631373,
+      0.52549,
+      0.415686,
+      1.0
+    ],
+    "c4": [
+      0.560784,
+      0.458824,
+      0.407843,
+      1.0
+    ],
+    "c5": [
+      0.580392,
+      0.443137,
+      0.356863,
+      1.0
+    ],
+    "c6": [
+      0.509804,
+      0.4,
+      0.337255,
+      1.0
+    ],
+    "c7": [
+      0.505882,
+      0.372549,
+      0.32549,
+      1.0
+    ],
+    "c8": [
+      0.466667,
+      0.360784,
+      0.286275,
+      1.0
+    ],
+    "c9": [
+      0.407843,
+      0.309804,
+      0.247059,
+      1.0
+    ],
+    "c10": [
+      0.34902,
+      0.254902,
+      0.227451,
+      1.0
+    ],
+    "c11": [
+      0.278431,
+      0.2,
+      0.180392,
+      1.0
+    ],
+    "c12": [
+      0.227451,
+      0.160784,
+      0.141176,
+      1.0
+    ],
+    "c13": [
+      0.180392,
+      0.137255,
+      0.121569,
+      1.0
+    ],
+    "c14": [
+      0.156863,
+      0.117647,
+      0.113725,
+      1.0
+    ]
+  },
+  "clothing_rules": {
+    "male:outer/jacketmfbr01/types/jacketmfbr01_angel.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketmfbr01/types/jacketmfbr01_bloodraiders.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketmfbr01/types/jacketmfbr01_interbus.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketprtm01/types/jacketprtm01_guristas.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketprtm01/types/jacketprtm01_sansha.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketprtm01/types/jacketprtm01_bloodraiders.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketprtf01/types/jacketprtf01_sansha.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketprtf01/types/jacketprtf01_guristas.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketprtf01/types/jacketprtf01_bloodraiders.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketprtm01/types/jacketprtm01_orange.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/armorsuitcf01/types/armorsuitcf01_black.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/armorsuitcf01/types/armorsuitcf01_soered.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/armorsuitcf01/types/armorsuitcf01_copper.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/armorsuitcf01/types/armorsuitcf01_blue.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/armorsuitmm01/types/armorsuitmm01_black.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/armorsuitmm01/types/armorsuitmm01_copper.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/armorsuitmm01/types/armorsuitmm01_blue.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/armorsuitmm01/types/armorsuitmm01_soered.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/armorsuitcf01/types/armorsuitcf01_bluewhite.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/armorsuitmm01/types/armorsuitmm01_bluewhite.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/labcoatf01/types/labcoatf01_green.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "0",
+      "removes2": "0"
+    },
+    "female:outer/labcoatf01/types/labcoatf01_orange.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "0",
+      "removes2": "0"
+    },
+    "female:outer/labcoatf01/types/labcoatf01_cyan.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "0",
+      "removes2": "0"
+    },
+    "female:outer/labcoatf01/types/labcoatf01_blackred.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "0",
+      "removes2": "0"
+    },
+    "female:outer/explorationsuit_f01/types/explorationsuit_f01_soe.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/explorationsuit_f01/types/explorationsuit_f01_caldari.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/explorationsuit_f01/types/explorationsuit_f01_minmatar.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/explorationsuit_f01/types/explorationsuit_f01_gallente.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/explorationsuit_f01/types/explorationsuit_f01_amarr.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/explorationsuit_f01/types/explorationsuit_f01_caldariorange.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/explorationsuit_f01/types/explorationsuit_f01_ore.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/explorationsuit_m01/types/explorationsuit_m01_gallente.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/explorationsuit_m01/types/explorationsuit_m01_ore.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/explorationsuit_m01/types/explorationsuit_m01_soe.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/explorationsuit_m01/types/explorationsuit_m01_caldari.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/explorationsuit_m01/types/explorationsuit_m01_minmatar.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/explorationsuit_m01/types/explorationsuit_m01_amarr.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/explorationsuit_m01/types/explorationsuit_m01_caldariorange.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/explorationsuit_f01/types/explorationsuit_f01_exo.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/explorationsuit_m01/types/explorationsuit_m01_exo.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/explorationsuit_f01/types/explorationsuit_f01_igc.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/explorationsuit_m01/types/explorationsuit_m01_igc.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/jacketmilf02/types/jacketmilf02_blackwhite.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "bottomouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketcmm01/types/jacketcmm01_caldari.type": {
+      "removes": "topouter",
+      "removes2": "topmiddle"
+    },
+    "female:outer/jacketmilf02/types/jacketmilf02_red.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "bottomouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketcmm01/types/jacketcmm01_minmatar.type": {
+      "removes": "topouter",
+      "removes2": "topmiddle"
+    },
+    "female:outer/jacketmilf02/types/jacketmilf02_goldblack.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "bottomouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketcmm01/types/jacketcmm01_minmatar_rw.type": {
+      "removes": "topouter",
+      "removes2": "topmiddle"
+    },
+    "male:outer/jacketcmm01/types/jacketcmm01_caldari_rw.type": {
+      "removes": "topouter",
+      "removes2": "topmiddle"
+    },
+    "female:outer/jacketmilf02/types/jacketmilf02_green.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "bottomouter",
+      "removes2": "0"
+    },
+    "female:outer/armorsuitcf01/types/armorsuitcf01_swat.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/armorsuitmm01/types/armorsuitmm01_swat.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/explorationsuit_f01/types/explorationsuit_f01_xv.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/explorationsuit_m01/types/explorationsuit_m01_xv.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/jacketmilf02/types/jacketmilf02_blue.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "bottomouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketmilf02/types/jacketmilf02_brown.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "bottomouter",
+      "removes2": "0"
+    },
+    "female:outer/spacesuit_top_01/types/spacesuit_01_top_f_stealth.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0",
+      "exception": true
+    },
+    "female:outer/spacesuit_top_01/types/spacesuit_01_top_f_yellow.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0",
+      "exception": true
+    },
+    "female:bottomouter/spacesuit_01/types/spacesuit_01_f_redblack.type": {
+      "also_covers": "topmiddle",
+      "also_covers2": "0",
+      "removes": "0",
+      "removes2": "0"
+    },
+    "female:bottomouter/spacesuit_01/types/spacesuit_01_f_yellow.type": {
+      "also_covers": "topmiddle",
+      "also_covers2": "0",
+      "removes": "0",
+      "removes2": "0"
+    },
+    "female:outer/jacketmilf02/types/jacketmilf02_graphite.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "bottomouter",
+      "removes2": "0"
+    },
+    "female:bottomouter/spacesuit_01/types/spacesuit_01_f_blue.type": {
+      "also_covers": "topmiddle",
+      "also_covers2": "0",
+      "removes": "0",
+      "removes2": "0"
+    },
+    "female:bottomouter/spacesuit_01/types/spacesuit_01_f_orange.type": {
+      "also_covers": "topmiddle",
+      "also_covers2": "0",
+      "removes": "0",
+      "removes2": "0"
+    },
+    "female:bottomouter/spacesuit_01/types/spacesuit_01_f_stealth.type": {
+      "also_covers": "topmiddle",
+      "also_covers2": "0",
+      "removes": "0",
+      "removes2": "0"
+    },
+    "female:outer/armorsuitcf01/types/armorsuitcf01_tg_pvp_arena.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:bottomouter/spacesuit_01/types/spacesuit_01_f_blackgold.type": {
+      "also_covers": "topmiddle",
+      "also_covers2": "0",
+      "removes": "0",
+      "removes2": "0"
+    },
+    "male:outer/armorsuitmm01/types/armorsuitmm01_tg_pvp_arena.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/spacesuit_top_01/types/spacesuit_01_top_f_blue.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0",
+      "exception": true
+    },
+    "female:bottomouter/spacesuit_01/types/spacesuit_01_f_red.type": {
+      "also_covers": "topmiddle",
+      "also_covers2": "0",
+      "removes": "0",
+      "removes2": "0"
+    },
+    "female:bottomouter/spacesuit_01/types/spacesuit_01_f_white.type": {
+      "also_covers": "topmiddle",
+      "also_covers2": "0",
+      "removes": "0",
+      "removes2": "0"
+    },
+    "female:bottomouter/spacesuit_01/types/spacesuit_01_f_black.type": {
+      "also_covers": "topmiddle",
+      "also_covers2": "0",
+      "removes": "0",
+      "removes2": "0"
+    },
+    "female:outer/spacesuit_top_01/types/spacesuit_01_top_f_greengold.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0",
+      "exception": true
+    },
+    "female:outer/jacketmilf02/types/jacketmilf02_matblue.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "bottomouter",
+      "removes2": "0"
+    },
+    "female:outer/spacesuit_top_01/types/spacesuit_01_top_f_brown.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0",
+      "exception": true
+    },
+    "female:outer/spacesuit_top_01/types/spacesuit_01_top_f_redblack.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0",
+      "exception": true
+    },
+    "male:outer/jacketcmm01/types/jacketcmm01_edencom.type": {
+      "removes": "topouter",
+      "removes2": "topmiddle"
+    },
+    "female:bottomouter/spacesuit_01/types/spacesuit_01_f_greengold.type": {
+      "also_covers": "topmiddle",
+      "also_covers2": "0",
+      "removes": "0",
+      "removes2": "0"
+    },
+    "female:outer/spacesuit_top_01/types/spacesuit_01_top_f_red.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0",
+      "exception": true
+    },
+    "female:outer/armorsuitcf01/types/armorsuitcf01_tg_lp.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/spacesuit_top_01/types/spacesuit_01_top_f_white.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0",
+      "exception": true
+    },
+    "female:outer/armorsuitcf01/types/armorsuitcf01_edencom.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:bottomouter/spacesuit_01/types/spacesuit_01_f_brown.type": {
+      "also_covers": "topmiddle",
+      "also_covers2": "0",
+      "removes": "0",
+      "removes2": "0"
+    },
+    "male:outer/armorsuitmm01/types/armorsuitmm01_tg_lp.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/spacesuit_top_01/types/spacesuit_01_top_f_black.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0",
+      "exception": true
+    },
+    "male:outer/armorsuitmm01/types/armorsuitmm01_edencom.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/spacesuit_top_01/types/spacesuit_01_top_f_blackgold.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0",
+      "exception": true
+    },
+    "female:outer/spacesuit_top_01/types/spacesuit_01_top_f_orange.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0",
+      "exception": true
+    },
+    "female:outer/jacketmilf02/types/jacketmilf02_matred.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "bottomouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketcorpbusinessm01/types/jacketcorpbusinessm01_jita_tie.type": {
+      "removes": "topouter"
+    },
+    "female:outer/jacketmilf02/types/jacketmilf02_turquoise.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "bottomouter",
+      "removes2": "0"
+    },
+    "male:outer/explorationsuit_m01/types/explorationsuit_m01_yoiul.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/explorationsuit_f01/types/explorationsuit_f01_yoiul.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/jacketmilf02/types/jacketmilf02_black.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "bottomouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketformalmilm01/types/jacketformalmilm01_bluecal.type": {
+      "removes": "topouter",
+      "removes2": "topmiddle"
+    },
+    "male:outer/jacketformalmilm01/types/jacketformalmilm01_brownamarr.type": {
+      "removes": "topouter",
+      "removes2": "topmiddle"
+    },
+    "male:outer/jacketformalmilm01/types/jacketformalmilm01_greengallente.type": {
+      "removes": "topouter",
+      "removes2": "topmiddle"
+    },
+    "male:outer/jacketformalmilm01/types/jacketformalmilm01_brownminmatar.type": {
+      "removes": "topouter",
+      "removes2": "topmiddle"
+    },
+    "female:outer/jacketformalmilf01/types/jacketformalmilf01_caldari.type": {
+      "removes": "topouter",
+      "removes2": "topmiddle"
+    },
+    "female:outer/jacketformalmilf01/types/jacketformalmilf01_amarr.type": {
+      "removes": "topouter",
+      "removes2": "topmiddle"
+    },
+    "female:outer/jacketformalmilf01/types/jacketformalmilf01_gallente.type": {
+      "removes": "topouter",
+      "removes2": "topmiddle"
+    },
+    "female:outer/jacketformalmilf01/types/jacketformalmilf01_minmatar.type": {
+      "removes": "topouter",
+      "removes2": "topmiddle"
+    },
+    "male:makeup/bodyaugmentations/bodyaugmentation_m01/types/bodyaugmentationm01_ep.type": {
+      "also_covers": "outer",
+      "also_covers2": "outer"
+    },
+    "female:makeup/bodyaugmentations/bodyaugmentation_f01/types/bodyaugmentationf01_ep.type": {
+      "also_covers": "outer",
+      "also_covers2": "outer"
+    },
+    "male:outer/explorationsuit_m01/types/explorationsuit_m01_min.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/explorationsuit_f01/types/explorationsuit_f01_min.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/scarff01/types/scarff01_drw.type": {
+      "removes": "topouter",
+      "exception": true
+    },
+    "male:outer/scarfm01/types/scarfm01_drw.type": {
+      "removes": "topouter",
+      "exception": true
+    },
+    "female:outer/outfitdw_f01/types/outfitdw_f01.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "topouter"
+    },
+    "male:outer/outfitdw_m01/types/outfitdw_m01.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "topouter"
+    },
+    "male:outer/explorationsuit_m01/types/explorationsuit_m01_air.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/jacketcmm01/types/jacketcmm01_ep.type": {
+      "removes": "topouter",
+      "removes2": "topmiddle"
+    },
+    "female:outer/explorationsuit_f01/types/explorationsuit_f01_air.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/hoodie_m01/types/hoodie_m01_xix.type": {
+      "also_covers": "topouter",
+      "also_covers2": "topmiddle",
+      "removes": "topouter",
+      "removes2": "topmiddle"
+    },
+    "male:outer/hoodie_m01/types/hoodie_m01_xix_hq.type": {
+      "also_covers": "topouter",
+      "also_covers2": "topmiddle",
+      "removes": "topouter",
+      "removes2": "topmiddle"
+    },
+    "female:outer/hoodie_f01/types/hoodie_f01_xix.type": {
+      "also_covers": "topouter",
+      "also_covers2": "topmiddle",
+      "removes": "topouter",
+      "removes2": "topmiddle"
+    },
+    "female:outer/hoodie_f01/types/hoodie_f01_xix_hq.type": {
+      "also_covers": "topouter",
+      "also_covers2": "topmiddle",
+      "removes": "topouter",
+      "removes2": "topmiddle"
+    },
+    "male:outer/jacketformalmilm01/types/jacketformalmilm01_caldari_ff.type": {
+      "removes": "topouter",
+      "removes2": "topmiddle"
+    },
+    "female:outer/jacketformalmilf01/types/jacketformalmilf01_caldari_ff.type": {
+      "removes": "topouter",
+      "removes2": "topmiddle"
+    },
+    "male:outer/jacketmfbr01/types/jacketmfbr01_race.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketfbr01/types/jacketfbr01_race.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketfbr01/types/jacketfbr01_race_hq.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketmfbr01/types/jacketmfbr01_race_hq.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/robef01/types/robeaf01_amarrfoundation.type": {
+      "also_covers": "topmiddle",
+      "also_covers2": "topouter",
+      "removes": "topouter"
+    },
+    "female:outer/robef01/types/robeaf01_amarrfoundation_hq.type": {
+      "also_covers": "topmiddle",
+      "also_covers2": "topouter",
+      "removes": "topouter"
+    },
+    "male:outer/jacketcorpbusinessm01/types/jacketcorpbusinessm01_darkturquoise.type": {
+      "removes": "topouter"
+    },
+    "female:outer/jacketmilf02/types/jacketmilf02_whiteturquoise.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "bottomouter",
+      "removes2": "0"
+    },
+    "female:outer/costumejf01/types/costumejf01_drifter.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/costumejm01/types/costumejm01_drifter.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/augmentationsuitm01/types/augmentationsuitm01_black.type": {
+      "also_covers": "outer",
+      "also_covers2": "outer"
+    },
+    "female:outer/augmentationsuitf01/types/augmentationsuitf01_black.type": {
+      "also_covers": "outer",
+      "also_covers2": "outer"
+    },
+    "female:outer/armorsuitcf01/types/armorsuitcf01_glam.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/armorsuitmm01/types/armorsuitmm01_glem.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/explorationsuit_m01/types/explorationsuit_m01_w.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "female:outer/explorationsuit_f01/types/explorationsuit_f01_w.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:makeup/bodyaugmentations/bodyaugmentation_m01/types/bodyaugmentationm01_black.type": {
+      "also_covers": "outer",
+      "also_covers2": "outer"
+    },
+    "male:makeup/bodyaugmentations/bodyaugmentation_m01/types/bodyaugmentationm01_blue.type": {
+      "also_covers": "outer",
+      "also_covers2": "outer"
+    },
+    "male:makeup/bodyaugmentations/bodyaugmentation_m01/types/bodyaugmentationm01_golddesign.type": {
+      "also_covers": "outer",
+      "also_covers2": "outer"
+    },
+    "male:makeup/bodyaugmentations/bodyaugmentation_m01/types/bodyaugmentationm01_red.type": {
+      "also_covers": "outer",
+      "also_covers2": "outer"
+    },
+    "male:makeup/bodyaugmentations/bodyaugmentation_m01/types/bodyaugmentationm01_whitedesign.type": {
+      "also_covers": "outer",
+      "also_covers2": "outer"
+    },
+    "male:makeup/bodyaugmentations/bodyaugmentation_m01/types/bodyaugmentationm01_yellowdesign.type": {
+      "also_covers": "outer",
+      "also_covers2": "outer"
+    },
+    "female:makeup/bodyaugmentations/bodyaugmentation_f01/types/bodyaugmentationf01_black.type": {
+      "also_covers": "outer",
+      "also_covers2": "outer"
+    },
+    "female:makeup/bodyaugmentations/bodyaugmentation_f01/types/bodyaugmentationf01_blue.type": {
+      "also_covers": "outer",
+      "also_covers2": "outer"
+    },
+    "female:makeup/bodyaugmentations/bodyaugmentation_f01/types/bodyaugmentationf01_goldcamo.type": {
+      "also_covers": "outer",
+      "also_covers2": "outer"
+    },
+    "female:makeup/bodyaugmentations/bodyaugmentation_f01/types/bodyaugmentationf01_red.type": {
+      "also_covers": "outer",
+      "also_covers2": "outer"
+    },
+    "female:makeup/bodyaugmentations/bodyaugmentation_f01/types/bodyaugmentationf01_whitecamo.type": {
+      "also_covers": "outer",
+      "also_covers2": "outer"
+    },
+    "female:makeup/bodyaugmentations/bodyaugmentation_f01/types/bodyaugmentationf01_yellowcamo.type": {
+      "also_covers": "outer",
+      "also_covers2": "outer"
+    },
+    "female:outer/explorationsuit_f01/types/explorationsuit_f01_aurora.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/explorationsuit_m01/types/explorationsuit_m01_ aurora.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "feet",
+      "removes": "bottomouter",
+      "removes2": "feet"
+    },
+    "male:outer/jacketcorpbusinessm01/types/jacketcorpbusinessm01_black.type": {
+      "removes": "topouter"
+    },
+    "male:outer/jacketcorpbusinessm01/types/jacketcorpbusinessm01_blue_tie.type": {
+      "removes": "topouter"
+    },
+    "male:outer/jacketcorpbusinessm01/types/jacketcorpbusinessm01_brownstripes.type": {
+      "removes": "topouter"
+    },
+    "male:outer/jacketcorpbusinessm01/types/jacketcorpbusinessm01_greydark_tie.type": {
+      "removes": "topouter"
+    },
+    "male:outer/jacketcorpbusinessm01/types/jacketcorpbusinessm01_red.type": {
+      "removes": "topouter"
+    },
+    "male:outer/jacketcorpbusinessm01/types/jacketcorpbusinessm01_white_tie.type": {
+      "removes": "topouter"
+    },
+    "female:outer/jacketalf_01/types/jacketalf_01_darkredgun.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketalf_01/types/jacketalf_01_bluesilver.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketalf_01/types/jacketalf_01_greengold.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketalf_01/types/jacketalf_01_brownpattern.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketalf_01/types/jacketalf_01_redsilver.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketalf_01/types/jacketalf_01_darkgreen.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketalf_01/types/jacketalf_01_creamgold.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketalf_01/types/jacketalf_01_blackgold.type": {
+      "also_covers": "bottomouter",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketclm01/types/jacketclm01_darkred.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketclm01/types/jacketclm01_white.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketclm01/types/jacketclm01_graphite.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketclm01/types/jacketclm01_greencamo.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketclm01/types/jacketclm01_blueshiny.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketfbr01/types/jacketfbr01_soe.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketfbr01/types/jacketfbr01_minmatar.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketfbr01/types/jacketfbr01_ore.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketfbr01/types/jacketfbr01_sansha.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketfbr01/types/jacketfbr01_serpentis.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketfbr01/types/jacketfbr01_caldari.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketfbr01/types/jacketfbr01_bloodraiders.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketfbr01/types/jacketfbr01_interbus.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketfbr01/types/jacketfbr01_angel.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketfbr01/types/jacketfbr01_guristas.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketfbr01/types/jacketfbr01_amarr.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketfbr01/types/jacketfbr01_gallente.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "female:outer/jacketfbr01/types/jacketfbr01_mordus.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketmfbr01/types/jacketmfbr01_amarr.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketmfbr01/types/jacketmfbr01_guristas.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketmfbr01/types/jacketmfbr01_minmatar.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketmfbr01/types/jacketmfbr01_serpentis.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketmfbr01/types/jacketmfbr01_sansha.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketmfbr01/types/jacketmfbr01_gallente.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketmfbr01/types/jacketmfbr01_mordus.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketmfbr01/types/jacketmfbr01_ore.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketmfbr01/types/jacketmfbr01_caldari.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    },
+    "male:outer/jacketmfbr01/types/jacketmfbr01_soe.type": {
+      "also_covers": "0",
+      "also_covers2": "0",
+      "removes": "topouter",
+      "removes2": "0"
+    }
+  },
+  "parts": {
+    "female:accessories/browbase/aa": {
+      "path": "res://assets/paperdoll/parts/female/accessories/browbase__aa/part.json",
+      "gender": "female",
+      "respath": "accessories/browbase/aa",
+      "category": "accessories",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "female:bottominner/bikinibottomaf01": {
+      "path": "res://assets/paperdoll/parts/female/bottominner/bikinibottomaf01/part.json",
+      "gender": "female",
+      "respath": "bottominner/bikinibottomaf01",
+      "category": "bottominner",
+      "has_mesh": false,
+      "colorize": false
+    },
+    "female:bottominner/legs_nude": {
+      "path": "res://assets/paperdoll/parts/female/bottominner/legs_nude/part.json",
+      "gender": "female",
+      "respath": "bottominner/legs_nude",
+      "category": "bottominner",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "female:bottomouter/pantsaf01": {
+      "path": "res://assets/paperdoll/parts/female/bottomouter/pantsaf01/part.json",
+      "gender": "female",
+      "respath": "bottomouter/pantsaf01",
+      "category": "bottomouter",
+      "has_mesh": true,
+      "colorize": true
+    },
+    "female:dependants/bootmasks/bootmasklow": {
+      "path": "res://assets/paperdoll/parts/female/dependants/bootmasks__bootmasklow/part.json",
+      "gender": "female",
+      "respath": "dependants/bootmasks/bootmasklow",
+      "category": "dependants",
+      "has_mesh": false,
+      "colorize": false
+    },
+    "female:dependants/boottucking/low": {
+      "path": "res://assets/paperdoll/parts/female/dependants/boottucking__low/part.json",
+      "gender": "female",
+      "respath": "dependants/boottucking/low",
+      "category": "dependants",
+      "has_mesh": false,
+      "colorize": false
+    },
+    "female:dependants/drape/standard": {
+      "path": "res://assets/paperdoll/parts/female/dependants/drape__standard/part.json",
+      "gender": "female",
+      "respath": "dependants/drape/standard",
+      "category": "dependants",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "female:dependants/masktuck/tuckmaskmid": {
+      "path": "res://assets/paperdoll/parts/female/dependants/masktuck__tuckmaskmid/part.json",
+      "gender": "female",
+      "respath": "dependants/masktuck/tuckmaskmid",
+      "category": "dependants",
+      "has_mesh": false,
+      "colorize": false
+    },
+    "female:dependants/ragdoll/ragdollhair": {
+      "path": "res://assets/paperdoll/parts/female/dependants/ragdoll__ragdollhair/part.json",
+      "gender": "female",
+      "respath": "dependants/ragdoll/ragdollhair",
+      "category": "dependants",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "female:dependants/ragdoll/ragdolllegs": {
+      "path": "res://assets/paperdoll/parts/female/dependants/ragdoll__ragdolllegs/part.json",
+      "gender": "female",
+      "respath": "dependants/ragdoll/ragdolllegs",
+      "category": "dependants",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "female:dependants/ragdoll/ragdollthicktop": {
+      "path": "res://assets/paperdoll/parts/female/dependants/ragdoll__ragdollthicktop/part.json",
+      "gender": "female",
+      "respath": "dependants/ragdoll/ragdollthicktop",
+      "category": "dependants",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "female:dependants/sleeveslower/longflowing_01": {
+      "path": "res://assets/paperdoll/parts/female/dependants/sleeveslower__longflowing_01/part.json",
+      "gender": "female",
+      "respath": "dependants/sleeveslower/longflowing_01",
+      "category": "dependants",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "female:dependants/sleeveslower/standard": {
+      "path": "res://assets/paperdoll/parts/female/dependants/sleeveslower__standard/part.json",
+      "gender": "female",
+      "respath": "dependants/sleeveslower/standard",
+      "category": "dependants",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "female:dependants/sleevesupper/standard": {
+      "path": "res://assets/paperdoll/parts/female/dependants/sleevesupper__standard/part.json",
+      "gender": "female",
+      "respath": "dependants/sleevesupper/standard",
+      "category": "dependants",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "female:dependants/tuck/basic": {
+      "path": "res://assets/paperdoll/parts/female/dependants/tuck__basic/part.json",
+      "gender": "female",
+      "respath": "dependants/tuck/basic",
+      "category": "dependants",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "female:dependants/waisttucking/standard": {
+      "path": "res://assets/paperdoll/parts/female/dependants/waisttucking__standard/part.json",
+      "gender": "female",
+      "respath": "dependants/waisttucking/standard",
+      "category": "dependants",
+      "has_mesh": false,
+      "colorize": false
+    },
+    "female:feet/bootsaf01": {
+      "path": "res://assets/paperdoll/parts/female/feet/bootsaf01/part.json",
+      "gender": "female",
+      "respath": "feet/bootsaf01",
+      "category": "feet",
+      "has_mesh": true,
+      "colorize": true
+    },
+    "female:feet/feet_nude": {
+      "path": "res://assets/paperdoll/parts/female/feet/feet_nude/part.json",
+      "gender": "female",
+      "respath": "feet/feet_nude",
+      "category": "feet",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "female:hair/hair_bob_02": {
+      "path": "res://assets/paperdoll/parts/female/hair/hair_bob_02/part.json",
+      "gender": "female",
+      "respath": "hair/hair_bob_02",
+      "category": "hair",
+      "has_mesh": true,
+      "colorize": true
+    },
+    "female:hair/hair_braidedbun_01": {
+      "path": "res://assets/paperdoll/parts/female/hair/hair_braidedbun_01/part.json",
+      "gender": "female",
+      "respath": "hair/hair_braidedbun_01",
+      "category": "hair",
+      "has_mesh": true,
+      "colorize": true
+    },
+    "female:hands/hands_nude": {
+      "path": "res://assets/paperdoll/parts/female/hands/hands_nude/part.json",
+      "gender": "female",
+      "respath": "hands/hands_nude",
+      "category": "hands",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "female:head/amarr_amarr": {
+      "path": "res://assets/paperdoll/parts/female/head/amarr_amarr/part.json",
+      "gender": "female",
+      "respath": "head/amarr_amarr",
+      "category": "head",
+      "has_mesh": false,
+      "colorize": false
+    },
+    "female:head/head_generic": {
+      "path": "res://assets/paperdoll/parts/female/head/head_generic/part.json",
+      "gender": "female",
+      "respath": "head/head_generic",
+      "category": "head",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "female:makeup/eyebrows/eyebrows_02": {
+      "path": "res://assets/paperdoll/parts/female/makeup/eyebrows__eyebrows_02/part.json",
+      "gender": "female",
+      "respath": "makeup/eyebrows/eyebrows_02",
+      "category": "makeup",
+      "has_mesh": false,
+      "colorize": true
+    },
+    "female:makeup/eyelashes/eyelashes_01": {
+      "path": "res://assets/paperdoll/parts/female/makeup/eyelashes__eyelashes_01/part.json",
+      "gender": "female",
+      "respath": "makeup/eyelashes/eyelashes_01",
+      "category": "makeup",
+      "has_mesh": false,
+      "colorize": true
+    },
+    "female:makeup/eyeliner/eyeliner_02": {
+      "path": "res://assets/paperdoll/parts/female/makeup/eyeliner__eyeliner_02/part.json",
+      "gender": "female",
+      "respath": "makeup/eyeliner/eyeliner_02",
+      "category": "makeup",
+      "has_mesh": false,
+      "colorize": true
+    },
+    "female:makeup/eyeshadow/eyeshadow_10": {
+      "path": "res://assets/paperdoll/parts/female/makeup/eyeshadow__eyeshadow_10/part.json",
+      "gender": "female",
+      "respath": "makeup/eyeshadow/eyeshadow_10",
+      "category": "makeup",
+      "has_mesh": false,
+      "colorize": true
+    },
+    "female:makeup/implants/plugs_02": {
+      "path": "res://assets/paperdoll/parts/female/makeup/implants__plugs_02/part.json",
+      "gender": "female",
+      "respath": "makeup/implants/plugs_02",
+      "category": "makeup",
+      "has_mesh": false,
+      "colorize": true
+    },
+    "female:makeup/lipstick/lipstick_02": {
+      "path": "res://assets/paperdoll/parts/female/makeup/lipstick__lipstick_02/part.json",
+      "gender": "female",
+      "respath": "makeup/lipstick/lipstick_02",
+      "category": "makeup",
+      "has_mesh": false,
+      "colorize": true
+    },
+    "female:outer/jacketaf01": {
+      "path": "res://assets/paperdoll/parts/female/outer/jacketaf01/part.json",
+      "gender": "female",
+      "respath": "outer/jacketaf01",
+      "category": "outer",
+      "has_mesh": true,
+      "colorize": true
+    },
+    "female:topinner/bikinitopaf01": {
+      "path": "res://assets/paperdoll/parts/female/topinner/bikinitopaf01/part.json",
+      "gender": "female",
+      "respath": "topinner/bikinitopaf01",
+      "category": "topinner",
+      "has_mesh": false,
+      "colorize": false
+    },
+    "female:topinner/torso_nude": {
+      "path": "res://assets/paperdoll/parts/female/topinner/torso_nude/part.json",
+      "gender": "female",
+      "respath": "topinner/torso_nude",
+      "category": "topinner",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "female:topmiddle/shirtaf01": {
+      "path": "res://assets/paperdoll/parts/female/topmiddle/shirtaf01/part.json",
+      "gender": "female",
+      "respath": "topmiddle/shirtaf01",
+      "category": "topmiddle",
+      "has_mesh": false,
+      "colorize": true
+    },
+    "female:topouter/bodysuitau": {
+      "path": "res://assets/paperdoll/parts/female/topouter/bodysuitau/part.json",
+      "gender": "female",
+      "respath": "topouter/bodysuitau",
+      "category": "topouter",
+      "has_mesh": true,
+      "colorize": true
+    },
+    "male:bottominner/legs_nude": {
+      "path": "res://assets/paperdoll/parts/male/bottominner/legs_nude/part.json",
+      "gender": "male",
+      "respath": "bottominner/legs_nude",
+      "category": "bottominner",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "male:dependants/ragdoll/ragdollhair": {
+      "path": "res://assets/paperdoll/parts/male/dependants/ragdoll__ragdollhair/part.json",
+      "gender": "male",
+      "respath": "dependants/ragdoll/ragdollhair",
+      "category": "dependants",
+      "has_mesh": false,
+      "colorize": false
+    },
+    "male:dependants/sleeveslower/standard": {
+      "path": "res://assets/paperdoll/parts/male/dependants/sleeveslower__standard/part.json",
+      "gender": "male",
+      "respath": "dependants/sleeveslower/standard",
+      "category": "dependants",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "male:dependants/sleevesupper/standard": {
+      "path": "res://assets/paperdoll/parts/male/dependants/sleevesupper__standard/part.json",
+      "gender": "male",
+      "respath": "dependants/sleevesupper/standard",
+      "category": "dependants",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "male:feet/feet_nude": {
+      "path": "res://assets/paperdoll/parts/male/feet/feet_nude/part.json",
+      "gender": "male",
+      "respath": "feet/feet_nude",
+      "category": "feet",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "male:hands/hands_nude": {
+      "path": "res://assets/paperdoll/parts/male/hands/hands_nude/part.json",
+      "gender": "male",
+      "respath": "hands/hands_nude",
+      "category": "hands",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "male:head/head_generic": {
+      "path": "res://assets/paperdoll/parts/male/head/head_generic/part.json",
+      "gender": "male",
+      "respath": "head/head_generic",
+      "category": "head",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "male:makeup/eyelashes/eyelashes_01": {
+      "path": "res://assets/paperdoll/parts/male/makeup/eyelashes__eyelashes_01/part.json",
+      "gender": "male",
+      "respath": "makeup/eyelashes/eyelashes_01",
+      "category": "makeup",
+      "has_mesh": false,
+      "colorize": true
+    },
+    "male:topinner/torso_nude": {
+      "path": "res://assets/paperdoll/parts/male/topinner/torso_nude/part.json",
+      "gender": "male",
+      "respath": "topinner/torso_nude",
+      "category": "topinner",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "female:makeup/eyelashes/eyelashes_02": {
+      "path": "res://assets/paperdoll/parts/female/makeup/eyelashes__eyelashes_02/part.json",
+      "gender": "female",
+      "respath": "makeup/eyelashes/eyelashes_02",
+      "category": "makeup",
+      "has_mesh": false,
+      "colorize": true
+    },
+    "male:accessories/browbase/cc": {
+      "path": "res://assets/paperdoll/parts/male/accessories/browbase__cc/part.json",
+      "gender": "male",
+      "respath": "accessories/browbase/cc",
+      "category": "accessories",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "male:beard/fiveoc/v1": {
+      "path": "res://assets/paperdoll/parts/male/beard/fiveoc__v1/part.json",
+      "gender": "male",
+      "respath": "beard/fiveoc/v1",
+      "category": "beard",
+      "has_mesh": false,
+      "colorize": false
+    },
+    "male:bottomouter/pantscm01": {
+      "path": "res://assets/paperdoll/parts/male/bottomouter/pantscm01/part.json",
+      "gender": "male",
+      "respath": "bottomouter/pantscm01",
+      "category": "bottomouter",
+      "has_mesh": true,
+      "colorize": true
+    },
+    "male:dependants/boottucking/shin": {
+      "path": "res://assets/paperdoll/parts/male/dependants/boottucking__shin/part.json",
+      "gender": "male",
+      "respath": "dependants/boottucking/shin",
+      "category": "dependants",
+      "has_mesh": false,
+      "colorize": false
+    },
+    "male:dependants/boottucking/standard": {
+      "path": "res://assets/paperdoll/parts/male/dependants/boottucking__standard/part.json",
+      "gender": "male",
+      "respath": "dependants/boottucking/standard",
+      "category": "dependants",
+      "has_mesh": false,
+      "colorize": false
+    },
+    "male:dependants/drape/standard": {
+      "path": "res://assets/paperdoll/parts/male/dependants/drape__standard/part.json",
+      "gender": "male",
+      "respath": "dependants/drape/standard",
+      "category": "dependants",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "male:dependants/ragdoll/ragdollthicktop": {
+      "path": "res://assets/paperdoll/parts/male/dependants/ragdoll__ragdollthicktop/part.json",
+      "gender": "male",
+      "respath": "dependants/ragdoll/ragdollthicktop",
+      "category": "dependants",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "male:dependants/tuck/basic": {
+      "path": "res://assets/paperdoll/parts/male/dependants/tuck__basic/part.json",
+      "gender": "male",
+      "respath": "dependants/tuck/basic",
+      "category": "dependants",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "male:dependants/waisttucking/standard": {
+      "path": "res://assets/paperdoll/parts/male/dependants/waisttucking__standard/part.json",
+      "gender": "male",
+      "respath": "dependants/waisttucking/standard",
+      "category": "dependants",
+      "has_mesh": false,
+      "colorize": false
+    },
+    "male:feet/bootscm01": {
+      "path": "res://assets/paperdoll/parts/male/feet/bootscm01/part.json",
+      "gender": "male",
+      "respath": "feet/bootscm01",
+      "category": "feet",
+      "has_mesh": true,
+      "colorize": true
+    },
+    "male:hair/hair_mohawkcut_01": {
+      "path": "res://assets/paperdoll/parts/male/hair/hair_mohawkcut_01/part.json",
+      "gender": "male",
+      "respath": "hair/hair_mohawkcut_01",
+      "category": "hair",
+      "has_mesh": false,
+      "colorize": true
+    },
+    "male:head/caldari_civire": {
+      "path": "res://assets/paperdoll/parts/male/head/caldari_civire/part.json",
+      "gender": "male",
+      "respath": "head/caldari_civire",
+      "category": "head",
+      "has_mesh": false,
+      "colorize": false
+    },
+    "male:makeup/eyebrows/eyebrows_01": {
+      "path": "res://assets/paperdoll/parts/male/makeup/eyebrows__eyebrows_01/part.json",
+      "gender": "male",
+      "respath": "makeup/eyebrows/eyebrows_01",
+      "category": "makeup",
+      "has_mesh": false,
+      "colorize": true
+    },
+    "male:makeup/eyes/eyes_01": {
+      "path": "res://assets/paperdoll/parts/male/makeup/eyes__eyes_01/part.json",
+      "gender": "male",
+      "respath": "makeup/eyes/eyes_01",
+      "category": "makeup",
+      "has_mesh": false,
+      "colorize": true
+    },
+    "male:makeup/implants/plugs_01": {
+      "path": "res://assets/paperdoll/parts/male/makeup/implants__plugs_01/part.json",
+      "gender": "male",
+      "respath": "makeup/implants/plugs_01",
+      "category": "makeup",
+      "has_mesh": false,
+      "colorize": true
+    },
+    "male:outer/jacketcm01": {
+      "path": "res://assets/paperdoll/parts/male/outer/jacketcm01/part.json",
+      "gender": "male",
+      "respath": "outer/jacketcm01",
+      "category": "outer",
+      "has_mesh": true,
+      "colorize": true
+    },
+    "male:topmiddle/shirtcm01": {
+      "path": "res://assets/paperdoll/parts/male/topmiddle/shirtcm01/part.json",
+      "gender": "male",
+      "respath": "topmiddle/shirtcm01",
+      "category": "topmiddle",
+      "has_mesh": false,
+      "colorize": true
+    },
+    "female:makeup/eyes/eyes_01": {
+      "path": "res://assets/paperdoll/parts/female/makeup/eyes__eyes_01/part.json",
+      "gender": "female",
+      "respath": "makeup/eyes/eyes_01",
+      "category": "makeup",
+      "has_mesh": false,
+      "colorize": true
+    },
+    "female:skintone/basic": {
+      "path": "res://assets/paperdoll/parts/female/skintone/basic/part.json",
+      "gender": "female",
+      "respath": "skintone/basic",
+      "category": "skintone",
+      "has_mesh": false,
+      "colorize": true
+    },
+    "female:skintype/aa": {
+      "path": "res://assets/paperdoll/parts/female/skintype/aa/part.json",
+      "gender": "female",
+      "respath": "skintype/aa",
+      "category": "skintype",
+      "has_mesh": false,
+      "colorize": true
+    },
+    "male:skintone/basic": {
+      "path": "res://assets/paperdoll/parts/male/skintone/basic/part.json",
+      "gender": "male",
+      "respath": "skintone/basic",
+      "category": "skintone",
+      "has_mesh": false,
+      "colorize": true
+    },
+    "male:skintype/cc": {
+      "path": "res://assets/paperdoll/parts/male/skintype/cc/part.json",
+      "gender": "male",
+      "respath": "skintype/cc",
+      "category": "skintype",
+      "has_mesh": false,
+      "colorize": true
+    },
+    "female:bottomouter/skirtmilf01": {
+      "path": "res://assets/paperdoll/parts/female/bottomouter/skirtmilf01/part.json",
+      "gender": "female",
+      "respath": "bottomouter/skirtmilf01",
+      "category": "bottomouter",
+      "has_mesh": true,
+      "colorize": true
+    },
+    "female:dependants/hood/robeam1": {
+      "path": "res://assets/paperdoll/parts/female/dependants/hood__robeam1/part.json",
+      "gender": "female",
+      "respath": "dependants/hood/robeam1",
+      "category": "dependants",
+      "has_mesh": true,
+      "colorize": false
+    },
+    "female:dependants/masktuck/tuckmasktop": {
+      "path": "res://assets/paperdoll/parts/female/dependants/masktuck__tuckmasktop/part.json",
+      "gender": "female",
+      "respath": "dependants/masktuck/tuckmasktop",
+      "category": "dependants",
+      "has_mesh": false,
+      "colorize": false
+    },
+    "female:hair/hair_long_01": {
+      "path": "res://assets/paperdoll/parts/female/hair/hair_long_01/part.json",
+      "gender": "female",
+      "respath": "hair/hair_long_01",
+      "category": "hair",
+      "has_mesh": true,
+      "colorize": true
+    },
+    "female:outer/robef01": {
+      "path": "res://assets/paperdoll/parts/female/outer/robef01/part.json",
+      "gender": "female",
+      "respath": "outer/robef01",
+      "category": "outer",
+      "has_mesh": true,
+      "colorize": true
+    }
+  }
+}

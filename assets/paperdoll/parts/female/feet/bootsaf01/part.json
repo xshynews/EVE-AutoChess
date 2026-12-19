@@ -1,0 +1,671 @@
+{
+  "schema_version": 1,
+  "gender": "female",
+  "respath": "feet/bootsaf01",
+  "category": "feet",
+  "group": "",
+  "colorize": true,
+  "maps": {
+    "n": {
+      "body": {
+        "l8": false,
+        "l8a8": true,
+        "cutout": [
+          0.015625,
+          0.758789,
+          0.363281,
+          0.234375
+        ],
+        "path": "res://assets/paperdoll/parts/female/feet/bootsaf01/textures/bootsaf01_n.png"
+      }
+    },
+    "s": {
+      "body": {
+        "l8": false,
+        "l8a8": true,
+        "cutout": [
+          0.015625,
+          0.758789,
+          0.363281,
+          0.234375
+        ],
+        "path": "res://assets/paperdoll/parts/female/feet/bootsaf01/textures/bootsaf01_s.png"
+      }
+    },
+    "l": {
+      "body": {
+        "l8": false,
+        "l8a8": true,
+        "cutout": [
+          0.015625,
+          0.758789,
+          0.363281,
+          0.234375
+        ],
+        "path": "res://assets/paperdoll/parts/female/feet/bootsaf01/textures/colorize_body_l.png"
+      }
+    },
+    "z": {
+      "body": {
+        "l8": true,
+        "l8a8": false,
+        "cutout": [
+          0.015625,
+          0.758789,
+          0.363281,
+          0.234375
+        ],
+        "path": "res://assets/paperdoll/parts/female/feet/bootsaf01/textures/colorize_body_z.png"
+      }
+    }
+  },
+  "meshes": [
+    {
+      "name": "BootsAF01Shape",
+      "node_name": "BootsAF01Shape",
+      "glb": "res://assets/paperdoll/parts/female/feet/bootsaf01/mesh.glb",
+      "source_mesh_index": 0,
+      "surfaces": [
+        {
+          "surfaceIndex": 0,
+          "materialIndex": 0,
+          "groupIndex": 0,
+          "triCount": 1956,
+          "materialName": "m0_a0"
+        }
+      ],
+      "morph_names": [
+        "chest_forwardShape",
+        "chest_downShape",
+        "chest_rightShape",
+        "chest_backShape",
+        "chest_upShape",
+        "chest_leftShape",
+        "pelvis_upShape",
+        "pelvis_leftShape",
+        "pelvis_forwardShape",
+        "pelvis_downShape",
+        "pelvis_backShape",
+        "abs_upShape",
+        "abs_downShape",
+        "legs_upShape",
+        "legs_downShape",
+        "neck_leftShape",
+        "abs_forwardShape",
+        "abs_backShape",
+        "abs_leftShape",
+        "abs_rightShape",
+        "pelvis_rightShape",
+        "feet_upShape",
+        "shoulders_upShape",
+        "shoulders_downShape",
+        "shoulders_leftShape",
+        "shoulders_rightShape",
+        "muscularShape",
+        "fatShape",
+        "thinShape",
+        "ObeseShape",
+        "neck_downShape",
+        "neck_upShape",
+        "PinchBootKneeShape",
+        "PinchBootHighShinShape",
+        "PinchBootLowShinShape",
+        "PinchBootAnkleShape"
+      ],
+      "areas": [
+        {
+          "batch": "opaque",
+          "name": "BootsAF01Shape",
+          "index": 0,
+          "count": 1,
+          "effect_name": "C_Standard_BootsAF01",
+          "effect_path": "res:/graphics/effect/managed/interior/avatar/skinnedavatarbrdflinear.fx",
+          "params": {
+            "TransformUV0": [
+              0,
+              0,
+              0.5,
+              1
+            ],
+            "CutMaskInfluence": 0,
+            "MaterialSpecularCurve": [
+              400,
+              50,
+              0.5,
+              0
+            ],
+            "MaterialSpecularFactors": [
+              3,
+              6,
+              0,
+              0
+            ],
+            "FresnelFactors": [
+              1,
+              1,
+              0.6000000238418579,
+              0
+            ],
+            "MaterialLibraryID": [
+              14,
+              0,
+              0,
+              0
+            ],
+            "FilmicMappingParams1": [
+              0.2199999988079071,
+              0.30000001192092896,
+              0.10000000149011612,
+              0.20000000298023224
+            ],
+            "FilmicMappingParams2": [
+              0.009999999776482582,
+              0.30000001192092896,
+              1,
+              1
+            ]
+          },
+          "extra_textures": {}
+        }
+      ]
+    }
+  ],
+  "color_variations": {
+    "amarr": {
+      "colors": [
+        [
+          0.094118,
+          0.078431,
+          0.070588,
+          1.0
+        ],
+        [
+          0.290196,
+          0.239216,
+          0.176471,
+          1.0
+        ],
+        [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      ],
+      "specular_colors": [
+        [
+          0.392157,
+          0.392157,
+          0.392157,
+          1.0
+        ],
+        [
+          0.596078,
+          0.458824,
+          0.270588,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_colors": [
+        [
+          0.2,
+          0.2,
+          0.2,
+          1.0
+        ],
+        [
+          0.6,
+          0.6,
+          0.6,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_transform": [
+        0.0,
+        0.0,
+        8.0,
+        8.0
+      ],
+      "pattern_rotation": 0.0
+    },
+    "default": {
+      "colors": [
+        [
+          0.090196,
+          0.090196,
+          0.117647,
+          1.0
+        ],
+        [
+          0.2,
+          0.196078,
+          0.294118,
+          1.0
+        ],
+        [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      ],
+      "specular_colors": [
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_colors": [
+        [
+          0.2,
+          0.2,
+          0.2,
+          1.0
+        ],
+        [
+          0.6,
+          0.6,
+          0.6,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_transform": [
+        0.0,
+        0.0,
+        8.0,
+        8.0
+      ],
+      "pattern_rotation": 0.0
+    },
+    "generic01": {
+      "colors": [
+        [
+          0.062745,
+          0.062745,
+          0.070588,
+          1.0
+        ],
+        [
+          0.2,
+          0.196078,
+          0.294118,
+          1.0
+        ],
+        [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      ],
+      "specular_colors": [
+        [
+          0.043137,
+          0.05098,
+          0.058824,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_colors": [
+        [
+          0.2,
+          0.2,
+          0.2,
+          1.0
+        ],
+        [
+          0.6,
+          0.6,
+          0.6,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_transform": [
+        0.0,
+        0.0,
+        8.0,
+        8.0
+      ],
+      "pattern_rotation": 0.0
+    },
+    "generic02": {
+      "colors": [
+        [
+          0.070588,
+          0.054902,
+          0.039216,
+          1.0
+        ],
+        [
+          0.2,
+          0.196078,
+          0.294118,
+          1.0
+        ],
+        [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      ],
+      "specular_colors": [
+        [
+          0.341176,
+          0.282353,
+          0.192157,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_colors": [
+        [
+          0.2,
+          0.2,
+          0.2,
+          1.0
+        ],
+        [
+          0.6,
+          0.6,
+          0.6,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_transform": [
+        0.0,
+        0.0,
+        8.0,
+        8.0
+      ],
+      "pattern_rotation": 0.0
+    },
+    "khanid": {
+      "colors": [
+        [
+          0.082353,
+          0.086275,
+          0.101961,
+          1.0
+        ],
+        [
+          0.196078,
+          0.215686,
+          0.227451,
+          1.0
+        ],
+        [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      ],
+      "specular_colors": [
+        [
+          0.313725,
+          0.337255,
+          0.372549,
+          1.0
+        ],
+        [
+          0.321569,
+          0.352941,
+          0.380392,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_colors": [
+        [
+          0.2,
+          0.2,
+          0.2,
+          1.0
+        ],
+        [
+          0.6,
+          0.6,
+          0.6,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_transform": [
+        0.0,
+        0.0,
+        8.0,
+        8.0
+      ],
+      "pattern_rotation": 0.0
+    },
+    "nikunni": {
+      "colors": [
+        [
+          0.062745,
+          0.058824,
+          0.07451,
+          1.0
+        ],
+        [
+          0.156863,
+          0.133333,
+          0.176471,
+          1.0
+        ],
+        [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      ],
+      "specular_colors": [
+        [
+          0.352941,
+          0.356863,
+          0.403922,
+          1.0
+        ],
+        [
+          0.270588,
+          0.270588,
+          0.270588,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_colors": [
+        [
+          0.2,
+          0.2,
+          0.2,
+          1.0
+        ],
+        [
+          0.6,
+          0.6,
+          0.6,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_transform": [
+        0.0,
+        0.0,
+        8.0,
+        8.0
+      ],
+      "pattern_rotation": 0.0
+    }
+  },
+  "metadata": {
+    "hidesBootShin": false,
+    "swapTops": false,
+    "swapBottom": false,
+    "swapSocks": false,
+    "dependantModifiers": [
+      "utilityshapes/pantstucklowshape",
+      "dependants/bootmasks/bootmasklow"
+    ]
+  }
+}

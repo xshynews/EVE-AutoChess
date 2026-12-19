@@ -1,0 +1,339 @@
+{
+  "schema_version": 1,
+  "gender": "female",
+  "respath": "topouter/bodysuitau",
+  "category": "topouter",
+  "group": "",
+  "colorize": true,
+  "maps": {
+    "n": {
+      "body": {
+        "l8": false,
+        "l8a8": true,
+        "cutout": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/female/topouter/bodysuitau/textures/bodysuitau_body_n.png"
+      }
+    },
+    "s": {
+      "body": {
+        "l8": false,
+        "l8a8": true,
+        "cutout": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/female/topouter/bodysuitau/textures/bodysuitau_body_s.png"
+      }
+    },
+    "l": {
+      "body": {
+        "l8": false,
+        "l8a8": true,
+        "cutout": [
+          0.0,
+          0.0,
+          1.0,
+          0.999023
+        ],
+        "path": "res://assets/paperdoll/parts/female/topouter/bodysuitau/textures/colorize_body_l.png"
+      }
+    },
+    "z": {
+      "body": {
+        "l8": false,
+        "l8a8": false,
+        "cutout": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/female/topouter/bodysuitau/textures/colorize_body_z.png"
+      }
+    }
+  },
+  "meshes": [
+    {
+      "name": "JacketShape",
+      "node_name": "JacketShape",
+      "glb": "res://assets/paperdoll/parts/female/topouter/bodysuitau/mesh.glb",
+      "source_mesh_index": 0,
+      "surfaces": [
+        {
+          "surfaceIndex": 0,
+          "materialIndex": 0,
+          "groupIndex": 0,
+          "triCount": 8674,
+          "materialName": "m0_a0"
+        }
+      ],
+      "morph_names": [],
+      "areas": [
+        {
+          "batch": "opaque",
+          "name": "JacketShape",
+          "index": 0,
+          "count": 1,
+          "effect_name": "C_SkinShiny_Body",
+          "effect_path": "res:/Graphics/Effect/Managed/Interior/Avatar/SkinnedAvatarBRDFDoubleLinear.fx",
+          "params": {
+            "TransformUV0": [
+              0,
+              0,
+              0.5,
+              1
+            ],
+            "WrinkleNormalStrength1": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleNormalStrength2": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleNormalStrength3": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "WrinkleParams": [
+              1,
+              1,
+              0,
+              0
+            ],
+            "CutMaskInfluence": 0,
+            "MaterialSpecularCurve": [
+              0,
+              20,
+              0,
+              10
+            ],
+            "MaterialSpecularFactors": [
+              1,
+              2,
+              0,
+              0
+            ],
+            "MaterialLibraryID": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "MaterialSpecularColor": [
+              2.5764710903167725,
+              2.5764710903167725,
+              2.5764710903167725,
+              1
+            ],
+            "Material2SpecularFactors": [
+              3,
+              6,
+              0,
+              0
+            ],
+            "Material2SpecularCurve": [
+              400,
+              50,
+              0.5,
+              0
+            ],
+            "Material2LibraryID": [
+              14,
+              23,
+              26,
+              0
+            ],
+            "WrinkleDarkeningFactor": [
+              0,
+              2,
+              0,
+              0
+            ],
+            "ColorCorrectionSource": [
+              0.5,
+              0.5,
+              0.5,
+              0
+            ],
+            "ColorCorrectionTarget": [
+              0.5,
+              0.5,
+              0.5,
+              0
+            ],
+            "PhotoFilterMoodColor": [
+              0.5,
+              0.5,
+              0.5,
+              1
+            ],
+            "PhotoFilterParams": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "FilmicMappingParams1": [
+              0.2199999988079071,
+              0.30000001192092896,
+              0.10000000149011612,
+              0.20000000298023224
+            ],
+            "FilmicMappingParams2": [
+              0.009999999776482582,
+              0.30000001192092896,
+              1,
+              1
+            ],
+            "PortraitRoughnessParams": [
+              -1,
+              1,
+              0,
+              0
+            ],
+            "MaterialCutoutColor": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "PortraitShaderArtParams": [
+              0,
+              1,
+              1,
+              0
+            ],
+            "SkinGlowThreshold": 0.699999988079071,
+            "SkinGlowColor": [
+              0,
+              0.5372549295425415,
+              1,
+              1
+            ]
+          },
+          "extra_textures": {}
+        }
+      ]
+    }
+  ],
+  "color_variations": {
+    "aura": {
+      "colors": [
+        [
+          0.74902,
+          0.823529,
+          0.933333,
+          1.0
+        ],
+        [
+          0.290196,
+          0.6,
+          0.85098,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "specular_colors": [
+        [
+          0.211765,
+          0.360784,
+          0.513725,
+          1.0
+        ],
+        [
+          0.211765,
+          0.360784,
+          0.513725,
+          0.6
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_colors": [
+        [
+          0.2,
+          0.2,
+          0.2,
+          1.0
+        ],
+        [
+          0.6,
+          0.6,
+          0.6,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          0.5,
+          1.0
+        ]
+      ],
+      "pattern_transform": [
+        0.0,
+        0.0,
+        8.0,
+        8.0
+      ],
+      "pattern_rotation": 0.0
+    }
+  },
+  "metadata": {
+    "occludesModifiers": [
+      "hand",
+      "tattoo/upperback",
+      "tattoo/lowerback",
+      "tattoo/chest",
+      "tattoo/abs",
+      "tattoo/leftarm",
+      "tattoo/rightarm",
+      "dependants/sleevesupper#2.0",
+      "dependants/sleeveslower#2.0",
+      "dependants/drape",
+      "dependants/tuck",
+      "topinner",
+      "topunderwear",
+      "topmiddle",
+      "bottommiddle",
+      "bottominner",
+      "bottomouter",
+      "feet",
+      "hands/hands_nude#3.0"
+    ]
+  }
+}

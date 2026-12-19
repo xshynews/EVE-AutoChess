@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "gender": "female",
+  "respath": "dependants/bootmasks/bootmasklow",
+  "category": "dependants",
+  "group": "bootmasks",
+  "colorize": false,
+  "maps": {
+    "mask": {
+      "body": {
+        "l8": false,
+        "l8a8": false,
+        "cutout": [
+          0.0,
+          0.880859,
+          0.381836,
+          0.119141
+        ],
+        "path": "res://assets/paperdoll/parts/female/dependants/bootmasks__bootmasklow/textures/comp_body_m.png"
+      }
+    }
+  },
+  "meshes": [],
+  "color_variations": {},
+  "metadata": {}
+}

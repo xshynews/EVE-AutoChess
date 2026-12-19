@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "gender": "male",
+  "respath": "beard/fiveoc/v1",
+  "category": "beard",
+  "group": "fiveoc",
+  "colorize": false,
+  "maps": {
+    "d": {
+      "head": {
+        "l8": false,
+        "l8a8": false,
+        "cutout": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "path": "res://assets/paperdoll/parts/male/beard/fiveoc__v1/textures/comp_head_d.png"
+      }
+    }
+  },
+  "meshes": [],
+  "color_variations": {},
+  "metadata": {}
+}
