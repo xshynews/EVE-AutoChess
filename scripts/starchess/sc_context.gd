@@ -42,10 +42,11 @@ const BATTLE := "res://scenes/starchess/sc_battle.tscn"
 # Keep full coverage until scene_changed, even on a cold battle load.
 class Transit extends CanvasLayer:
 	const SC_ICONS := preload("res://scripts/starchess/sc_icons.gd")
-	const VISOR_BOLD := preload("res://assets/fonts/NotoSansSC-Bold.ttf")
+	const VISOR_BOLD := preload("res://assets/fonts/XingjianSansSC-Bold.otf")
 	var veil := Control.new()
 	var progress := 0.
 	var _visor_font: FontVariation
+	var loading_active := false
 
 	func _ready() -> void:
 		layer = 90
@@ -160,6 +161,8 @@ class Transit extends CanvasLayer:
 					veil.draw_line(Vector2(x, read_y - height), Vector2(x, read_y), Color(slate, txt_a))
 				if closing:
 					var pct := "%d%%" % clampi(roundi(u * 100.), 0, 100)
+					if loading_active:
+						pct = "加载中" + ".".repeat(1 + int(Time.get_ticks_msec() / 300) % 3)
 					veil.draw_string_outline(_visor_font, Vector2(cx + 42., read_y + 1.), pct,
 							HORIZONTAL_ALIGNMENT_LEFT, 64., 10, 1, Color(0.01, 0.02, 0.04, .85 * txt_a))
 					veil.draw_string(_visor_font, Vector2(cx + 42., read_y), pct,
@@ -177,6 +180,17 @@ class Transit extends CanvasLayer:
 			return
 		if tree.change_scene_to_file(path) == OK:
 			await tree.scene_changed
+			# 星舰万象棋大厅：保持黑幕关闭，等全部指挥官的 3D 与真实头像烘焙完成再揭开，
+			# 这样玩家看到的是短暂加载，而不是大厅里逐个补载/错头像。
+			var scene := tree.current_scene
+			if scene != null and scene.has_method(&"is_entry_ready"):
+				loading_active = true
+				var wait_start := Time.get_ticks_msec()
+				while is_instance_valid(scene) and not bool(scene.call(&"is_entry_ready")) and Time.get_ticks_msec() - wait_start < 20000:
+					veil.queue_redraw()
+					await tree.process_frame
+				loading_active = false
+				veil.queue_redraw()
 		else:
 			push_error("Unable to open " + path)
 		veil.mouse_filter = Control.MOUSE_FILTER_IGNORE

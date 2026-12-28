@@ -3,6 +3,7 @@ extends "res://scripts/starchess/sc_surface.gd"
 const CONTEXT := preload("res://scripts/starchess/sc_context.gd")
 const KITS := preload("res://scripts/starchess/sc_commander_kits.gd")
 const STAGE_3D := preload("res://scripts/starchess/sc_commander_stage.gd")
+const HARDWARE := preload("res://scripts/starchess/sc_hardware_icons.gd")
 const CODEX_SCRIPT := "res://scripts/starchess/sc_codex.gd"
 const CODEX_SCENE := "res://scenes/starchess/sc_codex.tscn"
 const PICK_SECONDS := 60.0
@@ -242,6 +243,15 @@ func _sync_rail_portraits() -> void:
 	queue_redraw()
 
 
+## 转场加载幕布（sc_context.Transit）轮询：全部真实头像/3D 指挥官就绪前不揭开大厅。
+func is_entry_ready() -> bool:
+	return _stage_3d != null and _stage_3d.is_stage_ready()
+
+
+func get_entry_progress() -> float:
+	return _stage_3d.entry_progress() if _stage_3d != null else 0.0
+
+
 func _layout() -> void:
 	var origin := ((size - BASE) * .5).round()
 	_stage_3d.size = size
@@ -355,6 +365,7 @@ func _draw() -> void:
 	draw_set_transform(origin)
 	_draw_transom(origin, vis)
 	_draw_top_header(vis)
+	_showcase(vis)
 	draw_set_transform(Vector2.ZERO)
 	for i in _choices.size():
 		_choice(i)
@@ -399,6 +410,26 @@ func _draw_top_header(a: float) -> void:
 			41, Color(ink if seconds <= 5 else ICE_WHITE, a), RIGHT)
 	draw_line(Vector2(1500., 145.), Vector2(1824., 145.), Color(MIST_SLATE, .27 * a))
 	draw_line(Vector2(1500., 145.), Vector2(1500. + 324. * _time_left / PICK_SECONDS, 145.), Color(ink, a), 2.)
+	# 悬停/聚焦在右上角三个图标按钮时，在按钮正下方显示对应标题。
+	if _settings == null or not _settings.visible:
+		_hover_caption(_back, MENU_PLATE, "返回主标题", a)
+		_hover_caption(_codex_button, CODEX_PLATE, "查看图鉴", a)
+		_hover_caption(_settings_button, SETTINGS_PLATE, "设置", a)
+
+
+func _hover_caption(b: Button, plate: Rect2, label: String, a: float) -> void:
+	if b == null or not is_instance_valid(b):
+		return
+	var hot := _quint_out(clampf((b as Instrument).heat, 0., 1.)) if b is Instrument else (1. if b.is_hovered() else 0.)
+	if hot <= .01:
+		return
+	var alpha := a * hot
+	var box := Rect2(plate.position.x + 2., plate.end.y + 6., plate.size.x - 4., 24.)
+	draw_rect(box, Color("050b12", .84 * alpha), true)
+	draw_line(Vector2(box.position.x + 10., box.position.y + .5),
+			Vector2(box.end.x - 10., box.position.y + .5), Color(ICE_STEEL, .62 * alpha), 1.)
+	_etched(self, _lob_display, plate.position.x, plate.end.y + 18., plate.size.x,
+			label, 15, Color(ICE_WHITE, alpha), CENTER)
 
 
 func _launch(b: Instrument, p: Vector2, _ink: Color) -> void:
@@ -412,7 +443,12 @@ func _launch(b: Instrument, p: Vector2, _ink: Color) -> void:
 	plate.append(foot)
 	b.draw_polyline(plate, Color(ICE_STEEL, .66 + .30 * hot), 1., true)
 	b.draw_line(foot, foot + cant, ICE_STEEL.lerp(ICE_WHITE, .26 + .50 * hot), 2., true)
-	_action_icon(b, p + Vector2.DOWN * b._weight, &"engage", MIST_SLATE.lerp(ICE_WHITE, .80 + .20 * hot), 40.)
+	# 剑标前置，与标题「开始游戏」同一水平中线；悬停时两者一起轻微前移/提亮，按下同步下沉。
+	var lead := 2. * hot
+	var drop := b._weight
+	var launch_ink := MIST_SLATE.lerp(ICE_WHITE, .80 + .20 * hot)
+	_action_icon(b, Vector2(46. + lead, p.y + drop), &"engage", launch_ink, 38.)
+	_etched(b, _lob_display, 78. + lead, p.y + drop, 128., "开始游戏", 22, launch_ink)
 	var tip := Vector2(face.end.x - 34. + 3. * hot, p.y)
 	b.draw_polyline(PackedVector2Array([tip + Vector2(-7., -7.), tip, tip + Vector2(-7., 7.)]),
 			ICE_STEEL.lerp(ICE_WHITE, hot), 1.6, true)
@@ -438,12 +474,19 @@ func _showcase(vis: float) -> void:
 			15, muted)
 	draw_line(Vector2(x, 451.5), Vector2(x + W, 451.5), Color(accent, .39 * alpha))
 	draw_line(Vector2(x, 451.5), Vector2(x + 64. * k, 451.5), ink, 2.)
-	var y := _kit_entry(x, 484., W, "主动技能", c.skill.name, c.skill.desc, ink, alpha)
+	var white := Color(1., 1., 1., alpha)
+	var y := _kit_entry(x, 480., W, HARDWARE.tactic_texture(c.skill), white,
+			"主动技能", str(c.skill.name), str(c.skill.desc), ink, alpha)
 	var secret: Dictionary = c.secret
 	var card := "%s  ·  %s" % [secret.name, secret.card_name]
-	y = _kit_entry(x, y, W, "秘藏卡", card, str(secret.card_desc).replace("\n", ""), ink, alpha, c)
-	_kit_entry(x, y, W, "Lv.%d 觉醒" % c.exclusive.level, c.exclusive.name,
-			c.exclusive.desc, Color(CHAMPAGNE_BRASS, alpha), alpha)
+	var secret_body := "%s\n%s" % [str(secret.desc), str(secret.card_desc).replace("\n", "")]
+	y = _kit_entry(x, y, W, HARDWARE.tactic_texture(secret), white,
+			"秘技", card, secret_body, ink, alpha)
+	var awaken_ink := Color(CHAMPAGNE_BRASS, alpha)
+	_kit_entry(x, y, W, UI_ICONS.t2_texture(&"awakened"),
+			Color(CHAMPAGNE_BRASS.lerp(ICE_WHITE, .24), alpha),
+			"Lv.%d 觉醒" % c.exclusive.level, str(c.exclusive.name),
+			str(c.exclusive.desc), awaken_ink, alpha)
 
 
 # Each equally spaced station marks one card award.
@@ -533,29 +576,39 @@ func _wrap_clauses(text: String, width: float, fs: int) -> Array:
 	return lines
 
 
-func _kit_entry(x: float, y: float, w: float, category: String, title: String, body: String,
-		ink: Color, a: float, commander: Dictionary = {}) -> float:
-	_etched(self, _lob_display, x, y, 88., category, 15, ink)
-	_etched(self, _lob_display, x + 104., y, w - 104., title, 19, Color(ICE_WHITE, a))
-	if not commander.is_empty():
-		_threshold_axis(x, y + 41., w, commander, ink)
-		y += 57.
+	# 技能 / 秘技 / 觉醒三段简介：左侧图标置于细框内，右侧为类别与标题，正文占满整列。
+func _kit_entry(x: float, y: float, w: float, icon_tex: Texture2D, icon_tint: Color,
+		category: String, title: String, body: String, ink: Color, a: float) -> float:
+	var icon_rect := Rect2(x, y, 42., 42.)
+	draw_rect(icon_rect, Color("08131f", .78 * a), true)
+	draw_rect(icon_rect.grow(-.5), Color(ink, .46 * a), false, 1.)
+	if icon_tex != null:
+		var size := Vector2(icon_tex.get_size())
+		var fit := icon_rect.grow(-5.)
+		var k := minf(fit.size.x / maxf(size.x, 1.), fit.size.y / maxf(size.y, 1.))
+		var extent := size * k
+		draw_texture_rect(icon_tex, Rect2((icon_rect.get_center() - extent * .5).round(), extent), false, icon_tint)
+	var tx := x + 56.
+	var tw := w - 56.
+	_etched(self, _font_micro, tx, y + 10., tw, category, 13, Color(ink.lerp(ICE_WHITE, .18), a))
+	_etched(self, _lob_display, tx, y + 28., tw, title, 20, Color(ICE_WHITE, a))
+	var body_top := y + 48.
 	var fs := clampi(FONT.s(16), 15, 17)
-	var baseline := y + 18. + _lob_body.get_ascent(fs)
+	var baseline := body_top + _lob_body.get_ascent(fs)
 	var key := [body, w, fs]
 	if not _kit_lines.has(key):
 		_kit_lines[key] = _wrap_clauses(body, w, fs)
 	var lines: Array = _kit_lines[key]
 	var prose := Color(MIST_SLATE.lerp(ICE_WHITE, .18), a)
 	var payoff := Color(CHAMPAGNE_BRASS.lerp(ICE_WHITE, .38), a)
-	var leading := float(fs + 9)
+	var leading := float(fs + 6)
 	for line in lines:
 		for run in line:
 			var at := Vector2(x + run[0], baseline).round()
 			draw_string(_figures if run[2] else _lob_body, at, run[1], LEFT, -1,
 					fs + 1 if run[2] else fs, payoff if run[2] else prose)
 		baseline += leading
-	return y + 58. + leading * lines.size()
+	return body_top + leading * lines.size() + 6.
 
 
 func _draw_lock(at: Vector2, ink: Color) -> void:

@@ -1,26 +1,45 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  发布热更包（**增量**：只含 scripts/ + data/，不含 assets/）
+#  发布热更包（双包：脚本包 + 素材包）
 #
-#  为什么不是全量 pck
-#  ----------------------------------------------------------------------------
-#  实测全量 pck = **320 MB**（assets 占 304 MB），而增量包只有 **6 MB**。
-#  服务器出网带宽 4 Mbps ⇒ 320MB 要 11 分钟/人，几十个玩家同时更新直接把带宽打满。
-#  6 MB 只有 12 秒，这才是能用的。
+#  ── 为什么是两个包（2026-11-28 用户拍板）────────────────────────────
+#  客户端启动时会挂**两个** pck（`EveUpdater._try_mount()`）：
+#      user://update.pck   ← 脚本包：scripts/ + data/ + build_info.json
+#      user://assets.pck   ← 素材包：assets/* + .godot/imported/*
+#  两者**路径互斥**，挂载是叠加语义 ⇒ 互不覆盖。
+#  ⇒ 修脚本只发 1.4 MB 小包；改美术才发 327 MB 素材包。玩家不会为了一行
+#    脚本修复被迫重下 327 MB，也不会因为发了小包让新素材回退。
 #
-#  ⚠️ 代价（必须知道）：
-#    · **改美术资源没法热更**（贴图/音频/模型）⇒ 那种更新要重发整包到群里
-#    · 删掉的脚本不会从旧包里消失（`load_resource_pack` 是叠加语义）
-#      ⇒ 只要没人引用它就没影响，但别指望"删文件"能热更生效
+#  ⚠️ 老客户端（基础包 ≤ b49 / 0.15.x）的 autoload 只会挂一个包，旧界面下载
+#     超时只有 60 秒，拿不到新完整包的大体积素材 ⇒ 本清单**故意不提供 `pck`**
+#     （写成空对象），老客户端旧界面会静默忽略，继续玩旧版不崩不黑屏；
+#     新客户端用 `scripts` + `assets` 两段（顶层 code = 脚本包 code）。
+#     老玩家需下载新完整包；之后的新完整包客户端才走双包清单。
+#
+#  ── 三种模式 ──────────────────────────────────────────────────────
+#      PART=scripts  (默认)  只打脚本包；清单里 assets 字段沿用上次的值
+#      PART=assets              只打素材包；脚本包仍会重打（1.4 MB，见下）
+#      PART=both                两个都打
+#
+#  ⚠️ 为什么 PART=assets 也重打脚本包：顶层 `code` 每次发布 +1，老客户端
+#     靠它判断更新。若只发素材包而不动 pck，老客户端会一直看到 code 落后。
+#     重打 1.4 MB 脚本包让 code 追上，代价可忽略。
+#
+#  素材包 code 与脚本包 code **共用同一个顶层 code**（同一版本的两半）。
+#  客户端各自用 `res://build_info.json` 和 `res://assets/build_info.json`
+#  记账，所以只发脚本包时玩家不会重下素材包。
 #
 #  用法：
-#      tools/publish_hotfix.sh                    # 版本号读 project.godot
+#      tools/publish_hotfix.sh                    # 脚本包（默认）
+#      PART=assets tools/publish_hotfix.sh        # 素材包
+#      PART=both   tools/publish_hotfix.sh        # 双包
 #      DRY_RUN=1 tools/publish_hotfix.sh          # 只打包+算哈希，不上传
 #
 #  产出：
-#      <OUT_DIR>/EVE-hotfix-<版本>.pck            （本地留档）
+#      <OUT_DIR>/EVE-hotfix[-assets]-<版本>.pck   （本地留档）
 #      build/version.json                          （服务器要的那份清单）
-#      GitHub Release `hotfix-<版本>` 上的同名 asset
+#      build/pack_state.json                       （两包各自的元信息，非 DRY_RUN 才写）
+#      GitHub Release `hotfix-<版本>-b<code>` 上的同名 asset（part=both 时双包）
 #
 #  上传完之后还要让服务器拉下来（这一步需要 lighthouse 通道，见 docs/联机部署指南）
 # =============================================================================
@@ -41,7 +60,6 @@ OUT_DIR="${OUT_DIR:-$(local_cfg export_dir)}"
 REPO="${REPO:-xshynews/EVE-AutoChess}"
 # 分发节点的公网地址（只出现在**运行时**的清单里，不入库成配置）
 # [SRC] 2026-11-28 接入备案生效后切回标准 443（迁移当天临时绕行的 :8443 已弃用）。
-# 以后换服务器只改 DNS，不用再动这个脚本。
 PUBLIC_BASE="${PUBLIC_BASE:-https://xshy.top}"
 
 [ -n "${OUT_DIR}" ] || { echo "✗ 没指定输出目录：设 OUT_DIR 或写 export_dir 到 paths.local.json" >&2; exit 2; }
@@ -52,15 +70,32 @@ VER="$(sed -n 's/^config\/version="\(.*\)"/\1/p' "${PROJ}/project.godot" | head 
 CODE="$(sed -n 's/^version\/code=\([0-9]*\)/\1/p' "${PROJ}/export_presets.cfg" | head -1)"
 [ -n "${CODE}" ] || { echo "✗ 读不到 export_presets.cfg 的 version/code" >&2; exit 2; }
 
-PCK="${OUT_DIR}/EVE-hotfix-${VER}-b${CODE}.pck"
+# ── 模式开关 ─────────────────────────────────────────────────────────
+PART="${PART:-scripts}"
+case "${PART}" in
+  scripts|assets|both) ;;
+  *) echo "✗ PART 只能是 scripts / assets / both，收到：${PART}" >&2; exit 2 ;;
+esac
+# 兼容旧习惯：ASSETS=1 等价于 PART=both（旧版 ASSETS 包是脚本+素材全量）
+if [ "${ASSETS:-0}" = "1" ]; then
+  PART="both"
+fi
+
+SCRIPT_PKG="EVE-hotfix-${VER}-b${CODE}.pck"
+ASSET_PKG="EVE-hotfix-assets-${VER}-b${CODE}.pck"
+SCRIPT_PCk_LOWER="${SCRIPT_PKG}"   # 占位：文件名大小写统一，GDScript 不读这些
 
 echo "版本 : ${VER} (code ${CODE})"
-echo "输出 : ${PCK}"
+echo "模式 : PART=${PART}"
+echo "输出 : ${OUT_DIR}/${SCRIPT_PKG}"
+[ "${PART}" = "scripts" ] || echo "       ${OUT_DIR}/${ASSET_PKG}"
 echo ""
 
-# ── build_info.json：客户端靠它决定要不要热更 ────────────────────────
-# ⚠️ 必须**导出前**写好 —— 它会跟着 hotfix pck 一起打进去，
-#    挂载后客户端读到的就是这份新版本号（`EveUpdater.build_info()`）。
+# ── 版本文件 ─────────────────────────────────────────────────────────
+# 根 build_info.json → 脚本包；assets/build_info.json → 素材包。
+# ⚠️ 两者都必须导出前写好，挂载后客户端各自读到新版本号。
+# ⚠️ assets/build_info.json 导出后必须删掉：否则下次导完整包(EXE/APK)会把它
+#    带进基础包，新玩家开局就"已有素材包"，反而不会拉取真正的最新素材。
 cat > "${PROJ}/build_info.json" <<EOF
 {
   "_note": "导出时由 tools/publish_hotfix.sh / export_release.sh 自动重写。客户端 EveUpdater 读它决定是否需要热更，别手改。",
@@ -68,153 +103,209 @@ cat > "${PROJ}/build_info.json" <<EOF
   "code": ${CODE}
 }
 EOF
-
-rm -f "${PCK}"
+mkdir -p "${PROJ}/assets"
+ASSETS_INFO="${PROJ}/assets/build_info.json"
+cat > "${ASSETS_INFO}" <<EOF
+{
+  "_note": "素材包版本。由 tools/publish_hotfix.sh 导出素材包前重写，导出后删除，别手改。",
+  "version": "${VER}",
+  "code": ${CODE}
+}
+EOF
 
 # ══════════════════════════════════════════════════════════════════
 #  ★★ 2026-11-07 事故闸门：证明这份 pck 挂到**最老的客户端**上不会黑屏
 # ══════════════════════════════════════════════════════════════════
-#  b39 就是这么炸的：新加了 autoload `EveReport`，主菜单里又直接写
-#  `EveReport.open_feedback()`。老客户端的 autoload 注册表里没有这个名字
-#  （引擎启动时就定死了，`load_resource_pack` 改不了），于是 GDScript 编译期
-#  报 `Parse Error: Identifier "EveReport" not declared` ⇒ 主菜单脚本加载失败
-#  ⇒ **整屏黑**。所有 b38 及以前的客户端全中。
-#
-#  ⇒ 这条闸门放在**导出之前**：不合规就别浪费一次导出。
-#  ⚠️ 它比对的是 `tools/hotfix_baseline.txt`（上一次发完整包时的 autoload 列表）。
-#     发完完整包记得 `python tools/check_hotfix_safe.py --update-baseline`。
 GATE_PY="${PYBIN:-C:/Users/Administrator/.workbuddy/binaries/python/envs/default/Scripts/python.exe}"
 [ -x "${GATE_PY}" ] || GATE_PY="python"
 if ! "${GATE_PY}" "${PROJ}/tools/check_hotfix_safe.py"; then
   echo "" >&2
   echo "✗ 兼容性闸门不通过 —— 这份 pck 会让老客户端黑屏，已拒绝发布。" >&2
   echo "  背景：docs/事故-b39黑屏-2026-11-07.md" >&2
+  rm -f "${ASSETS_INFO}"
   exit 1
 fi
 echo ""
 
-"${GODOT}" --headless --path "${PROJ}" --export-pack "Hotfix" "${PCK}" > /tmp/hotfix_pack.log 2>&1
-if [ ! -f "${PCK}" ]; then
-  echo "✗ 打包失败：" >&2
-  tail -20 /tmp/hotfix_pack.log >&2
-  exit 1
-fi
-
-# ── 剥掉引擎强行塞进来的两个大件 ─────────────────────────────────────
-#  `icudt_godot.dat`(4.58MB) 和 `icon.png`(81KB) **不受 exclude_filter 约束**
-#  （实测：名字写进 exclude_filter 完全无效，照打不误）。但它们随 APK/EXE 一起
-#  发过，客户端 res:// 里本来就有 —— pck 是叠加语义，不放也不会缺。
-#  ★ 不剥的话 5.68MB 在 4Mbps 上要 12 秒，而**老客户端下载超时只有 6 秒**
-#    （那个 bug 在 0.14.10 之后才修）⇒ 老客户端每次都下到一半被自己砍断。
-#  剥完 1.02MB = 2.2 秒，才对所有版本都成立。
-#
-#  ★ 2026-11-07 追加：连 `.godot/imported/` 一起剥（`--drop-prefix`）。
-#    那一坨是**导入产物**（.ctex 等），exclude_filter 里写了 `.godot/imported/*`
-#    同样无效（跟 icudt 一个毛病）。平时不算大，但只要开发机跑过截图类验证脚本，
-#    那些 png 即使后来删了、ctex 还留在 `.godot/imported/` 里，导出照打不误。
-#    实测这天热更包从 1.02MB 涨到 24.44MB，多出来的 23.34MB 全是这种孤儿。
-#    ⚠️ 只剥 `imported/`，别把整个 `.godot/` 剥了 —— 里面还有导出器要读的小文件。
 PYBIN="${PYBIN:-C:/Users/Administrator/.workbuddy/binaries/python/envs/default/Scripts/python.exe}"
 [ -x "${PYBIN}" ] || PYBIN="python"
-"${PYBIN}" "${PROJ}/tools/pck_strip.py" "${PCK}" "${PCK}.tmp" \
-  --drop-prefix ".godot/imported/" --list || {
-  echo "✗ 热更包瘦身失败（见上）" >&2
-  rm -f "${PCK}.tmp"
-  exit 1
+
+# ── 公共：导出 + 瘦身 + 体积闸 ──────────────────────────────────────
+# $1 = preset, $2 = 输出 pck, $3 = 瘦身参数串, $4 = 体积上限, $5 = 标签
+pack_one() {
+  local preset="$1" pck="$2" strip_args="$3" max_size="$4" label="$5"
+  rm -f "${pck}"
+  "${GODOT}" --headless --path "${PROJ}" --export-pack "${preset}" "${pck}" > /tmp/hotfix_pack_${label}.log 2>&1
+  if [ ! -f "${pck}" ]; then
+    echo "✗ ${label} 打包失败：" >&2
+    tail -20 /tmp/hotfix_pack_${label}.log >&2
+    return 1
+  fi
+  # 剥掉引擎强塞的 icudt/icon；脚本包额外剥 .godot/imported/（素材专属）。
+  # 素材包用 --keep-prefix 白名单，只留 assets/ 与 .godot/imported/，
+  # ⛔ 这是双包互斥的最后一道闸：exclude_filter 控不住引擎强塞的文件。
+  # ⚠️ strip 的诊断信息必须丢掉：pack_one 的 stdout 会被 $(...) 捕获当返回值，
+  #    混进任何文字都会让 `int(SIZE)` 崩（2026-11-28 踩过两次）。
+  "${PYBIN}" "${PROJ}/tools/pck_strip.py" "${pck}" "${pck}.tmp" ${strip_args} --list \
+    > /dev/null || {
+    echo "✗ ${label} 瘦身失败" >&2
+    rm -f "${pck}.tmp"
+    return 1
+  }
+  mv -f "${pck}.tmp" "${pck}"
+  # ⚠️ 用 stat 直接读文件大小，不走命令替换捕获 python 输出 —— 诊断信息
+  # 混进 stdout 会污染变量（2026-11-28 踩过：int('输入 : ...') 直接崩）。
+  local size
+  size=$(stat -c%s "${pck}")
+  if [ "${size}" -gt "${max_size}" ]; then
+    echo "✗ ${label} ${size} 字节 > $(( max_size / 1048576 ))MB 上限。" >&2
+    echo "  自查：python tools/pck_ls.py \"${pck}\" 看前几名是谁" >&2
+    return 1
+  fi
+  echo "${size}"
 }
-mv -f "${PCK}.tmp" "${PCK}"
 
-# ⚠️ 体积闸：超过 8MB 说明有人把 assets 塞进来了（多半是 preset 的 exclude 被改坏）。
-#    4000 个玩家 × 8MB 会把这台 4M 带宽的机器打死，所以这里**直接拒绝发布**。
-SIZE=$(stat -c%s "${PCK}")
-if [ "${SIZE}" -gt 8388608 ]; then
-  echo "✗ 热更包 ${SIZE} 字节 > 8MB —— exclude_filter 可能失效（assets 被打进去了）。" >&2
-  echo "  自查：python tools/pck_ls.py \"${PCK}\" 看前几名是谁" >&2
-  exit 1
+# ── 1) 脚本包（每次都打，见头部说明）────────────────────────────────
+SCRIPT_SIZE=$(pack_one "Hotfix" "${OUT_DIR}/${SCRIPT_PKG}" \
+  "--drop-prefix .godot/imported/" 8388608 "scripts") || { rm -f "${ASSETS_INFO}"; exit 1; }
+SCRIPT_SHA=$(sha256sum "${OUT_DIR}/${SCRIPT_PKG}" | cut -d' ' -f1)
+
+# ── 2) 素材包（PART=assets/both 才打）───────────────────────────────
+ASSET_SIZE=""
+ASSET_SHA=""
+if [ "${PART}" = "assets" ] || [ "${PART}" = "both" ]; then
+  # 白名单：只留 assets/ 与 .godot/imported/（贴图的 .ctex 在后者）。
+  ASSET_SIZE=$(pack_one "HotfixAssetsOnly" "${OUT_DIR}/${ASSET_PKG}" \
+    "--keep-prefix assets/,.godot/imported/" 419430400 "assets") || { rm -f "${ASSETS_INFO}"; exit 1; }
+  ASSET_SHA=$(sha256sum "${OUT_DIR}/${ASSET_PKG}" | cut -d' ' -f1)
 fi
+# 素材包导出完就删版本文件：别让它混进下一次完整包导出。
+rm -f "${ASSETS_INFO}"
 
-SHA=$(sha256sum "${PCK}" | cut -d' ' -f1)
-MB=$(awk -v s="${SIZE}" 'BEGIN{printf "%.2f", s/1048576}')
-
-echo "体积 : ${SIZE} 字节（${MB} MB）"
-echo "SHA256 : ${SHA}"
+echo "脚本包 : ${SCRIPT_SIZE} 字节  sha=${SCRIPT_SHA:0:16}"
+[ -z "${ASSET_SIZE}" ] || echo "素材包 : ${ASSET_SIZE} 字节  sha=${ASSET_SHA:0:16}"
 echo ""
 
-# ── version.json：服务器上的那份清单 ─────────────────────────────────
-#  ⚠️ 包**不放自己的服务器**了（2026-10-30 定）：分发节点只有 4 Mbps 出网，
-#    二十几个玩家同时拉 6 MB 就能把带宽吃干，那不是攻击，是正常发版。
-#    现在包挂 GitHub Release，玩家从加速站拉；自己的机器只发这份几百字节的清单。
-#  ⚠️ 必须留 `urls` 里的**自建兜底**：加速站是第三方，说挂就挂，不能单点。
-#  ⚠️ `url`（单值）是给 0.14.10 那批**已发出去**的老客户端读的 ——
-#    它们只认识 `url`，**没有多源回退能力**，所以必须指向最可靠的那个：
-#    自建节点（实测 506 KB/s 稳定）。指向加速站的话，加速站一挂，
-#    老客户端就永远收不到更新了（还不报错，只是静默不更）。
-#  ⚠️ `urls` 是给带多源能力的新客户端用的，顺序 = 免带宽优先：
-#    先试加速站（通了就不占自己带宽），失败/超时 15 秒后回自建。
-#    ★ 2026-10-31 实测（**从服务器上量**，这才是玩家真实的网络位置）：
-#      ghfast.top  → 连 443 直接 15 秒超时（连续两轮发版都挂）
-#      gh-proxy.com→ 862 KB/s，1.04MB 用 1.27 秒
-#    所以首选源换成 gh-proxy.com。
-#    ⚠️ 这里踩过一个坑：URL 写错不会在任何一步报错 —— 服务器 `curl -f` 会失败、
-#       脚本照样往下走，玩家端只是"静默回退到自建"，看起来一切正常。
-#       ⇒ 换加速站之后**必须在服务器上真拉一遍**（见脚本末尾的步骤 1）。
+# ── 3+4) 状态文件 + version.json 一次生成 ──────────────────────────
+#  ⚠️⚠️ 2026-11-28 踩坑：别把拼好的 JSON 字符串当 argv 传给 python -c ——
+#     Git Bash 会把 `{"code":...}` 里的引号/大括号转义破坏 ⇒ JSONDecodeError。
+#     所有参数一律走**环境变量**，python 内部自己拼 JSON。
+#
+#  状态文件记录两包各自的元信息：只发脚本包时，清单里的 assets 字段沿用
+#  上次素材包的信息（否则玩家每次脚本更新都会被要求重下 327MB）。
+#  ⚠️ DRY_RUN 不写状态文件：测试打包不能污染真实发布状态。
+#  ⚠️ 包**不放自己的服务器**了（2026-10-30 定）：分发节点只有 4 Mbps 出网。
+#  ⚠️ `url` 单值给 0.14.10 那批老客户端（只读单值），必须指向自建。
+#  ⚠️ `pck` 顶层 code 必须等于脚本包 code —— 老客户端靠它判更新（见头注）。
+GH_BASE="https://gh-proxy.com/https://github.com/${REPO}/releases/download"
 TAG="hotfix-${VER}-b${CODE}"
-GH_URL="https://gh-proxy.com/https://github.com/${REPO}/releases/download/${TAG}/EVE-hotfix-${VER}-b${CODE}.pck"
-SELF_URL="${PUBLIC_BASE}/update/pck/EVE-hotfix-${VER}-b${CODE}.pck"
 
+STATE="${PROJ}/build/pack_state.json"
 mkdir -p "${PROJ}/build"
-cat > "${PROJ}/build/version.json" <<EOF
-{
-  "version": "${VER}",
-  "code": ${CODE},
-  "channel": "stable",
-  "notes": "scripts and data update (no assets)",
-  "pck": {
-    "urls": [
-      "${GH_URL}",
-      "${SELF_URL}"
-    ],
-    "url": "${SELF_URL}",
-    "size": ${SIZE},
-    "sha256": "${SHA}"
-  },
-  "relay": "xshy.top:27100"
-}
-EOF
+
+export EV_STATE="${STATE}" EV_VER="${VER}" EV_CODE="${CODE}" \
+       EV_SCRIPT_PKG="${SCRIPT_PKG}" EV_SCRIPT_SIZE="${SCRIPT_SIZE}" EV_SCRIPT_SHA="${SCRIPT_SHA}" \
+       EV_ASSET_PKG="${ASSET_PKG}" EV_ASSET_SIZE="${ASSET_SIZE}" EV_ASSET_SHA="${ASSET_SHA}" \
+       EV_GH_BASE="${GH_BASE}" EV_TAG="${TAG}" EV_PUBLIC_BASE="${PUBLIC_BASE}" \
+       EV_OUT="${PROJ}/build/version.json" EV_DRY="${DRY_RUN:-0}"
+
+"${PYBIN}" -c '
+import json, os
+
+env = os.environ
+state_path = env["EV_STATE"]
+out_path   = env["EV_OUT"]
+ver   = env["EV_VER"]
+code  = int(env["EV_CODE"])
+script_pkg, script_size, script_sha = env["EV_SCRIPT_PKG"], int(env["EV_SCRIPT_SIZE"]), env["EV_SCRIPT_SHA"]
+asset_pkg  = env["EV_ASSET_PKG"]
+asset_size = env["EV_ASSET_SIZE"]
+asset_sha  = env["EV_ASSET_SHA"]
+gh, tag, base = env["EV_GH_BASE"], env["EV_TAG"], env["EV_PUBLIC_BASE"]
+
+# 读上次状态
+try:
+    st = json.load(open(state_path, encoding="utf-8"))
+except Exception:
+    st = {}
+prev_assets = st.get("assets", {})
+
+# 本次是否打了素材包
+has_assets = bool(asset_size)
+if has_assets:
+    assets_info = {"code": code, "version": ver, "pkg": asset_pkg,
+                   "size": int(asset_size), "sha256": asset_sha}
+else:
+    assets_info = prev_assets
+
+# 写状态（DRY_RUN 跳过）
+if env["EV_DRY"] != "1":
+    st["scripts"] = {"code": code, "version": ver, "pkg": script_pkg,
+                     "size": script_size, "sha256": script_sha}
+    st["assets"] = assets_info
+    json.dump(st, open(state_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+
+def pack_meta(pkg, size, sha, c, version):
+    tag_for = "hotfix-%s-b%d" % (version, int(c))
+    return {"code": int(c), "urls": [gh + "/" + tag_for + "/" + pkg, base + "/update/pck/" + pkg],
+            "url": base + "/update/pck/" + pkg, "size": int(size), "sha256": sha}
+
+script_meta = pack_meta(script_pkg, script_size, script_sha, code, ver)
+
+if assets_info:
+    assets_meta = pack_meta(assets_info["pkg"], assets_info["size"],
+                            assets_info["sha256"], int(assets_info.get("code", code)),
+                            assets_info.get("version", ver))
+    notes = "scripts and assets update"
+else:
+    assets_meta = {}
+    notes = "scripts and data update (no assets)"
+
+manifest = {"version": ver, "code": code, "channel": "stable", "notes": notes,
+            "pck": {}, "scripts": script_meta, "assets": assets_meta, "relay": "xshy.top:27100"}
+json.dump(manifest, open(out_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+print("assets.code in manifest =", assets_meta.get("code", 0))
+'
 
 echo "清单 : build/version.json"
 
 if [ "${DRY_RUN:-0}" = "1" ]; then
   echo ""
-  echo "DRY_RUN=1 ⇒ 不推 GitHub。"
+  echo "DRY_RUN=1 ⇒ 不推 GitHub，也不写 pack_state.json。"
   exit 0
 fi
 
-# ── 推到 GitHub Release（服务器从那里拉，比接口传文件可靠）────────────
+# ── 5) 推到 GitHub Release ──────────────────────────────────────────
 # ⚠️ 必须走代理：直连 github 经常 CONNECT tunnel failed（见项目记忆）。
 export HTTPS_PROXY="${HTTPS_PROXY:-http://127.0.0.1:10808}"
 export HTTP_PROXY="${HTTP_PROXY:-http://127.0.0.1:10808}"
 
+uploads=("${OUT_DIR}/${SCRIPT_PKG}")
+[ -z "${ASSET_SIZE}" ] || uploads+=("${OUT_DIR}/${ASSET_PKG}")
+
 if gh release view "${TAG}" --repo "${REPO}" >/dev/null 2>&1; then
   echo "Release ${TAG} 已存在 ⇒ 覆盖上传 asset"
-  gh release upload "${TAG}" "${PCK}" --repo "${REPO}" --clobber
+  gh release upload "${TAG}" "${uploads[@]}" --repo "${REPO}" --clobber
 else
-  gh release create "${TAG}" "${PCK}" --repo "${REPO}" \
-    --title "热更包 V${VER}（脚本+数值，不含美术）" \
-    --notes "增量热更包：仅 scripts/ 与 data/，不含 assets。
+  gh release create "${TAG}" "${uploads[@]}" --repo "${REPO}" \
+    --title "热更包 V${VER}（PART=${PART}）" \
+    --notes "脚本包 + 素材包（本次 PART=${PART}）。老客户端只读 pck 字段。
 
-SHA256: ${SHA}
-大小: ${MB} MB" --latest=false
+脚本 SHA256: ${SCRIPT_SHA}
+素材 SHA256: ${ASSET_SHA:-未发布}" --latest=false
 fi
 
 echo ""
 echo "✓ 已上传 https://github.com/${REPO}/releases/tag/${TAG}"
 echo ""
 echo "下一步（把包和清单送到服务器）："
-echo "  1) 服务器拉包（⛔ 别直连 github：实测只有 2.8 KB/s，必须走 gh-proxy.com 加速）："
-echo "     wget -O /var/www/eve/update/pck/EVE-hotfix-${VER}-b${CODE}.pck \\"
-echo "       https://gh-proxy.com/https://github.com/${REPO}/releases/download/${TAG}/EVE-hotfix-${VER}-b${CODE}.pck"
-echo "     拉完必须对一遍 SHA256：${SHA}"
+echo "  1) 服务器拉包（⛔ 别直连 github：实测只有 2.8 KB/s，必须走 gh-proxy.com）："
+echo "     wget -O /var/www/eve/update/pck/${SCRIPT_PKG} \\"
+echo "       ${GH_BASE}/${TAG}/${SCRIPT_PKG}"
+[ -z "${ASSET_SIZE}" ] || {
+  echo "     wget -O /var/www/eve/update/pck/${ASSET_PKG} \\"
+  echo "       ${GH_BASE}/${TAG}/${ASSET_PKG}"
+}
+echo "     拉完必须对 SHA256（脚本 ${SCRIPT_SHA}；素材 ${ASSET_SHA:-无}）"
 echo "  2) 把 build/version.json 覆盖到 /var/www/eve/update/version.json"
-echo "     ⚠️ 该清单的 notes 已写成英文（lighthouse 通道拒绝含中文的命令）"
-echo "  3) 验收：curl -s http://127.0.0.1/update/version.json 应看到 code=${CODE}"
+echo "  3) 验收：curl -s https://xshy.top/update/version.json 应看到 code=${CODE}"

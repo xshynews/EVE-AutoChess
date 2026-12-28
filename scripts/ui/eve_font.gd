@@ -49,13 +49,13 @@ const STEP := 0.05
 ## 节点上记「设计字号」的键名。`reapply()` 靠它反推，见顶注。
 const META := "_eve_font_base"
 
-## 思源黑体 SC：将下列同名 OTF 放入 assets/fonts/，导入后下次启动自动生效。
-## https://raw.githubusercontent.com/adobe-fonts/source-han-sans/release/OTF/SimplifiedChinese/
-## 分发字体时随包保留 Adobe 版权声明和完整的 SIL OFL 1.1：
-## https://raw.githubusercontent.com/adobe-fonts/source-han-sans/release/LICENSE.txt
-const HAN_REGULAR := "res://assets/fonts/SourceHanSansSC-Regular.otf"
-const HAN_MEDIUM := "res://assets/fonts/SourceHanSansSC-Medium.otf"
-const HAN_BOLD := "res://assets/fonts/SourceHanSansSC-Bold.otf"
+## 星舰黑体（Xingjian Sans SC）：由思源黑体 Source Han Sans SC 2.005 裁剪（GB2312 + 游戏用字）
+## 并按 SIL OFL 1.1 的保留字体名规则更名的子集字体，随包分发、可免费商用。
+## assets/fonts/XingjianSansSC-Regular.otf / -Bold.otf（只有一个字重时自动回退，Medium 用 Regular）
+## 版权与许可全文见 assets/fonts/XingjianSansSC-LICENSE.txt（不得移除）。
+## 来源：https://github.com/adobe-fonts/source-han-sans （release 分支 OTF/SimplifiedChinese）
+const HAN_REGULAR := "res://assets/fonts/XingjianSansSC-Regular.otf"
+const HAN_BOLD := "res://assets/fonts/XingjianSansSC-Bold.otf"
 const NOTO_REGULAR := "res://assets/fonts/NotoSansSC-Regular.ttf"
 const NOTO_BOLD := "res://assets/fonts/NotoSansSC-Bold.ttf"
 static var _heavy: Font = null
@@ -63,8 +63,8 @@ static var _heavy: Font = null
 
 ## 在 EveBoot 之后、首个场景之前执行。网页版的根窗口也有逐控件的字体覆盖。
 func _ready() -> void:
-	var regular := _face([HAN_REGULAR, HAN_MEDIUM, HAN_BOLD], NOTO_REGULAR, 400)
-	var medium := _face([HAN_MEDIUM, HAN_REGULAR, HAN_BOLD], NOTO_REGULAR, 500)
+	var regular := _face([HAN_REGULAR, HAN_BOLD], NOTO_REGULAR, 400)
+	var medium := regular
 	ThemeDB.fallback_font = regular
 	_apply_theme(ThemeDB.get_default_theme(), regular, medium)
 	_apply_theme(get_tree().root.theme, regular, medium)
@@ -109,7 +109,7 @@ static func _face(paths: Array[String], subset_path: String, weight: int) -> Fon
 		return subset
 	var system := SystemFont.new()
 	system.font_names = PackedStringArray([
-		"Source Han Sans SC", "思源黑体", "Noto Sans CJK SC", "Noto Sans SC",
+		"Xingjian Sans SC", "星舰黑体", "Source Han Sans SC", "思源黑体", "Noto Sans CJK SC", "Noto Sans SC",
 		"Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "sans-serif",
 	])
 	system.font_weight = weight
@@ -118,7 +118,7 @@ static func _face(paths: Array[String], subset_path: String, weight: int) -> Fon
 
 static func heavy() -> Font:
 	if _heavy == null:
-		_heavy = _face([HAN_BOLD, HAN_MEDIUM, HAN_REGULAR], NOTO_BOLD, 700)
+		_heavy = _face([HAN_BOLD, HAN_REGULAR], NOTO_BOLD, 700)
 	return _heavy
 
 

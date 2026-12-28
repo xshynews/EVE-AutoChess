@@ -55,8 +55,15 @@ extends Node
 ## [WHY] 用域名而非 IP：以后换服务器只切 DNS，不用再发版改客户端。
 ## [PITFALL] 443 放行依赖接入备案持续有效；若接入被取消，机房会重新 RST 443。
 const META_URL := "https://xshy.top/update/version.json"
-const USER_PCK := "user://update.pck"
+
+## ★ 2026-11-28 双包：脚本包沿用老路径 `update.pck`（存量玩家不用搬家），
+##   素材包用新路径。两者**路径不重叠**，挂载是并集，互不覆盖。
+## [WHY] 客户端只能挂 pck、不能挂"包里的包"；素材包若带 scripts/* 会把
+##       刚修好的脚本倒退回基础包版本，所以发布侧必须保证两包内容互斥。
+const USER_PCK := "user://update.pck"        # 脚本包（scripts/data/build_info）
+const ASSETS_PCK := "user://assets.pck"      # 素材包（assets/.godot/imported）
 const TMP_PCK := "user://update.pck.part"
+const TMP_ASSETS_PCK := "user://assets.pck.part"
 const STATE_PATH := "user://update_state.cfg"
 
 ## 拉**清单**的超时（秒）。很短 —— 启动阶段宁可放弃更新，也不能让玩家干等。
@@ -151,19 +158,27 @@ func _process(_delta: float) -> void:
 
 
 ## ── 挂载已下载的包（启动时唯一会被调用的地方）──────────────────
+##
+## ★ 2026-11-28 双包：先挂脚本包、再挂素材包。
+## [WHY] 两包内容互斥（脚本包不含 assets/.godot/imported，素材包不含 scripts/data），
+##       所以挂载顺序不影响结果；但"先脚本后素材"这个顺序写死，将来若允许重叠，
+##       至少能明确"素材覆盖脚本"而不是反过来。
+## [PITFALL] boot_fail 是**两包共用**的：任一包挂上去进不了主菜单就一起删。
+##           宁可让玩家重下一次，也不能留一个"脚本新、素材旧"的不一致状态。
 func _try_mount() -> void:
 	# Source-tree runs must use the working tree. A downloaded player PCK can
 	# otherwise silently replace edited scripts/scenes during local previews.
 	if OS.has_feature("editor"):
 		return
-	if not FileAccess.file_exists(USER_PCK):
+	if not FileAccess.file_exists(USER_PCK) and not FileAccess.file_exists(ASSETS_PCK):
 		return
 
 	var st := _read_state()
 	var fails := int(st.get("boot_fail", 0))
 	if fails >= MAX_BOOT_FAIL:
-		# 挂了这个包之后连续 3 次都没进到主菜单 ⇒ 包有毒，扔掉回退。
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(USER_PCK))
+		# 挂了包之后连续 3 次都没进到主菜单 ⇒ 包有毒，扔掉回退。
+		_drop_pack(USER_PCK)
+		_drop_pack(ASSETS_PCK)
 		_write_state({"boot_fail": 0})
 		print("[updater] 热更包连续 %d 次启动失败，已删除并回退到本地版本" % fails)
 		return
@@ -171,12 +186,31 @@ func _try_mount() -> void:
 	# 先记账再挂载：万一挂完就崩，下次启动计数已经 +1 了。
 	_write_state({"boot_fail": fails + 1})
 
-	if ProjectSettings.load_resource_pack(USER_PCK, true):
-		print("[updater] 已挂载热更包 %s" % USER_PCK)
+	_mount_one(USER_PCK)
+	_mount_one(ASSETS_PCK)
+
+
+func _mount_one(path: String) -> void:
+	if not FileAccess.file_exists(path):
+		return
+	if ProjectSettings.load_resource_pack(path, true):
+		print("[updater] 已挂载热更包 %s" % path)
 	else:
-		print("[updater] 挂载失败（包可能损坏），本次用本地版本")
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(USER_PCK))
+		print("[updater] 挂载失败（包可能损坏）：%s" % path)
+		_drop_pack(path)
 		_write_state({"boot_fail": 0})
+
+
+static func _drop_pack(path: String) -> void:
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+## 给新界面用的能力探测：老客户端的 autoload 没有这个方法 ⇒ 只能挂一个包，
+## 界面必须据实跳过素材包，否则会下一个永远挂不上的文件。
+## [PITFALL] ⛔ 别让 EveUpdateUi 裸访问 EveUpdater 的新成员（b39 黑屏事故）。
+func supports_assets_pack() -> bool:
+	return true
 
 
 ## 主菜单起来后调用：说明这次启动是好的，清掉失败计数。

@@ -4,8 +4,8 @@ extends Control
 const FONT := preload("res://scripts/ui/eve_font.gd")
 const TIER := preload("res://scripts/ui/eve_tier_icon.gd")
 const UI_ICONS := preload("res://scripts/starchess/sc_icons.gd")
-const REGULAR := preload("res://assets/fonts/NotoSansSC-Regular.ttf")
-const BOLD := preload("res://assets/fonts/NotoSansSC-Bold.ttf")
+const REGULAR := preload("res://assets/fonts/XingjianSansSC-Regular.otf")
+const BOLD := preload("res://assets/fonts/XingjianSansSC-Bold.otf")
 const SKY := preload("res://assets/backgrounds/caldari-c07-menu-1920x1080.png")
 # Fallback crops follow the playable roster until PaperDoll finishes baking.
 const PILOTS := preload("res://scripts/starchess/pilots.webp")

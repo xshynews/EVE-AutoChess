@@ -53,7 +53,6 @@ const MARKS := {
 }
 static var _marks := {}
 static var _hull_font: FontVariation
-static var _han_bold: SystemFont
 const LEVEL := preload("res://scripts/ui/eve_level_badge.gd")
 const GOLD := Color("ffda91")
 const CHAMPAGNE := Color("f2dfb8")
@@ -1694,16 +1693,12 @@ func level_size() -> int:
 	return _fit_type(_figures, value, LEVEL_WIDTH, FONT.s(PURPOSE_PX), PURPOSE_H)
 
 
-# The shipped typeface is a subset. Missing ideographs must inherit the
-# weight of adjacent glyphs (for example 伊 and 寡 in upgraded hull names).
+# 星舰黑体（思源黑体 SC 2.005 子集，OFL 1.1）随包分发；Regular 作为缺字兜底，不再依赖系统字体。
 static func hull_font() -> FontVariation:
 	if _hull_font == null:
 		_ensure_fonts()
-		_han_bold = SystemFont.new()
-		_han_bold.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC"])
-		_han_bold.font_weight = 700
 		_hull_font = _font_header.duplicate()
-		_hull_font.fallbacks = [_han_bold]
+		_hull_font.fallbacks = [REGULAR]
 	return _hull_font
 
 

@@ -607,12 +607,15 @@ static func empire_accent(empire: String) -> Color:
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_flagships.resize(_roster.size())
+	_chars.resize(_roster.size())
 	_char_ready.resize(_roster.size())
 	cached_portraits.resize(_roster.size())
 	SURFACE_BASE.commander_portraits.resize(_roster.size())
 	if DisplayServer.get_name() == "headless":
 		return
 	_build_viewport()
+	# 进入大厅的转场由加载幕布覆盖：这里一次把全部指挥官与当前旗舰建好，
+	# sc_context.Transit 等 is_stage_ready() 通过后才揭开，选指挥官时头像/文本已全部就绪。
 	_spawn_commanders()
 	_ensure_flagship(_active_idx)
 	resized.connect(_resize_view)
@@ -1130,26 +1133,32 @@ func _commander_dna(idx: int) -> Dictionary:
 			return dna
 
 
+func _spawn_commander(idx: int) -> void:
+	if _world_root == null or idx < 0 or idx >= _roster.size() or is_instance_valid(_chars[idx]):
+		return
+	var ch := EvePdCharacter.new()
+	ch.name = "Commander_%d" % idx
+	ch.atlas_size = Vector2i(1024, 512)
+	ch.mask_size = Vector2i(512, 256)
+	ch.position = CHAR_ANCHOR
+	if _roster[idx].id in [KITS.TENDER,KITS.MIMIC]:
+		# The flight suit's soles sit above the rig origin.
+		ch.position.y -= .016
+	ch.rotation.y = _base_char_yaw(idx)
+	ch.visible = (idx == _active_idx)
+	ch.set_cloth_enabled(idx == _active_idx)
+	ch.set_wind(Vector3(0.58, 0.0, 0.22), 0.34)
+	_world_root.add_child(ch)
+	_chars[idx] = ch
+	ch.rebuilt.connect(_on_character_rebuilt.bind(idx))
+	var dna := _commander_dna(idx)
+	if not dna.is_empty():
+		ch.load_dna(dna)
+
+
 func _spawn_commanders() -> void:
 	for i in _roster.size():
-		var ch := EvePdCharacter.new()
-		ch.name = "Commander_%d" % i
-		ch.atlas_size = Vector2i(1024, 512)
-		ch.mask_size = Vector2i(512, 256)
-		ch.position = CHAR_ANCHOR
-		if _roster[i].id in [KITS.TENDER,KITS.MIMIC]:
-			# The flight suit's soles sit above the rig origin.
-			ch.position.y -= .016
-		ch.rotation.y = _base_char_yaw(i)
-		ch.visible = (i == _active_idx)
-		ch.set_cloth_enabled(i == _active_idx)
-		ch.set_wind(Vector3(0.58, 0.0, 0.22), 0.34)
-		_world_root.add_child(ch)
-		_chars.append(ch)
-		ch.rebuilt.connect(_on_character_rebuilt.bind(i))
-		var dna := _commander_dna(i)
-		if not dna.is_empty():
-			ch.load_dna(dna)
+		_spawn_commander(i)
 
 
 func _base_char_yaw(idx: int) -> float:
@@ -1169,7 +1178,9 @@ func _base_char_yaw(idx: int) -> float:
 func _sync_visibility() -> void:
 	_cam.cull_mask = LAYER_DECK_SPACE | LAYER_FLAGSHIP | (FIRST_OFFICER_LAYER << _active_idx)
 	for i in _chars.size():
-		_chars[i].visible = _char_ready[i] and (i == _active_idx or i == _baking)
+		var ch := _chars[i]
+		if is_instance_valid(ch):
+			ch.visible = _char_ready[i] and (i == _active_idx or i == _baking)
 
 
 func _on_character_rebuilt(idx: int) -> void:
@@ -1426,6 +1437,8 @@ func _process_thumbnail_queue() -> void:
 func set_commander(idx: int, locked: bool, dir := 1.0, accent := Color("68b5d6")) -> void:
 	if idx < 0 or idx >= _roster.size():
 		return
+	if not is_instance_valid(_chars[idx]):
+		_spawn_commander(idx)
 	var previous := _active_idx
 	_active_idx = idx
 	_locked = locked
@@ -1441,7 +1454,8 @@ func set_commander(idx: int, locked: bool, dir := 1.0, accent := Color("68b5d6")
 			_nebula_mat.set_shader_parameter("blend_t", 0.0)
 		if _cam != null:
 			_sync_visibility()
-			_chars[previous].set_cloth_enabled(false)
+			if is_instance_valid(_chars[previous]):
+				_chars[previous].set_cloth_enabled(false)
 			var officer := _chars[idx]
 			officer.set_cloth_enabled(true)
 			if _char_ready[idx]:
@@ -1684,6 +1698,31 @@ static func _apply_bone_quat(sk: Skeleton3D, bone_name: String, delta_q: Quatern
 
 func is_active_ready() -> bool:
 	return _active_idx >= 0 and _active_idx < _char_ready.size() and _char_ready[_active_idx]
+
+
+## 加载幕布进度：每位指挥官的 3D 重建与头像烘焙各算一步，当前旗舰算一步。
+func entry_progress() -> float:
+	if _vp == null:
+		return 0.0
+	var total := _roster.size() * 2 + 1
+	var done := 0
+	for i in _roster.size():
+		if _char_ready[i]:
+			done += 1
+		if cached_portraits[i] != null:
+			done += 1
+	if _flagships.size() > _active_idx and is_instance_valid(_flagships[_active_idx]):
+		done += 1
+	return clampf(float(done) / float(total), 0.0, 1.0)
+
+
+func is_stage_ready() -> bool:
+	if _vp == null or _flagships.size() <= _active_idx or not is_instance_valid(_flagships[_active_idx]):
+		return false
+	for i in _roster.size():
+		if not _char_ready[i] or cached_portraits[i] == null:
+			return false
+	return true
 
 
 func _draw() -> void:

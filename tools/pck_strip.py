@@ -29,6 +29,7 @@ exclude_filter 完全无效，照打不误）。
 
   `--drop`        按**文件名**精确匹配
   `--drop-prefix` 按**路径前缀**匹配（例如 `.godot/imported/`）
+  `--keep-prefix` ★ 2026-11-28 白名单：只保留匹配这些前缀的条目（双包互斥用）
 
 ═══ 为什么需要 --drop-prefix（2026-11-07 加）══════════════════════
 
@@ -111,6 +112,7 @@ def main(argv):
     src, dst = argv[1], argv[2]
     drop = set(DEFAULT_DROP)
     drop_prefix = []
+    keep_prefix = []
     show = False
     i = 3
     while i < len(argv):
@@ -120,6 +122,9 @@ def main(argv):
         elif argv[i] == "--drop-prefix" and i + 1 < len(argv):
             drop_prefix = [s.strip() for s in argv[i + 1].split(",") if s.strip()]
             i += 2
+        elif argv[i] == "--keep-prefix" and i + 1 < len(argv):
+            keep_prefix = [s.strip() for s in argv[i + 1].split(",") if s.strip()]
+            i += 2
         elif argv[i] == "--list":
             show = True
             i += 1
@@ -128,8 +133,10 @@ def main(argv):
 
     buf = open(src, "rb").read()
     base, old_diroff, pv, ents = read_entries(buf)
+    # [SRC] 2026-11-28：诊断信息必须走 stderr —— publish_hotfix.sh 用命令替换
+    # 捕获本脚本的 stdout 当文件大小，混进文字会让 `int(SIZE)` 直接崩。
     print("输入 : %s (%.2f MB, %d 项, pack_version=%d)" %
-          (src, len(buf) / 1048576.0, len(ents), pv))
+          (src, len(buf) / 1048576.0, len(ents), pv), file=sys.stderr)
 
     # ── 自检：确认 offset 是「相对 file_base」而不是绝对偏移 ──────────
     # 不靠猜：条目自带 md5，两种解释各验一遍，只认命中的那种。
@@ -145,6 +152,12 @@ def main(argv):
     keep, gone = [], []
     for e in ents:
         hit = e["name"] in drop or any(e["name"].startswith(p) for p in drop_prefix)
+        # [SRC] 2026-11-28 双包互斥：素材包只留 assets/ 与 .godot/imported/。
+        # ⚠️ 白名单要先判：出现在白名单里的即使撞上 drop 也保留（比如 icudt 不会撞，
+        #    但 --drop 默认集是全局的，写成白名单优先更可预测）。
+        if keep_prefix:
+            allowed = any(e["name"].startswith(p) for p in keep_prefix)
+            hit = not allowed
         (gone if hit else keep).append(e)
 
     out = bytearray(buf[:HEADER_LEN])

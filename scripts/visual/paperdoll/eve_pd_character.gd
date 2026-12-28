@@ -35,6 +35,8 @@ var _cloth_debug := false
 var _atlases: Dictionary = {} # diffuse, specular, normal, mask -> ImageTexture
 var _rebuild_gen := 0
 var _rebuild_queued := false
+## 同一进程内复用烘焙结果：大厅每次重进都会重新实例化角色，但图集只由 DNA 决定。
+static var _atlas_cache: Dictionary = {}
 
 
 func _ready() -> void:
@@ -263,10 +265,14 @@ func rebuild() -> void:
 	var my_gen := _rebuild_gen
 
 	_active_modifiers = EvePdRules.resolve_active_modifiers(gender, _modifiers, auto_fill_nude)
-	var steps := EvePdRules.build_all_composite_steps(gender, _active_modifiers, hair_darkness)
-	var baked := await _compositor.bake_all(steps, atlas_size, mask_size)
-	if my_gen != _rebuild_gen or baked.is_empty():
-		return
+	var cache_key := [gender, hair_darkness, auto_fill_nude, atlas_size, mask_size, JSON.stringify(_modifiers)]
+	var baked: Dictionary = _atlas_cache.get(cache_key, {})
+	if baked.is_empty():
+		var steps := EvePdRules.build_all_composite_steps(gender, _active_modifiers, hair_darkness)
+		baked = await _compositor.bake_all(steps, atlas_size, mask_size)
+		if my_gen != _rebuild_gen or baked.is_empty():
+			return
+		_atlas_cache[cache_key] = baked
 	_atlases = baked
 	_rebuild_skeleton()
 	_rebuild_meshes()

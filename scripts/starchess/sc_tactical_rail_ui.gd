@@ -252,11 +252,9 @@ func _init() -> void:
 	size = BASE
 	setup_tips()
 	if not _title_font:
-		var fallback: SystemFont = SystemFont.new()
-		fallback.font_names = ["Noto Sans CJK SC","Microsoft YaHei UI","PingFang SC","sans-serif"]
-		fallback.font_weight = 700
 		_title_font = FontVariation.new()
 		_title_font.base_font = BOLD
+		_title_font.fallbacks = [REGULAR]
 		_title_font.variation_transform = Transform2D(Vector2(.93, 0), Vector2.DOWN, Vector2.ZERO)
 		_title_font.spacing_glyph = 1
 		_title_font.opentype_features = {"tnum": 1}

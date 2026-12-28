@@ -11,7 +11,7 @@
 
 | 项 | 版本 / 说明 |
 |---|---|
-| 引擎 | Godot **4.7.2**（导出模板需与引擎同号） |
+| 引擎 | Godot **4.8**（导出模板需与引擎同号） |
 | 语言 | GDScript |
 | 桌面端 | Windows（单文件 exe） |
 | 移动端 | Android（arm64-v8a） |
@@ -43,7 +43,7 @@
 
 ## 如何运行 / 构建
 
-1. 安装 [Godot 4.7.2](https://godotengine.org/)。
+1. 安装 [Godot 4.8](https://godotengine.org/)。
 2. 用 Godot 打开本仓库根目录（`project.godot`）。
 3. 编辑器内按 **F5** 直接运行；或 **项目 → 导出** 选择 Windows / Android 预设。
 4. Android 导出需在 `export_presets.cfg` 填入自己的 keystore 与签名口令（仓库内已**移除**示例签名配置，避免密钥泄露）。
@@ -69,7 +69,7 @@ export_presets.cfg  导出预设（不含签名密钥）
 统一入口（CI 用的也是它）：
 
 ```bash
-GODOT_BIN=/path/to/Godot_v4.7.2-stable_win64_console.exe tools/run_verifies.sh
+GODOT_BIN=/path/to/Godot_v4.8-stable_win64_console.exe tools/run_verifies.sh
 ```
 
 不设 `GODOT_BIN` 时，脚本会在 `PATH` 中查找 `godot` / `godot4` 等可执行文件。

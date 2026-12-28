@@ -74,8 +74,11 @@ const STAR_CHESS_MODE_ID := "starchess"
 const STAR_CHESS_STD_ID := "starchess_std"
 const STAR_CHESS_CODEX_ID := "starchess_codex"
 const STAR_CHESS_SCENE := "res://scenes/starchess/sc_lobby.tscn"
-const STAR_CONTEXT := preload("res://scripts/starchess/sc_context.gd")
-const SC_CODEX_SCRIPT := preload("res://scripts/starchess/sc_codex.gd")
+## 星舰万象棋 / 图鉴相关脚本体积大，改为使用时 load（preload 会在主菜单脚本编译前
+## 把整套星舰数据表与 PaperDoll 依赖一并编译，实测让启动多卡 4 秒左右）。
+const STAR_CONTEXT_PATH := "res://scripts/starchess/sc_context.gd"
+const SC_CODEX_PATH := "res://scripts/starchess/sc_codex.gd"
+const SHIP_CODEX_PATH := "res://scripts/ui/eve_ship_codex.gd"
 const MENU_STARS := preload("res://assets/backgrounds/stars_layer_1920x1080.png")
 ## 开场剧情场景（**只在第一次玩时**经过它，见 `_on_start_pressed`）
 const INTRO_SCENE := "res://scenes/intro_scene.tscn"
@@ -104,7 +107,6 @@ const STORE := preload("res://scripts/core/eve_settings_store.gd")
 ## ★ 2026-10-10 i18n：文案取词入口（见 eve_text.gd 顶注）。
 const T := preload("res://scripts/core/eve_text.gd")
 ## ★ 2026-10-28 舰船图鉴：全屏浮层（见 `scripts/ui/eve_ship_codex.gd` 顶注）。
-const CODEX_SCRIPT := preload("res://scripts/ui/eve_ship_codex.gd")
 const SHIP_DB := preload("res://scripts/core/eve_ship_database.gd")
 ## 对局存档（`user://run.cfg`）—— 「继续上局」入口靠它判断有没有档。
 const RUN_STORE := preload("res://scripts/core/eve_run_store.gd")
@@ -977,24 +979,6 @@ class Motion:
 		tween.tween_property(c, "modulate:a", 0., .31).set_delay(delay)
 
 
-# These shared overlays normally hide themselves. Keep their menu animation
-# local and expose the new open state as soon as the close action fires.
-class MenuCodex extends CODEX_SCRIPT:
-	func open() -> void:
-		if not is_open():
-			EveUiAudio.play("window.detail")
-		Motion.panel(self, true, 0., Vector2(.95,.89))
-		super.open()
-
-	func close() -> void:
-		if is_open():
-			EveUiAudio.play("window.close")
-		Motion.panel(self, false, 0., Vector2(.95,.89))
-
-	func is_open() -> bool:
-		return Motion.presented(self)
-
-
 class MenuUpdate extends UPDATE_PANEL:
 	func open() -> void:
 		Motion.panel(self, true, 0., Vector2(.94,.88))
@@ -1033,7 +1017,9 @@ func _depart(target: String) -> void:
 			Motion.leave(c, Vector2(0,96), 0.)
 	var sweep := create_tween()
 	sweep.tween_interval(.28)
-	sweep.tween_callback(STAR_CONTEXT.transition.bind(self, target, .45))
+	var star_context := load(STAR_CONTEXT_PATH) as Script
+	if star_context != null:
+		sweep.tween_callback(star_context.transition.bind(self, target, .45))
 
 
 func _build_brand() -> void:
@@ -1450,8 +1436,9 @@ func _build_credits_panel() -> void:
 			"b": [
 				"代码：GNU GPL v3（Copyright © 2026 xshynews）。",
 				"美术 / 音频素材：归 Fenris Creations 及原作者所有，非本项目许可证覆盖范围。",
-				"字体：思源黑体（Source Han Sans，© 2014–2025 Adobe）采用 SIL Open Font License 1.1，"
-						+ "可免费商用。分发须附版权声明及许可全文。",
+				"字体：星舰黑体（Xingjian Sans SC）由思源黑体（Source Han Sans SC 2.005，© 2014–2025 Adobe）"
+						+ "裁剪并按 SIL OFL 1.1 要求更名；可免费商用，分发须附版权声明及许可全文"
+						+ "（assets/fonts/XingjianSansSC-LICENSE.txt）。",
 			],
 		},
 	]
@@ -1840,7 +1827,10 @@ func _open_codex() -> void:
 		_open_sc_codex()
 		return
 	if _codex == null:
-		_codex = MenuCodex.new()
+		var codex_script := load(SHIP_CODEX_PATH) as Script
+		if codex_script == null:
+			return
+		_codex = codex_script.new()
 		_codex.name = "ShipCodex"
 		add_child(_codex)
 		_codex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1850,7 +1840,10 @@ func _open_codex() -> void:
 func _open_sc_codex() -> void:
 	if is_instance_valid(_sc_codex):
 		return
-	_sc_codex = SC_CODEX_SCRIPT.open_overlay(self)
+	var codex_script := load(SC_CODEX_PATH) as Script
+	if codex_script == null or not codex_script.has_method(&"open_overlay"):
+		return
+	_sc_codex = codex_script.call(&"open_overlay", self)
 	_sc_codex.name = "StarChessCodex"
 
 

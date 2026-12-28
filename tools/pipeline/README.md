@@ -71,6 +71,23 @@
 | `eve_neb.py` | 官方星云立方体（BC6H）→ 2:1 等距柱状天空盒 | `assets/backgrounds/*-4096.png` |
 | `eve_audio_index.py` | 解析 `resfileindex.txt`，建音频资源映射 | 音频解包索引 |
 
+### 立绘抠图（alpha）产线
+
+顺序：`fetch_official.py` → `off_cut_all.py`（内部调 `cut_models.py`）。
+**全部 52 张立绘都是这条线出的，不要另写一套阈值法。**
+
+- **模型不进仓库**（许可原因）。首次需自行下载 `isnet-general-use.onnx` 放到 `<WORK>/_models/`；
+  `WORK` 见 `paths.local.json`（默认 `<仓库根>/.pipeline_work`，本机是 `C:/godot/_export`）。
+- ⛔ 官方 `images.evetech.net/types/<id>/render` **只回 JPEG**，`Accept: image/png|webp|avif` 全部无效，
+  存成 `.png` 只是改了后缀。原生最大 **512**，`size=1024` 是插值放大，`size=2048` 直接 400。
+- `off_cut_all.py` 关键参数（改前先读代码）：
+  `thr=0.5` → 只留最大连通域 → floodFill 填洞 → bbox 外扩 5%
+  → **`al[hard==0]=0`（硬边外杂散 alpha 清零 —— 这步决定"糊不糊光晕"）**
+  → `GaussianBlur σ=1.2` → 重映射 `(al-0.08)/0.84`
+  → **面积归一化 `TARGET=0.22`**（`sc=sqrt(0.22·512²/fg_px)`，上限 `0.94·CANVAS/max(ch,cw)`）→ 居中贴 512。
+- ⛔ **别用「亮度/细节能量阈值」抠**：星云亮度 100~180 与船体 40~110 区间重叠；
+  且羽化一旦扩散到 mask 外侧（外侧就是星云 RGB），必定糊出一圈蓝雾，去色边只能减轻不能消除。
+
 ## ⚠️ 已知缺口
 
 - `eve_background_library.gd` 注释里提到的 `_eve_neb.py` / `_eve_neb_gallery.py` /

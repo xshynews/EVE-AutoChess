@@ -178,6 +178,7 @@ CREDITS_MUSIC_2,"The version used here was rearranged to fit the game length and
 CREDITS_H_LICENSE,Open-source License · LICENSE,开源许可 · LICENSE
 CREDITS_LICENSE_1,Code: GNU GPL v3 (Copyright © 2026 xshynews).,代码：GNU GPL v3（Copyright © 2026 xshynews）。
 CREDITS_LICENSE_2,Art / audio assets: property of Fenris Creations and the original authors; not covered by this project's license.,美术 / 音频素材：归 Fenris Creations 及原作者所有，非本项目许可证覆盖范围。
+CREDITS_LICENSE_3,"Fonts: Xingjian Sans SC is a subset of Source Han Sans SC 2.005 (© 2014–2025 Adobe), renamed under the SIL OFL 1.1 Reserved Font Name rule. Free for commercial use; the license text is bundled with the game.",字体：星舰黑体（Xingjian Sans SC）由思源黑体（Source Han Sans SC 2.005，© 2014–2025 Adobe）裁剪并按 SIL OFL 1.1 要求更名；可免费商用，分发须附版权声明及许可全文（assets/fonts/XingjianSansSC-LICENSE.txt）。
 SET_GROUP_AUDIO,Audio  AUDIO,音频  AUDIO
 SET_GROUP_DISPLAY,Display  DISPLAY,显示  DISPLAY
 SET_GROUP_INTERFACE,Interface  INTERFACE,界面  INTERFACE
