@@ -425,6 +425,7 @@ func _ready() -> void:
 	audio = AUDIO_SCRIPT.new()
 	audio.name = "Audio"
 	add_child(audio)
+	audio.enable_skill_audio()
 
 	# HUD（CanvasLayer 保证浮在 3D 之上）
 	var layer := CanvasLayer.new()
@@ -1406,6 +1407,8 @@ func _process(delta: float) -> void:
 	# [versus] round clock runs in every phase (prep time counts too)
 	_versus_tick(delta)
 	_versus_net_tick()
+	if run.phase == EveRunState.Phase.BATTLE and (_paused or (_vawait_start and not _vstarted)):
+		audio.advance_skills(0, time_scale, true)
 	# ⚠️ 暂停 = **整个推进停摆**，不只是战斗 sim：
 	#    准备阶段的倒计时（`hud.tick_stage`）也必须停 ——
 	#    否则「暂停了 30 秒，回来发现准备时间没了、自动开战了」，
@@ -1434,6 +1437,7 @@ func _process(delta: float) -> void:
 			#   搬进战斗阶段模块；顶条倒计时与读秒音是 PREP/BATTLE **共用**的，留在分派器。
 			#   ⚠️ `_paused` 已在函数开头统一拦掉，这里不用再判一次。
 			_battle_phase.tick(delta * time_scale)
+			audio.advance_skills(delta, time_scale, false)
 			hud.tick_stage(delta)
 			_tick_countdown_sfx()
 
@@ -1581,6 +1585,12 @@ func _on_offers_changed() -> void:
 
 
 func _on_phase_changed(phase: int) -> void:
+	if phase != EveRunState.Phase.BATTLE:
+		arena.battle_fx.clear_skills()
+		audio.skills.stop_all()
+	else:
+		for ship in _own_ships + _enemy_ships:
+			audio.skills.prepare(String(ship.ship_key))
 	# 阶段名由 begin_prep / start_battle / 结算各自设置（它们更清楚上下文），
 	# 这里只兜一件事：战斗结束的那一帧把「开战」按钮收回来。
 	if phase == EveRunState.Phase.BATTLE:
@@ -1617,34 +1627,23 @@ func _on_phase_changed(phase: int) -> void:
 	#    还会设 HUD 文案，但声音只在这里发一次 —— 否则「开战」会响两遍
 	#    （一次来自这里、一次来自 start_battle 自己的提示音）。
 	audio.play_phase(phase)
-	# ★ 2026-10-10：守卫边境的 BGM 改成**按节点分段**，不再按准备/交战分曲。
-	#
-	# ⚠️ 为什么要这么改：准备→交战→结算**每个节点都要走一遍**，按阶段切曲
-	#    意味着每回合都交叉淡入淡出两次（1.2s × 2），一场 15 节点淡 30 次 ——
-	#    听感是「音乐一直在找方向」。分段后整局只在第 11 个节点换一次曲。
 	match phase:
-		EveRunState.Phase.PREP, EveRunState.Phase.BATTLE, EveRunState.Phase.RESOLVE:
-			audio.play_music(_round_music())
-		_:
-			audio.play_music("")
-
-
-## 守卫边境的 BGM 分段节点（前 10 个节点一段，第 11 起是终局段）。
-##
-## ⚠️ 写死成常量而不是由 `EveNodeTable.TOTAL` 算：分段点是**设计值**
-##    （用户 2026-10-10 定），改它要连音源一起换，不是「节点数变了就跟着变」。
-const MUSIC_ROUND_SPLIT := 10
-
-
-## 按**当前节点**选 BGM 逻辑名（逻辑名 = 文件名去掉末尾 `_NN`，见 `EveAudio._scan_dir`）：
-##    节点 1~10   → `"border"`        （`border_01.ogg`，80s 无缝循环）
-##    节点 11~15  → `"border_final"`  （`border_final_01.ogg`，96s 无缝循环）
-##
-## ⚠️ 判据用 `run.node_index`（唯一真相源）而不是自己数阶段：
-##    `EveRunState.advance()` 先 `node_index += 1` 再发 `phase_changed`，
-##    所以这里读到的**已经是新节点**，第 11 节点那一帧就换曲。
-func _round_music() -> String:
-	return "border" if run.node_index <= MUSIC_ROUND_SPLIT else "border_final"
+		EveRunState.Phase.PREP:
+			if versus != null and versus.round_kind() == EveMatchState.RoundKind.CAROUSEL:
+				# 选完事件会再次发 PREP，随后等房主推进，无战斗。
+				audio.play_music("draft" if _prep_phase.versus_event else "staging")
+			elif versus == null and EveNodeTable.is_event(run.node_index):
+				audio.play_music("draft")
+			else:
+				audio.play_music("prep")
+		EveRunState.Phase.BATTLE:
+			# 联机不推进单机节点，以房间阶段为准。
+			var late := run.node_index > 10 if versus == null else versus.stage == EveMatchState.TOTAL_STAGES
+			audio.enter_combat(late)
+		EveRunState.Phase.RESOLVE:
+			audio.resolve_music()
+		EveRunState.Phase.ENDING:
+			audio.resolve_music("victory" if run.ending == EveRunState.Ending.CLEARED else "defeat")
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -1901,7 +1900,7 @@ func restart_run() -> void:
 	arena.fx_clear()
 	# 阶段 D④：音频也要收干净 —— 不清的话上一局的爆炸音会飘进新一局的布阵台，
 	# 而且 `_last_tick_second` 会跨局残留（新一局第一次滴答被误判为「没变」）。
-	audio.stop_all()
+	audio.stop_all(true)
 	audio.reset_stats()
 	_last_tick_second = -1
 	arena.end_battle_shot()
@@ -2084,7 +2083,8 @@ func debug_fast_forward_battle(seconds: float) -> void:
 	# ⚠️ 快进时把 `seconds` 当 delta 传：一次调用跑完了 `seconds` 秒的模拟，
 	#    限速闸门就应按「这段时间的总可转角」放行，否则快进后舰艏会滞后于
 	#    已经跑完的几百帧（验收脚本拿到的是"半路姿态"）。这是**有意的**。
-	arena.sync_ships(sim.ships, seconds)
+	arena.sync_combat(sim, seconds, 1.)
+	audio.skills.advance(seconds,1.,false,true)
 
 
 ## 跳过结算等待（验收脚本用）。
@@ -2999,6 +2999,7 @@ func _versus_finish() -> void:
 			return bool(a["alive"])
 		return int(a["hp"]) > int(b["hp"]))
 	if not rows.is_empty():
+		audio.resolve_music("defeat" if bool(rows[0]["is_ai"]) else "victory")
 		EveUiAudio.play("run.defeat" if bool(rows[0]["is_ai"]) else "run.victory")
 	var line := ""
 	for i in rows.size():
@@ -3791,6 +3792,7 @@ func _start_relay_transport() -> void:
 ##   · 房主：等对端 ENet 连上（≤ `VERSUS_START_GRACE_MS`）就发 START；
 ##   · 加入方：等房主广播的 START；隧道/中继里房主可能还没点开始 ⇒ 每秒重连。
 func _begin_versus_wait() -> void:
+	audio.play_music("staging")
 	if _vhost:
 		_set_wait_text("等待玩家接入…")
 		print("[versus] 房主：等对端 ENet 连上（最多 %d ms）后开赛" % VERSUS_START_GRACE_MS)

@@ -90,6 +90,7 @@ uniform float emissive_energy : hint_range(0.0, 8.0) = 1.0;
 
 #include "res://scripts/visual/ship_hull_ramp.gdshaderinc"
 #include "res://scripts/visual/fx_hull_destruction.gdshaderinc"
+instance uniform float skill_albedo_gain = 1.0;
 
 void vertex() {
 	death_local = (VERTEX - death_center) / max(death_extent, vec3(0.001));
@@ -104,7 +105,7 @@ void fragment() {
 	if (albedo_lift > 1.0005 || albedo_gain != 1.0) {
 		alb = pow(alb, vec3(1.0 / max(albedo_lift, 0.0001))) * albedo_gain;
 	}
-	ALBEDO = alb;
+	ALBEDO = alb * skill_albedo_gain;
 	METALLIC = eve_metal_ramp(spec);
 	ROUGHNESS = eve_roughness(spec, r_white, r_gold);
 

@@ -109,6 +109,22 @@ static func integrate_body(body: Body, acceleration: Vector3, dt: float,
 
 # ---------------------------------------------------------------- 姿态求解
 
+## Board movement operates on a seconds-long engagement. The free-flight drag
+## time constant (mass * agility / friction, up to 560 s) is much longer.
+## A damped arrival preserves speed bonuses and a little inertia without orbiting.
+static func fly_to_station(body: Body, station: Vector3, boost: float, dt: float) -> void:
+	var offset := station - body.position
+	offset.y = 0.0
+	var speed := body.max_speed * body.speed_fraction * boost
+	var cruise := (offset * 2.2).limit_length(speed)
+	var previous := body.velocity
+	body.velocity = previous.lerp(cruise, 1.0 - exp(-9.0 * dt))
+	body.velocity.y = 0.0
+	body.acceleration = (body.velocity - previous) / dt
+	body.previous_position = body.position
+	body.position += body.velocity * dt
+
+
 ## 直线接近目标点（返回所需加速度方向与大小）
 ##
 ## ⚠️ 关键点：这里必须按距离**缩放推力比例**，不能无脑给满推力。

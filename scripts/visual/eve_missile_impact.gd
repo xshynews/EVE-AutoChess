@@ -158,6 +158,7 @@ func configure(rng: RandomNumberGenerator) -> void:
 		lobe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var mat := ShaderMaterial.new()
 		mat.shader = VOLUME_SHADER
+		mat.set_shader_parameter("energy", 1.)
 		mat.set_shader_parameter("atlas", FIRE_ATLAS)
 		mat.set_shader_parameter("flow_atlas", FIRE_FLOW)
 		mat.set_shader_parameter("seed", rng.randf() * TAU)

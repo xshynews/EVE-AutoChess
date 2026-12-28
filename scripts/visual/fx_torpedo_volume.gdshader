@@ -9,6 +9,7 @@ uniform float age = 0.0;
 uniform float seed = 0.0;
 uniform float delay = 0.075;
 uniform float lifetime = 0.55;
+uniform float energy = 1.0;
 void vertex() {
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
 		INV_VIEW_MATRIX[0] * length(MODEL_MATRIX[0].xyz),
@@ -40,6 +41,6 @@ void fragment() {
 	vec3 light = mix(vec3(0.025, 0.13, 0.50), vec3(0.95, 0.48, 0.07), smoothstep(0.15, 0.85, heat));
 	light = mix(light, vec3(1.1, 1.05, 0.70), smoothstep(0.92, 1.0, heat));
 	float envelope = smoothstep(0.0, 0.018, t) * (1.0 - smoothstep(0.18, 0.85, k));
-	ALBEDO = light * pow(heat, 1.6) * coverage * envelope * 0.60 * alive;
+	ALBEDO = light * pow(heat, 1.6) * coverage * envelope * 0.60 * alive * energy;
 	ALPHA = 1.0;
 }

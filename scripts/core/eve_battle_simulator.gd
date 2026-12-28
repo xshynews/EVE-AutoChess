@@ -8,11 +8,16 @@ class_name EveBattleSimulator
 ##
 ## 变更清单（初版）：
 ##   - 固定 30Hz 步进
-##   - 自动索敌（就近目标 + 射程优先）
+##   - 按职责保持战线，分配可达目标，保留已建立的锁定
 ##   - 锁定流程（锁定时间由扫描分辨率与信号半径决定）
-##   - 开火判定（角速度驱动命中率）
+##   - 开火判定（武器射程、吨位差与规避）
 ##   - 电容管理（激光炮耗电，干涸后停修理）
 ##   - 战斗日志输出（供 HUD 消费）
+
+signal battle_reset
+signal skill_event(event: Dictionary)
+const CombatSkills := preload("res://scripts/core/eve_combat_skills.gd")
+var skills := CombatSkills.new(self)
 
 signal unit_destroyed(ship: EveShip)
 signal shot_fired(attacker: EveShip, target: EveShip, hit: bool, quality: int, damage: float)
@@ -30,68 +35,23 @@ const CIDS := preload("res://scripts/core/eve_combat_ids.gd")
 # Visible homing salvos: snapshot application/rolls at launch; apply to current
 # HP on arrival. Dead sources do not recall rounds; dead targets cancel rounds.
 var _pending_missiles: Array[Dictionary] = []
+var _fortress_state: Array = []
+var _fortress_idle_since := 0
 var _next_flight_id := 0
-const MAX_TICKS := 30 * 180   ## 最长 180 秒，超时判平
-##
-## 为什么是 180 秒而不是 120 秒：
-##   实测一局 5v6 在 120 秒时只打完约 2 艘船 —— 因为接敌本身要 15~30 秒，
-##   加上锁定 3.5 秒、命中率 ~43%、抗性削减 35%，
-##   实际有效 DPS 远低于账面。180 秒对应「接敌 + 两轮集火」的完整节奏，
-##   也是玩家能接受的自走棋单回合时长上限。
-##
-## ★ 2026-10-01 起：**超时一律判负**（原来是按剩余总血量判胜负）。
-##   配合【火力渐增】一起看 —— 后者的目的因此变得更单纯：
-##   不是"保证比分出高低"，而是**给玩家在时限内清场的机会**。
-##   （时限本身来自节点表：遭遇 45s / 精英 55s / BOSS 70s。）
-
-## 火力渐增（sudden death）起始时间与最大倍率
-##
-## 实测调参记录（5v5 镜像局）：
-##   START=90s / MAX=4x  -> 102.6s 首杀，180s 收尾时剩 3v1（胜负明确，但仍超时）
-##   START=75s / MAX=5x  -> 首杀提前到 ~85s，能在 180s 内彻底打完
-##
-## 取 75s 的理由：前 75 秒足够展示接敌/锁定/走位等战术行为，
-## 之后进入收尾，既不浪费观众耐心，也保证结局由中盘优势决定。
-##
-## ⚠️ 2026-09-20（阶段 A）改为**按本场时限的比例**，不再写死绝对秒数。
-##    原因：节点的战斗时限来自节点表（遭遇战 45s / 精英 55s / BOSS 70s），
-##    写死的 75s 起点在这些时限下永远不会触发，"火力渐增保证收尾"这一层保护
-##    就整个失效了。
-## 改成比例后：不论时限多长，前 X% 是正常的 EVE 战斗节奏，剩下线性放大到 5 倍。
-##
-## ★ 2026-10-01：超时改成"一律判负"之后，这一层的作用变成
-##    **给玩家一个在时限内清场的机会** —— 没有它，45 秒里连两轮集火都打不完，
-##    每一局都会超时判负。
-##
-## ★★ 2026-10-31（用户：「TTK 要缩短，指的是舰队对轰时间」）：
-##    0.60 → **0.45** —— 渐增提前到时限的 45% 开始。
-##    为什么不是继续加伤害：实测伤害再 ×1.6，联机 6v6 只从 39.8s 降到 34.1s，
-##    单机 N8 完全不动（30.1s → 30.3s）。真正的杠杆是「什么时候开始加速」，
-##    不是「加速到多少」。遭遇战 45s ⇒ 20.2s 开始涨（原 27s）。
-##    ⚠️ 代价：前 45% 之外都是"非正常"节奏，观感上后半场更短。
-##    这是用户明确取舍过的一侧（要快），⛔ 别为了"好看"调回去。
-const SUDDEN_DEATH_FRACTION := 0.45  ## 时限的前 45% 正常打，之后开始放大
-const SUDDEN_DEATH_MAX_MULT := 5.0   ## 到时限时伤害放大到 5 倍
-
-## ★ 2026-10-01：去掉「时限耗尽判负」之后，**收敛由火力渐增保证** ——
-##   过了时限，伤害在 5 倍基础上继续涨（每秒 +OVERTIME_RAMP），封顶
-##   SUDDEN_DEATH_HARD_CAP。血量有限而倍率无上限 ⇒ 必然在有限时间内分出胜负。
-const OVERTIME_RAMP := 0.75          ## 超时后每秒再多涨多少倍
+# Campaign/versus clocks still own the deadline. A long clock must not delay cleanup.
+const MAX_TICKS := 30 * 180
+# More simultaneous weapons now reach the line. Leave room for one full
+# skill wave before the late ramp. Scale oversized guns against lighter targets.
+const DAMAGE_SCALE := .64
+const BASIC_DPS_FRACTION := .085
+const CLASH_SECONDS := 21.0
+const CLEANUP_SECONDS := 41.0
+const SUDDEN_DEATH_MAX_MULT := 5.0
+const OVERTIME_RAMP := 0.4
 const SUDDEN_DEATH_HARD_CAP := 20.0
-
-## 安全网：极端情况（理论上到不了）下强制收尾，避免一场战斗永远不结束。
-## 按**剩余总血量**判 —— 这时候确实谁也打不死谁，比"一律判负"讲道理。
 const HARD_STOP_MULT := 3.0
 
-## ★★ 时限换算 —— **全工程唯一**把 max_ticks 换成秒的地方。
-##
-## ⚠️ 2026-10-01 修了一个真 bug：超时判定原来写 `tick >= max_ticks`，
-##    而 `tick` 是**按帧累加**的（`_advance_one_tick` 里 `tick += 1`），
-##    `elapsed` 才是**按秒累加**的。两者只在 30fps 时相等 ——
-##    60fps 下 tick 跑到 1350 只用了约 22 秒，顶条（按 elapsed 显示）
-##    却还剩 23 秒 ⇒ 玩家看到「还剩 20 多秒却判我超时」。
-##
-##    ⛔ 判定**必须**用秒（本函数），不许再用 tick —— 帧率一变就错位。
+
 func time_limit_seconds() -> float:
 	return float(max_ticks) / TICK_RATE
 
@@ -102,23 +62,12 @@ var max_ticks: int = MAX_TICKS
 
 ## 设置本场战斗时限（秒）。由 EveBattleScene 在开打前按节点表调用。
 ##
-## ⚠️ 下限 10 秒：时限太短会让「接敌」都跑不完，
-##    结果变成两队在射程外站桩 —— 那不是"快"而是"坏"。
+## 最短保留十秒供第一波技能结算。
 func set_time_limit(seconds: float) -> void:
 	max_ticks = maxi(int(10.0 * TICK_RATE), int(seconds * TICK_RATE))
 
 
-## ★ 2026-11-07（新手模式）：「这一场没有时限」。
-##
-## [WHY] 只把顶条倒计时藏起来是不够的 —— 本类还有两道**按时间**的收束：
-##   ① `damage_multiplier()`：时限的 45% 起火力渐增（这是**收敛保证**，保留）；
-##   ② `_check_outcome()` 的 `HARD_STOP_MULT` 安全网：到 3 倍时限还没分出胜负
-##      就按剩余血量强制收场。
-##   新手模式的口径是「只有战场上分出胜负才结束」，所以 ② 必须关掉；
-##   ① 保留（它只放大伤害，不结束战斗，否则两队可能在射程外干瞪眼几分钟）。
-##
-## ⚠️ `set_time_limit()` 仍要照常调用 —— 火力渐增的曲线基准是它，
-##    关掉它会让渐增从第 0 秒就开始（战斗变成一开场就 5 倍伤害）。
+## 新手模式关闭硬判，保留加速收尾。
 var no_timeout: bool = false
 
 
@@ -131,29 +80,22 @@ func set_ai_level(level: int) -> void:
 	ai_level = clampi(level, 0, 3)
 
 
-## 当前时间点的伤害倍率（供 _fire_once 使用）
-##
-## 设计意图：时限的前 `SUDDEN_DEATH_FRACTION`（当前 45%）是完全正常的 EVE
-## 战斗节奏（接敌 / 锁定 / 试探），让玩家看清各船的表现；之后进入「加速收尾」，
-## 把伤害放大，**让清场这件事在时限内变得可能**。
-## ⚠️ 注释里**不写死百分数**：这个值调过两次（0.60 → 0.45），
-##    写死的地方全都在下次调参时变成了假话。
-##
-## ★ 2026-10-01（第二次改）：**超时不再判负**（用户：「自走棋就该打到被击毁」）。
-##   这一层于是回到它本来的职责：**保证战斗收敛** ——
-##   时限后伤害继续涨（5 → 20 倍），双方血量有限 ⇒ 必然分出胜负。
+func escalation_start() -> float:
+	return CLASH_SECONDS
+
+
+## 武器和技能共用一条曲线。先让第一波技能和后勤完成，再逐步压过持续修理。
 func damage_multiplier() -> float:
-	var limit := time_limit_seconds()
-	var start := limit * SUDDEN_DEATH_FRACTION
+	var start := escalation_start()
+	var end := CLEANUP_SECONDS
 	if elapsed <= start:
 		return 1.0
-	var span := maxf(1.0, limit - start)
-	var t := clampf((elapsed - start) / span, 0.0, 1.0)
-	if elapsed <= limit:
+	if elapsed < end:
+		var t := smoothstep(start, end, elapsed)
 		return lerpf(1.0, SUDDEN_DEATH_MAX_MULT, t)
-	# ★ 过了时限**继续涨**（不封顶意义上）⇒ 战斗必然收敛，不需要硬判负。
-	return minf(SUDDEN_DEATH_MAX_MULT + (elapsed - limit) * OVERTIME_RAMP,
+	return minf(SUDDEN_DEATH_MAX_MULT + (elapsed - end) * OVERTIME_RAMP,
 			SUDDEN_DEATH_HARD_CAP)
+
 
 ## 战斗日志（HUD 消费）
 ##
@@ -182,7 +124,6 @@ var tick: int = 0
 var finished: bool = false
 var winner_team: int = -1
 var log_entries: Array[LogEntry] = []
-var _next_target_refresh: float = 0.0
 var _ship_by_id: Dictionary = {}
 
 ## ★★ 2026-10-10（审查 #4）：**战斗随机数由模拟器自持**。
@@ -204,14 +145,58 @@ var _accum: float = 0.0
 ## 越补越卡）。超出部分**丢弃**：宁可战斗慢一点，也不要卡成雪球。
 const MAX_TICKS_PER_STEP := 8
 const _STEP_EPS := 1e-6
+const SC_RETARGET_LOCK_SEC := 0.35
+const SC_BASIC_WINDUP_SEC := 0.16
+
+
+class SCPacing:
+	var sc_retarget_timer := 0.0
+	var sc_basic_windup := 0.0
+	var sc_basic_target_id := -1
+	var sc_skill_windup := 0.0
+	var last_target_id := -1
+	var retarget_count := 0
+	var first_attack_at := -1.0
+	var first_skill_at := -1.0
+
+	func cancel_basic() -> void:
+		sc_basic_windup = 0.0
+		sc_basic_target_id = -1
+
+	func cancel_windups() -> void:
+		cancel_basic()
+		sc_skill_windup = 0.0
+
+	func clear_pending() -> void:
+		cancel_windups()
+		sc_retarget_timer = 0.0
+
+
+# Retain battle diagnostics through skills.clear() at the finish. Summons join lazily.
+var sc_pacing: Dictionary[int, SCPacing] = {}
+
+
+func sc_pacing_for(ship: EveShip) -> SCPacing:
+	if not ship.has_meta(&"sc_pacing"):
+		return null
+	var pace: SCPacing = sc_pacing.get(ship.id)
+	if pace == null:
+		pace = SCPacing.new()
+		sc_pacing[ship.id] = pace
+	return pace
+
 
 ## 索敌/开火的分频调度（借鉴参考实现：不同系统跑不同频率）
-const TARGET_REFRESH_INTERVAL := 5.0 / TICK_RATE   ## 每 5 tick
-const LOCK_REFRESH_INTERVAL := 5.0 / TICK_RATE
+const TARGET_REFRESH_TICKS := 5
 
 
 func setup(own_ships: Array[EveShip], enemy_ships: Array[EveShip]) -> void:
+	skills.clear()
+	sc_pacing.clear()
+	battle_reset.emit()
 	_pending_missiles.clear()
+	_fortress_state.clear()
+	_fortress_idle_since = 0
 	_next_flight_id = 0
 	ships.clear()
 	_ship_by_id.clear()
@@ -221,15 +206,12 @@ func setup(own_ships: Array[EveShip], enemy_ships: Array[EveShip]) -> void:
 	finished = false
 	winner_team = -1
 	_accum = 0.0
-	_next_target_refresh = 0.0
 	_target_switches = 0
 	# ★ 2026-10-27：阵型/集火状态也要重置 —— 复用同一个模拟器重开一局时，
 	#   上一场的旗舰与集火目标会**静默地留在身上**（新船 id 恰好撞上就串味）。
 	_flagship.clear()
 	_focus_target.clear()
-	# ★ 2026-10-28：站位方位也要重置（见 `_station_dir`）。
-	_station_dir.clear()
-	_station_x.clear()
+	_stations.clear()
 	# 时限回到默认（180s），由调用方决定是否用 set_time_limit() 收窄。
 	# ⚠️ 必须在这里重置而不是依赖新实例 —— 复用同一个模拟器重开一局时，
 	#    上一场的时限会静默地留在身上。
@@ -241,6 +223,16 @@ func setup(own_ships: Array[EveShip], enemy_ships: Array[EveShip]) -> void:
 		ships.append(s)
 	for s in ships:
 		_ship_by_id[s.id] = s
+		# Spread up to twelve opening volleys over half a cycle. Stride
+		# seven visits all thirteen offsets before repeating, without RNG.
+		s.weapon_timer = s.weapon_cycle * (0.25 + 0.5 * float((s.id * 7) % 13) / 13.0)
+		s.last_fire_at = -999.0
+		s.recovery_scale = 1.0
+		s.target_id = -1
+		s.locked = false
+		s.lock_elapsed = 0.0
+	skills = CombatSkills.new(self)
+	skills.reset()
 
 	_log(&"system", "战斗开始：%d v %d" % [own_ships.size(), enemy_ships.size()])
 
@@ -327,48 +319,37 @@ func run_seconds(seconds: float) -> void:
 func _advance_one_tick(dt: float) -> void:
 	elapsed += dt
 	tick += 1
+	# Advance existing locks before any contact or target refresh can start a new one.
+	for id: int in sc_pacing:
+		var pace := sc_pacing[id]
+		if pace.sc_retarget_timer > 0.0:
+			pace.sc_retarget_timer = maxf(0.0, pace.sc_retarget_timer - dt)
+	skills.before_tick(dt)
 
 	# --- 1. 索敌（分频：每 5 tick） ---
-	if elapsed >= _next_target_refresh:
-		_next_target_refresh = elapsed + TARGET_REFRESH_INTERVAL
+	if tick == 1:
+		_plan_stations()
+	if (tick - 1) % TARGET_REFRESH_TICKS == 0:
 		_refresh_targets()
 
 	# --- 2. 电容 + 修理 ---
+	var recovery := 1.0 - .65 * smoothstep(CLASH_SECONDS, CLEANUP_SECONDS, elapsed)
 	for ship in ships:
 		if not ship.alive:
 			continue
+		ship.recovery_scale = recovery * (1. + float(ship.skill_memory.get("mods",{}).get("recovery",0.)))
 		_update_capacitor(ship, dt)
 		EveCombatCore.repair(
-			ship.hp, ship.max_hp, ship.passive_shield,
-			ship.active_shield, ship.active_armor, ship.active_hull,
-			ship.cap_dry, dt
+			ship.hp, ship.max_hp, ship.passive_shield * ship.recovery_factor(&"shield"),
+			ship.active_shield * ship.recovery_factor(&"shield"),
+			ship.active_armor * ship.recovery_factor(&"armor"),
+			ship.cap_dry or ship.skill_effects.has("stun"), dt
 		)
 
-	# --- 2b. ★ 后勤舰：给友军修（2026-10-01 用户定案）---
-	#
-	# ⚠️ 为什么必须**紧跟在自修之后**、且单独一轮循环：
-	#    ① 紧跟在后面：同一帧里「先扣护盾（被打）→ 再自修 → 再被友军修」
-	#       的顺序是确定的，验收才能定死数字。放到运动/开火之后就变成
-	#       「本帧打进去的伤害这一帧就被修掉」，读数会随帧序漂。
-	#    ② 单独一轮：需要「全队的血」都更新完才挑得出最该修的那一艘。
-	#       混在上面那个 for 里，先遍历到的后勤舰会按**上一帧**的血选目标。
-	#
-	# ⚠️ 目标选择：**同层百分比最低的友军（含自己）**。
-	#    · 用「百分比」而不是「绝对差值」—— 否则后勤舰永远在给大船修，
-	#      小船被放生（大船掉 100 点绝对值远大于小船掉 50 点，但小船
-	#      可能已经掉了一半血）。这条是自走棋里最常见的「奶妈不奶脆皮」。
-	#    · ★ **含自己**（2026-10-01 改，原先排除）：敌方总是先打最近的单位，
-	#      而后勤就站在前排 ⇒ 大多数局面里**只有后勤自己在掉血**。
-	#      排除自己会让它全程空转（实测可修窗口 0/724 帧）。
-	#      详见 `_pick_repair_target` 的说明。
+	# 全队自修完成后，再按各层剩余比例分配后勤。先修后射，保持同帧顺序。
 	_replenish_own_ships(ships, dt)
 
-	# --- 3. 运动 ---
-	for ship in ships:
-		if not ship.alive:
-			continue
-		_apply_motion(ship, dt)
-		EveDestinyMotion.integrate_body(ship.body, ship.body.acceleration, dt)
+	_move_fleet(dt)
 
 	# --- 3b. ★ 2026-10-31 电子战：锁定减伤 + 干扰 ---
 	#
@@ -378,12 +359,17 @@ func _advance_one_tick(dt: float) -> void:
 	# ⚠️ 也必须排在「3. 运动」之后：减伤跟着**当前**锁定关系走，
 	#    而锁定关系在 `_refresh_targets`（第 1 步）里刚更新过。
 	_ew_step(dt)
+	for ship in ships:
+		if ship.alive and not ship.skill_effects.has("stun"):
+			_update_lock(ship, dt)
+	skills.step()
 
-	# --- 4. 锁定与开火 ---
+	# --- 4. 开火 ---
 	for ship in ships:
 		if not ship.alive:
 			continue
-		_update_lock(ship, dt)
+		if ship.skill_effects.has("stun"):
+			continue
 		if ship.locked:
 			_try_fire(ship, dt)
 
@@ -400,85 +386,14 @@ func _advance_one_tick(dt: float) -> void:
 ## 加了迟滞后应显著下降（目标稳定在几十~几百）。
 var _target_switches := 0
 
-## ══════════════════════════════════════════════════════════════════
-##  阵型与集火（2026-10-27 用户定案）
-## ══════════════════════════════════════════════════════════════════
-##
-## 用户原话：「阵型环绕，我觉得得学习一下EVE，需要选出一艘船来领头，
-##           让我方其他船都跟随它一起动，然后一起集火一艘船」
-##
-## 三条定案（用户选定）：
-##   ① 旗舰 = **吨位最高且活着的那艘**（死了当场改选，不设继任仪式）
-##   ② **敌我双方都生效**（不是只给我方的加成）
-##   ③ 全队集火**同一艘船**
-##
-## ── 为什么旗舰要选「吨位最高」而不是「血最多 / 随便一艘」────────────
-##   · 吨位最高的船是全场**最慢**的 ⇒ 其余船都比它快 ⇒ **一定跟得上**。
-##     反过来（旗舰选最快的护卫）会出现「旗舰跑前面、战列掉队」。
-##   · 也是血最厚的 ⇒ 不会频繁猝死、编队不会反复改选。
-##
-## ── 为什么集火目标由**旗舰点名**、而不是全队投票 ─────────────────
-##   · 投票永远投不出稳定多数（每艘船的最佳目标不同），会在两个候选
-##     之间来回倒 —— 那是 45/46 轮刚修掉的「舰艏乱摆」的同一种病。
-##   · 旗舰点名 = EVE 里的 FC（舰队指挥）叫火，玩家一眼能看懂。
-##   ⚠️ 代价（有意接受）：旗舰的射程决定了全队的接敌距离。射程更短的船
-##      够不着时会**脱队自己去打**（见 `_follow_formation`）—— 这是必须的，
-##      否则短射程船会被队形钉在射程外，一枪不开、战斗也不收敛。
-##
-## ⚠️ 槽位间距沿用 `EveBattleArena.default_formation()` 的 8 km / 6 km ——
-##    开局阵列与运动阵列**同一套尺度**，否则一开打队形会「缩一下」。
-##    8 km 远大于两船半径之和（最大 220+220 m）⇒ 不会互相挤。
-const FORMATION_COL_STEP := 8_000.0   ## 横向槽距（米）
-const FORMATION_ROW_STEP := 6_000.0   ## 纵向槽距（米）
-const FORMATION_COLS := 3             ## 每排几列（居中，与开局阵列同宽）
-
-## 全队集火目标的**换目标迟滞**（比例），比单舰的 1.5% 宽得多。
-##
-## 为什么必须更宽：全队一起换目标 = **全员重新锁定**（锁定 3.5 秒里一枪不放）。
-## 单舰抖一下只是丢一艘船的节奏，全队抖一下是整齐地掉一整轮火力。
+# Public grid helper retained for formation previews and formation probes.
+const FORMATION_COL_STEP := 8_000.0
+const FORMATION_ROW_STEP := 6_000.0
+const FORMATION_COLS := 3
 const FOCUS_SWITCH_MARGIN := 0.15
 
-# ══════════════════════════════════════════════════════════════════
-#  层位（2026-10-30 行为重做）
-# ══════════════════════════════════════════════════════════════════
-#
-# 阵型不再「全员一个平面」，而是按定位分前 / 中 / 后三层：
-#   前排 = 攻击型护卫、驱逐（自己压上，见 `_advance_with_formation`）
-#   中排 = 巡洋、战列（稳守，正面顶住）
-#   后排 = 后勤、电子战（远离敌人；⚠️ 只挪站位，射程数值不动）
-const LAYER_FRONT := 0
-const LAYER_MID := 1
-const LAYER_BACK := 2
-
-## 前排槽位沿「远离敌人」方向的前移量（米，负 = 朝敌人）。
-const LAYER_OFFSET_FRONT := -5_000.0
-## 后排 · 电子战的槽位后移量（米）。
-const LAYER_OFFSET_EW := 4_000.0
-## 后排 · 后勤的槽位后移量（米）。比电子战更靠后：它是全队唯一的续航。
-const LAYER_OFFSET_BACK := 7_000.0
-
-## **全局收敛闸**：开打多少秒后全线放弃阵型、直接压上（「决战」）。
-##
-## 为什么必须有：玩家报的现象是「打着打着互相避战，拖到时间结束被判负」。
-## 阵型本身不产生位移收益，但两支都在锚定的舰队会各自停在射程边缘，
-## 一旦双方的 `optimal_range` 交叠得不好，就会出现「谁都够不着谁」的僵局。
-##
-## ★★ 2026-10-31（用户定案，B 方案「分层站位」的配套）：
-##   「开战 30 秒后还是没结果，主力舰就接近吧」⇒ 20 → **30**。
-##   前 30 秒：战列线按各自射程分层（战列 25~30 km、护卫自己压到 5~10 km 缠斗）；
-##   30 秒后：全线压上，把没分出胜负的局收掉。
-##   ⚠️ 名字从 `CONVERGE_AFTER` 改成 `MAIN_PUSH_AFTER`，是因为语义变了：
-##      旧语义是「全队怕避战」的保险，新语义是「主力舰的决战时刻」。
-##   ⚠️ 代价：遭遇战时限只有 45 s ⇒ 留给决战 15 s。实测没出现超时
-##      （见 `docs/玩家反馈-分层站位-2026-10-31.md` 的对比表）；
-##      如果哪天遭遇战开始超时，**先回这个值**，别去动伤害。
-const MAIN_PUSH_AFTER := 30.0
-
-## **单舰沉默闸**：一艘船连续多少秒没开火 ⇒ 视为「够不着 / 被卡射程外」，自己扑上去。
-const SILENT_PUSH_SECONDS := 4.0
-
-## team → EveShip：本队旗舰（吨位最高的活船）。每刷新周期重算，死了自动改选。
-## 用 Dictionary 而不是定长数组：team 现在只有 0/1，但别把队数焊死。
+enum Line { FRONT, MID, BACK }
+var _stations: Dictionary[int, Vector3] = {}
 var _flagship: Dictionary = {}
 ## team → EveShip：本队集火目标（旗舰「点名」的结果）。
 ## 缺键 / 值为 null = 本队没点名 ⇒ 退回「各自按 `_score_target` 挑」的老逻辑。
@@ -494,125 +409,68 @@ func focus_target_of(team: int) -> EveShip:
 
 
 func _refresh_targets() -> void:
-	# ★ 2026-10-27：先重算「谁领头 + 集火谁」，再据此指派目标。
 	_refresh_command()
+	# Keep an acquired lock. Reserve its firing lane before assigning free guns,
+	# so losing one target never causes the entire fleet to reshuffle.
+	var assigned := {}
+	for ship in ships:
+		var cur: EveShip = _ship_by_id.get(ship.target_id)
+		if ship.alive and cur and cur.alive and _is_valid_target(cur):
+			assigned[cur.id] = int(assigned.get(cur.id, 0)) + 1
 	for ship in ships:
 		if not ship.alive:
 			continue
-		# ★ 2026-10-27：**全队集火** —— 本队有集火目标时一律打它。
-		var focus: EveShip = _focus_target.get(ship.team)
-		if focus != null and focus.alive:
-			if ship.target_id != focus.id:
-				_set_target(ship, focus)
-			continue
-		# 兜底：本队没集火目标（旗舰或敌人已打光）⇒ 回到各自评分。
-		var best: EveShip = null
-		var best_score := -INF
-		var cur_score := -INF
 		var cur: EveShip = _ship_by_id.get(ship.target_id)
+		var pulled: EveShip = skills.priority.get(ship.team)
+		if pulled and pulled.alive and _is_valid_target(pulled):
+			_set_target(ship, pulled)
+			continue
+		if cur and cur.alive and _is_valid_target(cur):
+			if _in_reach(ship, cur):
+				continue
+			assigned[cur.id] -= 1
+		else:
+			cur = null
+		var best: EveShip = cur
+		var best_score := -INF
 		for other in ships:
-			if not other.alive or other.team == ship.team:
+			if not other.alive or other.team == ship.team or not _is_valid_target(other):
 				continue
-			if not _is_valid_target(other):
-				continue
+			# Only abandon a living target for a clean, immediately available shot.
 			var dist := ship.body.position.distance_to(other.body.position)
+			if cur and other != cur and dist > ship.optimal_range:
+				continue
 			var score := _score_target(ship, other, dist)
+			if other.is_focused:
+				score += 2.0
 			if other == cur:
-				cur_score = score
+				score += 6.0
+			# Fireteams of two, then look for another opening. Allow concentrated
+			# fire against isolated targets, exposed medics and wounded ships.
+			score -= 5.0 * maxi(0, int(assigned.get(other.id, 0)) - 1)
 			if score > best_score:
 				best_score = score
 				best = other
-		# ★★ 46 轮：**换目标迟滞（hysteresis）** —— 真正的防抖在这里。
-		#
-		#   为什么必须放在"比较"这一步、而不是 `_score_target` 的粘性项里：
-		#     `_score_target` 的粘性只给**当前目标**加分，但**每 tick 重新比较**
-		#     时它仍可能被另一个候选反超（两个候选评分接近时反复拉锯）
-		#     ⇒ 实测 `slasher` **逐帧翻目标**（`[W2]` 抓到的
-		#       `aim=(-0.99,0,-0.17)` ↔ `(0.35,0,0.94)`，相差 133°）
-		#     ⇒ 舰艏被 slerp 平滑到"两个目标的中间" ⇒ 实机看着就是
-		#       **舰艏与敌人垂直**（用户 45 轮投诉的真根因）。
-		#   做法：新目标必须**显著优于**当前目标（超出 `SWITCH_MARGIN`）才允许换。
-		#     比例用**相对**裕度（1.5%）而不是绝对分 —— 因为
-		#     `W_IN_RANGE`(1e7) 是主要量级，绝对分差不好定。
-		#   ⚠️ 三条仍然允许**立刻换**（迟滞不该造成"死锁在尸体上"）：
-		#     ① 当前目标不可用（死了 / 不在 `_ship_by_id` 里）；
-		#     ② 新目标**够得着**而当前目标**够不着**（先打能打的）；
-		#     ③ 本次比较里当前目标根本没参与评分（`cur_score` 仍是 −INF）。
-		const SWITCH_MARGIN := 0.015
-		var best_reach := best != null and _in_reach(ship, best)
-		var cur_reach := cur != null and cur.alive and _in_reach(ship, cur)
-		var must_switch := cur == null or not cur.alive or cur_score <= -INF \
-				or (best_reach and not cur_reach)
-		# ★ 2026-10-10（审查 #5）：裕度必须按 **|cur_score|** 算。
-		#   旧式 `cur_score * (1 + MARGIN) + 1` 在**负分**时（目标不在射程内，
-		#   分数主要由 `-dist` 决定 ⇒ 很常见）会把阈值**拉低** ⇒ 反而更容易换目标，
-		#   甚至换到一个**更差**的候选上 —— 防抖在负分场景完全失效。
-		#   正分时 `cur + |cur|·M + 1` ≡ `cur·(1+M) + 1`，**行为逐位不变**。
-		#   ⚠️ `cur_score` 可能是 -INF（本轮未参与评分）⇒ 不能对它取 abs（会 NaN）；
-		#      那种情况由 `must_switch` 兜住，这里给个 INF 阈值即可。
-		var threshold := INF
-		if cur_score > -INF:
-			threshold = cur_score + absf(cur_score) * SWITCH_MARGIN + 1.0
-		if best != null and best.id != ship.target_id \
-				and (must_switch or best.id == -1 \
-				or best_score > threshold):
+		if best:
+			assigned[best.id] = int(assigned.get(best.id, 0)) + 1
 			_set_target(ship, best)
-
-	# ★ 45 轮：**每 tick 刷新「舰艏该朝哪」** —— 视觉层只读 `body.aim_dir`。
-	#
-	# 为什么必须在这里写、而不是在视觉层自己选目标：
-	#   · 选目标（换目标）与「舰艏指哪」是**两个不同的生命周期**：
-	#     前者只在换目标时变（`best.id != target_id`），后者**每 tick 都要更新**
-	#     （目标在动 ⇒ 方向一直在变）。分开写才不会漏帧。
-	#   · 用户 45 轮实机诉求：「船的舰艏和敌人方向全部是垂直的，不是相对的」
-	#     —— 真因是红线 46 让舰艏 = **速度方向**，而默认战术是 `orbit_thrust`
-	#     （环绕）⇒ 速度方向**天然垂直**于视线 ⇒ 舰艏看着就是"横着飞"。
-	#     EVE 玩家的正确直觉 = **舰艏朝向敌人**（朝向才是 EVE 太空战的语言）。
-	#   · ⚠️ 目标死了 / 目标 id 丢失 ⇒ 写 **零向量**（视觉层据此退回"朝速度方向"），
-	#     不要保留上一帧的旧方向（那会让船"盯着尸体看"）。
-	#
-	# ★★ 46 轮修正：`aim_dir` **必须投影到水平面（XZ）**，丢掉 Y 分量 ★★
-	#
-	#   病象（实测 `tools/probe_brake_flip.tscn` 逐帧抓到的现场）：
-	#     同一艘 slasher 相邻帧的 `aim` 在
-	#       `(-0.02, -0.73, 0.68)` ↔ `(-0.02, +0.57, -0.82)` 之间**垂直跳变**。
-	#   ⇒ `|aim.y|` 高达 0.73 意味着「敌人在我正下方 47°」——
-	#     而棋盘作战里**所有舰船都在同一平面**，这显然不是玩家看到的画面。
-	#   为什么会有 Y：`Body.position` 是**完整 3D**（`EveDestinyMotion` 无 Y 约束）
-	#     ⇒ 初始高度差 + 机动 / 环绕的切向都会贡献 Y，且**逐帧噪声很大**
-	#     ⇒ 归一化后放大成"大幅俯仰"。
-	#   后果：`Basis.looking_at(f, UP)` 要一边偏航一边**抬头/低头**
-	#     ⇒ 舰艏的**水平投影**与「敌人在哪个方向」对不上
-	#     ⇒ 实机上看着就是用户 45 轮描述的「**舰艏和敌人方向垂直**」。
-	#     （⚠️ 这才是那条投诉的完整根因链：`aim_dir` 语义 + Y 污染 两件事叠加。）
-	#
-	#   修法：**在写入侧**（唯一真相源）把方向拍平到 XZ 平面。
-	#     · 太空战在盘面上是**平面作战** ⇒ 舰艏只需要水平朝向，这是正确的语义；
-	#     · 拍平后 `f` 恒 ⊥ UP ⇒ `looking_at` 的退化兜底分支**永不触发**；
-	#     · 视觉层因此不需要知道任何"盘面语义"（红线 40：语义只在一处表达）。
-	#   ⚠️ 拍平后若水平分量恰好为 0（敌人在正上方/正下方，理论上不该发生）
-	#     ⇒ 长度退化 ⇒ 写零向量，视觉层退回"朝速度方向"，绝不写 NaN。
-	for ship in ships:
-		if not ship.alive or ship.body == null:
-			continue
-		var tgt: EveShip = _ship_by_id.get(ship.target_id)
-		if tgt != null and tgt.alive and tgt.body != null:
-			var d := tgt.body.position - ship.body.position
-			d.y = 0.0
-			ship.body.aim_dir = d.normalized() if d.length_squared() > 1e-12 else Vector3.ZERO
 		else:
-			ship.body.aim_dir = Vector3.ZERO
+			if ship.has_meta(&"sc_pacing"):
+				var pace := sc_pacing_for(ship)
+				if ship.target_id != -1:
+					pace.last_target_id = ship.target_id
+				pace.cancel_windups()
+			ship.target_id = -1
+			ship.locked = false
+			ship.lock_elapsed = 0.0
 
 
-## 目标是否「够得着」= 距离在 optimal + falloff 之内。
-##
-## 46 轮抽出成独立函数，因为「够不着就换人」这条规则现在被**两处**引用
-## （`_score_target` 的粘性衰减 + `_refresh_targets` 的换目标迟滞），
-## 口径必须**只有一份**（红线 40：复刻必然漂移）。
 func _in_reach(ship: EveShip, other: EveShip) -> bool:
 	if other == null or other.body == null:
 		return false
 	var dist := ship.body.position.distance_to(other.body.position)
+	if ship.weapon_id == CIDS.W_MISSILE:
+		return dist <= ship.optimal_range
 	return dist <= ship.optimal_range + ship.falloff
 
 
@@ -628,6 +486,17 @@ func _in_reach(ship: EveShip, other: EveShip) -> bool:
 func _set_target(ship: EveShip, tgt: EveShip) -> void:
 	if tgt == null or ship.target_id == tgt.id:
 		return
+	if tgt.id != -1 and ship.has_meta(&"sc_pacing"):
+		var pace := sc_pacing_for(ship)
+		var prev_id := pace.last_target_id if pace.last_target_id != -1 else ship.target_id
+		if prev_id != -1 and prev_id != tgt.id:
+			pace.cancel_windups()
+			pace.sc_retarget_timer = SC_RETARGET_LOCK_SEC
+			pace.retarget_count += 1
+			ship.weapon_timer = maxf(ship.weapon_timer, SC_RETARGET_LOCK_SEC)
+		pace.last_target_id = tgt.id
+	ship.lock_total = EveCombatCore.lock_duration(ship._extra.get("scan_res", 400.0),
+			_effective_signature(tgt))
 	ship.target_id = tgt.id
 	ship.locked = false
 	ship.lock_elapsed = 0.0
@@ -635,7 +504,7 @@ func _set_target(ship: EveShip, tgt: EveShip) -> void:
 	_log(&"system", "%s 锁定目标：%s" % [ship.ship_name, tgt.ship_name], ship.team)
 
 
-## 重算「谁领头 + 集火谁」。每 `TARGET_REFRESH_INTERVAL` 跑一次（与索敌同频）。
+## 重算「谁领头 + 集火谁」。与索敌同频。
 ##
 ## ⚠️ 必须**先算完两队的指挥、再统一指派目标** —— 否则先处理的那一队
 ##    会按「对方还没点名」的状态挑目标，两队结果不对称（我方先跑就占便宜）。
@@ -698,63 +567,28 @@ func _elect_flagship(team: int) -> EveShip:
 	return best
 
 
-## 旗舰「点名」集火目标：按**旗舰自己的**评分挑，全场只有它一个人有权决定。
-##
-## ★ 迟滞比单舰宽得多（`FOCUS_SWITCH_MARGIN`）—— 全队换目标 = 全员重新锁定。
-##   做法与 `_refresh_targets` 的单舰迟滞同构：
-##     ① 当前点名死了 / 不存在 ⇒ 立刻重选；
-##     ② 新候选必须显著优于当前点名（超出裕度）才允许换。
-##   ⚠️ 这里**不用** `_is_valid_target` 的额外过滤 —— 集火目标只需要「活着 + 敌对」，
-##      反正够不着的船会脱队自己去打（见 `_advance_with_formation`）。
+## Flagship calls are a preference. A live, reachable call stays put.
 func _name_focus(flag: EveShip, team: int, cur: EveShip) -> EveShip:
-	# 上一轮的点名还有效吗？（死了 / 不在场上 ⇒ 重选）
-	if cur != null and (not cur.alive or not _ship_by_id.has(cur.id)):
-		cur = null
-	var best: EveShip = null
+	var pulled: EveShip = skills.priority.get(team)
+	if pulled and pulled.alive and _is_valid_target(pulled):
+		return pulled
+	if cur and cur.alive and _is_valid_target(cur) and _in_reach(flag, cur):
+		return cur
+	var best: EveShip
 	var best_score := -INF
-	var cur_score := -INF
 	for other in ships:
-		if not other.alive or other.team == team:
+		if not other.alive or other.team == team or not _is_valid_target(other):
 			continue
-		if not _is_valid_target(other):
-			continue
-		var score := _score_target(flag, other,
-				flag.body.position.distance_to(other.body.position))
+		var score := _score_target(flag, other, flag.body.position.distance_to(other.body.position))
 		if other == cur:
-			cur_score = score
+			score += 4.0
 		if score > best_score:
 			best_score = score
 			best = other
-	if best == null:
-		return cur
-	if cur == null:
-		return best
-	# 迟滞：新候选要显著更优才换（负分时按 |cur| 缩放，与单舰口径一致）
-	var threshold := cur_score + absf(cur_score) * FOCUS_SWITCH_MARGIN + 1.0
-	if best != cur and best_score > threshold:
-		_log(&"system", "旗舰 %s 集火点名：%s" % [flag.ship_name, best.ship_name], flag.team)
-		return best
-	return cur
+	return best
 
 
-## 跟随用的**槽位世界坐标**（米）—— 以旗舰位置与航向为基准。
-##
-## ── 阵型形状 ─────────────────────────────────────────────────────
-##   槽位排成「旗舰**身后**的网格」：
-##        F  F  F          ← 旗舰（前排正中）
-##        o  o  o          ← 第 1 排跟班
-##        o  o  o          ← 第 2 排跟班
-##   所以跟班全部在旗舰**后方** —— 这既是「跟随」的字面含义，
-##   也保证旗舰永远第一个接敌（它是血最厚的，正该如此）。
-##
-## ── 朝向基准 ─────────────────────────────────────────────────────
-##   `basis_z` = 全队要去的方向（本队集火目标方向）。**不是**旗舰的速度方向 ——
-##   旗舰开局静止、速度为零，用速度当基准会退化（`normalized()` 变 NaN）。
-##   ⚠️ 用集火目标方向还有一个好处：**全队朝同一个方向摆**，
-##      不会出现「各自朝各自的目标、队形散成放射状」。
-##
-## ⚠️ 返回裸坐标（米），⛔ 不保证不重叠 —— 重叠由间距常量避免：
-##    `FORMATION_COL_STEP`(8 km) 远大于两船半径和（最大 440 m）。
+## Relative grid in metres for callers previewing a flagship formation.
 static func formation_slot(flag: EveShip, basis_z: Vector3, index: int,
 		cols: int = FORMATION_COLS) -> Vector3:
 	var fwd := basis_z
@@ -778,77 +612,35 @@ static func formation_slot(flag: EveShip, basis_z: Vector3, index: int,
 	return flag.body.position - fwd * off_back + right * off_side
 
 
-## 目标评分 —— 决定「打谁」。
-##
-## ⚠️ 这是让战斗收敛的关键，不能只按距离排。
-## 只按距离会出问题：射程短的护卫舰去追最远的巡洋舰，
-## 结果所有船挤在中间地带，谁都打不着谁（实测卡在 9km 空转 120 秒）。
-##
-## 评分维度（由高到低权重）：
-##   1. 能否打到：射程内的目标绝对优先（这是唯一的硬约束）
-##   2. 打了有没有用：优先能破防的（抗性低 / 自身伤害高的目标）
-##   3. 威胁度：优先血少的（先集火秒掉，形成数量优势滚雪球）
-##   4. 距离：同样条件下就近
+## Scores in km-equivalents. A screen draws fire in its own lane, but can't
+## force the opposite wing to turn away from a shot it already has.
 func _score_target(ship: EveShip, other: EveShip, dist: float) -> float:
-	const W_IN_RANGE := 10_000_000.0
-	const W_THREAT := 1_000_000.0
-	const W_SQUISHY := 500.0
-	# ★ 46 轮：**不要指望调大这个值来防抖**（试过，无效）。
-	#   实测把它提到 `20_000_000`（= 2 × W_IN_RANGE）后，`slasher` **仍然逐帧
-	#   翻目标** —— 因为 `_refresh_targets` 每 tick 重新比较，另一个候选
-	#   只要在某一项上多拿一点就能反超。防抖的正确位置 = 换目标**比较**那一步
-	#   （见 `_refresh_targets` 的 `SWITCH_MARGIN` 迟滞）。
-	#   这里保留 5 万只作为"轻微偏好"，别删：删了会让 `W_SQUISHY` 等
-	#   次要项主导排序，实测更容易抖。
-	const W_STICKY := 50_000.0
-
-	var score := -dist
-
-	# 1. 射程：能在 optimal+falloff 内打到才算「够得着」
+	var score := -dist * .001
+	score -= absf(ship.body.position.x - other.body.position.x) * .00065
 	if dist <= ship.optimal_range + ship.falloff:
-		score += W_IN_RANGE
-		# 越靠 optimal 越好（falloff 边缘命中率衰减严重）
-		var range_quality := 1.0 - clampf(
-			(dist - ship.optimal_range) / maxf(1.0, ship.falloff), 0.0, 1.0)
-		score += W_IN_RANGE * 0.2 * range_quality
-
-	# 2. 威胁：优先集火残血目标（数量优势是自走棋胜负手）
-	var hp_ratio := other.total_hp() / maxf(1.0, other.total_max_hp())
-	score += W_THREAT * (1.0 - hp_ratio) * 0.5
-
-	# 3. 好打程度：目标信号半径越大越容易被炮塔命中
-	score += W_SQUISHY * float(other._extra.get(CIDS.X_SIGNATURE, 40.0))
-
-	# ★ 2026-10-23：难度 = 敌方「会打」的等级（只对 team == 1 生效）。
-	#
-	#   ai_level 1（普通）：**先杀后勤**。
-	#     后勤船一枪不开，但每 2 秒给友军回一层血；放任不管等于白打。
-	#     这一条逼玩家「买了后勤就得护住它」，乱堆一队杂船会被逐个点掉。
+		score += 9.0
+	if _line(other) == Line.FRONT:
+		score += 11.0
+	score += 5.0 * (1.0 - other.total_hp() / maxf(1.0, other.total_max_hp()))
 	if ship.team == 1 and ai_level >= 1 and other.is_logistics:
-		score += W_THREAT * 0.9
-	#   ai_level 3（炼狱）：**优先高输出目标**（每点命中收益最大）。
-	#     和「集火残血」叠加后，会先把能打疼它的船拆掉，而不是啃肉盾。
+		score += 14.0
 	if ship.team == 1 and ai_level >= 3:
-		var dps := other.weapon_damage / maxf(0.1, other.weapon_cycle)
-		score += W_THREAT * 0.35 * clampf(dps / 200.0, 0.0, 1.0)
-
-	# 4. 粘性：轻微偏好当前目标。
-	#    ⚠️ 46 轮结论：**防抖不能靠这里**（实测把它从 5 万提到 2000 万仍然逐帧翻
-	#       目标 —— 因为每 tick 重新比较时，另一个候选仍可能反超）。
-	#       真正的迟滞在 `_refresh_targets` 的 `SWITCH_MARGIN`。
-	#       这里保留一个小权重即可，别删（删了会让 `W_SQUISHY` 等次要项
-	#       主导排序，实测更容易抖）。
-	if other.id == ship.target_id:
-		score += W_STICKY
-
+		score += 5.0 * clampf(other.weapon_damage / maxf(0.1, other.weapon_cycle) / 100.0, 0., 1.)
 	return score
 
 
 ## 目标是否合法（基础筛选，避免极端不合理的追猎）
-func _is_valid_target(_other: EveShip) -> bool:
-	# 目前不做额外限制：即使够不着也先锁定并前往，否则会站着不动
-	# 未来可加：旗舰优先、保护己方残血等规则
-	return true
+func _is_valid_target(other: EveShip) -> bool:
+	return not other.skill_effects.has("untargetable")
+
+
+func _lost_target(ship: EveShip) -> void:
+	ship.locked = false
+	if ship.has_meta(&"sc_pacing"):
+		# Keep the old id until the next targeting pass can compare its replacement.
+		sc_pacing_for(ship).cancel_windups()
+	else:
+		ship.target_id = -1
 
 
 func _update_lock(ship: EveShip, dt: float) -> void:
@@ -856,9 +648,9 @@ func _update_lock(ship: EveShip, dt: float) -> void:
 		return
 	var target: EveShip = _ship_by_id.get(ship.target_id)
 	if target == null or not target.alive:
-		ship.target_id = -1
+		_lost_target(ship)
 		return
-	ship.lock_elapsed += dt
+	ship.lock_elapsed += dt * (1.0 + smoothstep(CLASH_SECONDS, CLEANUP_SECONDS, elapsed))
 	if ship.lock_elapsed >= ship.lock_total:
 		ship.locked = true
 
@@ -888,12 +680,14 @@ func _ew_step(dt: float) -> void:
 
 	# ② 逐艘电子船：给它的锁定目标挂减伤，并掷干扰
 	for ship in ships:
-		if not ship.alive or not ship.is_ew:
+		if not ship.alive or not ship.is_ew or ship.skill_effects.has("stun"):
 			continue
 		var tgt: EveShip = _ship_by_id.get(ship.target_id)
 		if tgt == null or not tgt.alive:
 			# 目标没了就补半个周期，避免换到新目标时立刻掷一次（白送一次判定）
 			ship.jam_timer = maxf(ship.jam_timer, EveShip.JAM_CYCLE * 0.5)
+			continue
+		if not _is_valid_target(tgt) or CombatSkills.blocks_debuff(tgt, "ew"):
 			continue
 		if ship.ew_lock_reduce > 0.0:
 			tgt.outgoing_mult = minf(tgt.outgoing_mult, 1.0 - ship.ew_lock_reduce)
@@ -936,9 +730,12 @@ func electronic_snapshot() -> Dictionary:
 		if not ship.alive: continue
 		if ship.jam_disabled > 0.0:
 			jams.append({"target_id": ship.id, "remaining": ship.jam_disabled})
+		if ship.skill_effects.has("stun"):
+			jams.append({"target_id":ship.id, "remaining":ship.skill_effects.stun.until-elapsed})
+			continue
 		if not ship.is_ew or ship.ew_lock_reduce <= 0.0: continue
 		var target: EveShip = _ship_by_id.get(ship.target_id)
-		if target != null and target.alive:
+		if target != null and target.alive and target.outgoing_mult < 1.0:
 			relations.append({"source_id": ship.id, "target_id": target.id,
 				"strength": ship.ew_lock_reduce})
 	for relation in relations: relation.make_read_only()
@@ -955,41 +752,61 @@ func electronic_snapshot() -> Dictionary:
 func _try_fire(ship: EveShip, dt: float) -> void:
 	var target: EveShip = _ship_by_id.get(ship.target_id)
 	if target == null or not target.alive:
-		ship.target_id = -1
-		ship.locked = false
+		_lost_target(ship)
 		return
 
 	# 电容不足无法开火
 	if ship.cap_max > 0.0 and ship.cap_dry:
 		return
 
-	# ★ 2026-10-31 电子战：被干扰 ⇒ 整舰哑火（用户定案「不能攻击 10 秒」）。
-	# ⚠️ 返回前**不推进** `weapon_timer`：干扰结束时武器是**冷却完**的状态，
-	#    解禁立刻能开火。若在这里扣 timer，10 秒干扰会变成「解禁了还要再等一个
-	#    完整开火周期」，实际的停火时间就超过用户定的 10 秒了。
-	if ship.jam_disabled > 0.0:
+	var pace := sc_pacing_for(ship)
+	if (ship.skill_disabled() or ship.skill_memory.has("drone_only") or ship.skill_effects.has("disarm")
+			or not _is_valid_target(target) or (pace and not ship.alive)):
+		if pace: pace.cancel_basic()
 		return
 
-	# 武器循环
-	#
-	# ⚠️⚠️ 循环内必须**每发都重新确认目标还活着**（2026-10-10 代码审查 · bug#3）：
-	#    `_fire_once()` 击杀目标后**不会**改 `ship.target_id`，而 while 在
-	#    「射速高 / 掉帧补 tick」时会连发多次 ⇒ 同一具尸体被反复"击杀"，
-	#    `kills` 重复 +1、`unit_destroyed` 重复发（残骸与结算都跟着重复）。
-	#    正常一帧一发时几乎不触发，只有补 tick 或高射速才暴露 —— 所以必须挡。
-	ship.weapon_timer -= dt
-	while ship.weapon_timer <= 0.0:
-		ship.weapon_timer += maxf(0.1, ship.weapon_cycle)
+	# Ready weapons wait at zero for range. No phantom shots, stacks, or banked volleys.
+	# The last volleys also accelerate, so low-damage support duels finish
+	# without waiting several seconds between turns.
+	var tempo := 1.0 if ship.has_meta(&"sc_v21") else 1.0 + .65 * smoothstep(CLASH_SECONDS, CLEANUP_SECONDS, elapsed)
+	ship.weapon_timer = maxf(0.0, ship.weapon_timer - dt * tempo)
+	# A full capacitor takes priority. Resume any unfinished basic after launch.
+	if pace and (pace.sc_retarget_timer > _STEP_EPS or pace.sc_skill_windup > _STEP_EPS):
+		return
+	var releasing := pace != null and pace.sc_basic_target_id != -1
+	if releasing:
+		pace.sc_basic_windup = maxf(0.0, pace.sc_basic_windup - dt)
+		if pace.sc_basic_windup > _STEP_EPS:
+			return
+		var pending_id := pace.sc_basic_target_id
+		pace.cancel_basic()
+		if pending_id != target.id:
+			return
+	if ship.weapon_timer <= _STEP_EPS and _in_reach(ship, target):
+		if ship.weapon_id == CIDS.W_LASER and skills.is_blink_displacing(ship):
+			return
+		var effective_cycle := maxf(0.1, ship.weapon_cycle / skills.attack_speed(ship))
+		if pace and not releasing:
+			pace.sc_basic_windup = minf(SC_BASIC_WINDUP_SEC, maxf(0.06, effective_cycle * 0.25))
+			pace.sc_basic_target_id = target.id
+			return
+		ship.weapon_timer = effective_cycle
 		_fire_once(ship, target)
-		if not target.alive:
-			break
 
 
 func _fire_once(ship: EveShip, target: EveShip) -> void:
-	# ★ 2026-10-30：记「这一刻开过火」。单舰沉默闸（`SILENT_PUSH_SECONDS`）靠它判断
-	#   这艘船是不是够不着 —— 放在函数最前面：开火这个动作本身就算「没被卡住」，
-	#   打不打得中是另一回事。
+	var pace := sc_pacing_for(ship)
+	if pace and pace.first_attack_at < 0.0:
+		pace.first_attack_at = elapsed
 	ship.last_fire_at = elapsed
+	if skills.on_attack(ship): return
+	if ship.has_meta(&"sc_v21"):
+		var scale := damage_multiplier() * ship.outgoing_mult * target.incoming_mult
+		if ship.weapon_id == CIDS.W_MISSILE:
+			_launch_missile(ship, target, ship.body.position.distance_to(target.body.position), scale, true, EveCombatCore.HitQuality.HIT, 0.)
+		else:
+			_resolve_hit(ship, target, EveCombatCore.HitQuality.HIT, scale, ship.weapon_profile, 0., 0., 0, 0, true)
+		return
 	var motion := EveCombatCore.relative_motion(
 		ship.body.position, ship.body.velocity,
 		target.body.position, target.body.velocity
@@ -1012,9 +829,6 @@ func _fire_once(ship: EveShip, target: EveShip) -> void:
 			_effective_signature(target),
 			target.body.velocity.length()
 		)
-		# 超出射程无伤害
-		if distance > ship.optimal_range:
-			return
 		multiplier = dmg_factor
 		hit = dmg_factor > 0.01
 		quality = EveCombatCore.HitQuality.HIT
@@ -1039,10 +853,15 @@ func _fire_once(ship: EveShip, target: EveShip) -> void:
 		shot_fired.emit(ship, target, false, EveCombatCore.HitQuality.MISS, 0.0)
 		return
 
-	# 结算伤害
-	# ⚠️ 乘上 damage_multiplier()：90 秒后进入火力渐增，
-	#    保证一局必定收尾（详见该函数的说明）。
-	var raw_damage := ship.weapon_damage * multiplier * damage_multiplier()
+	# Apply the size penalty to base damage, preserving crits, attack speed and escalation.
+	var budget := target.total_max_hp() * BASIC_DPS_FRACTION * ship.attack_interval
+	var volley := ship.weapon_damage
+	if budget > 0.0 and volley > budget:
+		# Diminishing application against light targets, while higher-star guns still benefit.
+		volley = budget + (volley - budget) * .18
+	# Ranging volleys lead into full broadside strength during the first wave.
+	var opening := lerpf(.7, 1., smoothstep(0., 5., elapsed))
+	var raw_damage := volley * multiplier * opening * damage_multiplier()
 	# ★ 2026-10-31 电子战：**输出侧**倍率。被电子船锁定的船打人不疼。
 	#   ⚠️ 放在受击侧 `incoming_mult` 之前：两者是不同来源的独立乘数
 	#      （电子战削「谁打的」，壁垒改「谁挨的」），顺序不影响结果，
@@ -1070,20 +889,24 @@ func _fire_once(ship: EveShip, target: EveShip) -> void:
 	if ship.cap_max > 0.0:
 		ship.cap = maxf(0.0, ship.cap - ship.cap_use * 0.35)
 	if ship.weapon_id == CIDS.W_MISSILE:
-		_next_flight_id += 1
-		var duration := EveCombatCore.missile_flight_duration(distance)
-		var flight := {"id": _next_flight_id, "source": ship, "target": target,
-			"arrive": elapsed + duration, "damage": raw_damage, "hit": hit,
-			"quality": quality, "pierced": pierced, "profile": ship.weapon_profile.duplicate(),
-			"armor_pierce": ship.armor_pierce}
-		_pending_missiles.append(flight)
-		missile_launched.emit({"flight_id": _next_flight_id, "source_id": ship.id,
-			"target_id": target.id, "from": ship.body.position, "to": target.body.position,
-			"duration": duration, "tier": ship.cost, "star": ship.star,
-			"logistics": ship.is_logistics, "hit": hit,"pierced":pierced>0.5,
-			"visual_seed": tick * 7919 + ship.id * 179 + _next_flight_id})
+		_launch_missile(ship, target, distance, raw_damage, hit, quality, pierced)
 		return
 	_resolve_hit(ship, target, quality, raw_damage, ship.weapon_profile, ship.armor_pierce, pierced)
+
+
+func _launch_missile(ship: EveShip, target: EveShip, distance: float, raw_damage: float, hit: bool, quality: int, pierced: float) -> void:
+	_next_flight_id += 1
+	var duration := EveCombatCore.missile_flight_duration(distance)
+	var flight := {"id": _next_flight_id, "source": ship, "target": target,
+		"arrive": elapsed + duration, "damage": raw_damage, "hit": hit,
+		"quality": quality, "pierced": pierced, "profile": ship.weapon_profile.duplicate(),
+		"armor_pierce": ship.armor_pierce}
+	_pending_missiles.append(flight)
+	missile_launched.emit({"flight_id": _next_flight_id, "source_id": ship.id,
+		"target_id": target.id, "from": ship.body.position, "to": target.body.position,
+		"duration": duration, "tier": ship.cost, "star": ship.star,
+		"logistics": ship.is_logistics, "hit": hit,"pierced":pierced>0.5,
+		"visual_seed": tick * 7919 + ship.id * 179 + _next_flight_id})
 
 
 func _update_missiles() -> void:
@@ -1104,17 +927,36 @@ func _update_missiles() -> void:
 			shot_fired.emit(source, target, false, EveCombatCore.HitQuality.MISS, 0.0)
 			continue
 		_resolve_hit(source, target, int(flight.quality), float(flight.damage),
-			flight.profile, float(flight.armor_pierce), float(flight.pierced), int(flight.id))
+			flight.profile, float(flight.armor_pierce), float(flight.pierced), int(flight.id), 0, true)
 	_pending_missiles = remaining
 
 
 func _resolve_hit(ship: EveShip, target: EveShip, quality: int, raw_damage: float,
-		profile: PackedFloat32Array, armor_pierce: float, pierced: float, flight_id: int = 0) -> void:
-	if not target.alive:
-		return
-	var result := EveCombatCore.apply_damage(
-		target.hp, target.resists, raw_damage, profile, false, armor_pierce, pierced
-	)
+		profile: PackedFloat32Array, armor_pierce: float, pierced: float, flight_id: int = 0,
+		skill_serial: int = 0, volley := false, damage_origin: StringName = &"secondary",
+		skill_key: StringName = &"") -> float:
+	if not target.alive or not _is_valid_target(target):
+		if flight_id: missile_cancelled.emit(flight_id)
+		return 0.
+	var channels := {}
+	if ship.has_meta(&"sc_v21"):
+		if target.skill_memory.has("redirect_id"):
+			var protector: EveShip = _ship_by_id.get(target.skill_memory.redirect_id)
+			if protector != null and protector.alive and _is_valid_target(protector):
+				if not protector.skill_memory.has("redirect_id"):
+					raw_damage *= protector.incoming_mult / maxf(.0001, target.incoming_mult)
+					target = protector
+			else:
+				target.skill_memory.erase("redirect_id")
+		if volley:
+			if skills.basic_pierces_shield(ship): pierced = 1.
+			channels = skills.basic_channels(ship, target)
+			raw_damage *= channels.reference
+			if channels.critical: quality = EveCombatCore.HitQuality.WRECKING
+	else:
+		raw_damage *= DAMAGE_SCALE
+	raw_damage = skills.modify_damage(ship, target, raw_damage, quality, skill_serial == 0)
+	var result := skills.apply_damage(target, raw_damage, profile, armor_pierce, pierced, ship, channels)
 	var applied := float(result["applied"])
 	# ★ 2026-10-30：把「这一发穿了盾没有」记在被击中的船上，供播报条用
 	#   （`shot_fired` 的信号签名保持不变 —— 改签名会牵动敌方/联机两条链路）。
@@ -1123,8 +965,14 @@ func _resolve_hit(ship: EveShip, target: EveShip, quality: int, raw_damage: floa
 	ship.damage_dealt += applied
 	target.damage_taken += applied
 
-	_publish_attack(ship, target, true, quality, applied, result, pierced > 0.5, flight_id)
-	shot_fired.emit(ship, target, true, quality, applied)
+	# MatchSkills may consume a lethal hit with a revive inside on_damage.
+	if target.has_meta(&"sc_pacing") and target.total_hp() <= 0.0:
+		sc_pacing_for(target).clear_pending()
+	skills.on_damage(ship, target, applied, skill_serial == 0)
+	_publish_attack(ship, target, true, quality, applied, result, pierced > 0.5, flight_id,
+		skill_serial, damage_origin, skill_key)
+	if skill_serial == 0:
+		shot_fired.emit(ship, target, true, quality, applied)
 	_log(&"fire", "%s → %s  %s  %.0f 伤害" % [
 		ship.ship_name, target.ship_name, _quality_text(quality), applied
 	], target.team)
@@ -1133,34 +981,36 @@ func _resolve_hit(ship: EveShip, target: EveShip, quality: int, raw_damage: floa
 	for layer in result["breaks"]:
 		_log(&"break", "%s 的%s被击穿" % [target.ship_name, _layer_text(layer)], target.team)
 
-	if target.hp[&"hull"] <= 0.0:
+	if target.total_hp() <= 0.0:
 		target.alive = false
 		ship.kills += 1
+		_log(&"damage", "%s 击毁 %s" % [ship.ship_name,target.ship_name], ship.team)
 		_log(&"damage", "%s 已被摧毁" % target.ship_name, target.team)
 		unit_destroyed.emit(target)
+	return applied
 
 
 ## Snapshot the resolved result for weapon, receiver, HUD and audio consumers.
 func _publish_attack(source: EveShip, target: EveShip, hit: bool, quality: int,
-		damage: float, result: Dictionary = {}, pierced: bool = false, flight_id: int = 0) -> void:
+		damage: float, result: Dictionary = {}, pierced: bool = false, flight_id: int = 0,
+		skill_serial: int = 0, damage_origin: StringName = &"secondary", skill_key: StringName = &"") -> void:
 	# Presentation snapshots never consume the simulator RNG or resolve damage.
 	var layers: Dictionary = result.get("applied_by_layer", {})
-	var contact: StringName = &"hull"
-	for layer in [&"shield", &"armor", &"hull"]:
+	var contact: StringName = &"shield" if target.hp.shield > 0.0 else &"armor"
+	for layer in EveCombatCore.PIERCING_ORDER if pierced else EveCombatCore.LAYERS:
 		if float(layers.get(layer, 0.0)) > 0.0:
 			contact = layer
 			break
-	if pierced and float(layers.get(&"armor", 0.0)) > 0.0:
-		contact = &"armor"
-	elif pierced and float(layers.get(&"hull", 0.0)) > 0.0:
-		contact = &"hull"
 	attack_resolved.emit({
-		"flight_id": flight_id,
+		"flight_id": flight_id, "skill_serial": skill_serial,
+		"damage_origin": &"basic" if skill_serial == 0 else damage_origin, "skill_key": skill_key,
 		"source_id": source.id, "target_id": target.id,
 		"source_team":source.team,"target_name":target.ship_name,
 		"weapon": source.weapon_id, "tier": source.cost, "star": source.star,
 		"logistics": source.is_logistics, "from": source.body.position,
 		"to": target.body.position, "hit": hit, "quality": quality, "damage": damage,
+		# HUDs need an explicit kill marker. Piercing can break armor while shield remains.
+		"lethal": hit and target.total_hp() <= 0.0,
 		"layer": contact, "pierced": pierced, "layers": layers.duplicate(),
 		"breaks": (result.get("breaks", []) as Array).duplicate(),
 		"time": elapsed, "visual_seed": tick * 7919 + source.id * 179 + target.id,
@@ -1174,525 +1024,169 @@ func _effective_signature(target: EveShip) -> float:
 
 # ------------------------------------------------------------------ 运动
 
-func _apply_motion(ship: EveShip, dt: float) -> void:
-	var target: EveShip = _ship_by_id.get(ship.target_id)
-	if target == null or not target.alive:
-		# ★ 2026-10-27：没目标时**跟着旗舰走**（而不是原地停）。
-		#   理由：本队集火目标死光的那一瞬，全队会一起僵在原地等下一次点名。
-		#   点名周期只有 5 tick（≈0.17s，很短），但**运动是每 tick 都算的** ——
-		#   不接管就会真真切切地刹一下车。另外脱队太远的船也需要时间归队。
-		if _advance_with_formation(ship, dt):
-			return
-		# 无目标时缓慢停下
-		ship.body.acceleration = -ship.body.velocity * 0.5
+func _line(ship: EveShip) -> Line:
+	if ship.is_logistics_unit() or ship.is_ew:
+		return Line.BACK
+	if ship.role_id == CIDS.R_DEFENSE or ship.range_cells == 1:
+		return Line.FRONT
+	return Line.MID
+
+
+## Capture deployment on tick one: some consumers place ships after setup().
+## Automatically stratifies each fleet into distinct Front / Mid / Back Z-echelons strictly by
+## active hull tonnages on the field (1c Frigate -> 2c Destroyer -> 3c Cruiser -> 4c Battlecruiser -> 5c Battleship),
+## anchoring the lightest active tonnage near the engagement line so full-cell gaps separate every tonnage row.
+func _plan_stations() -> void:
+	if ships.is_empty():
 		return
-
-	# ★★ 2026-10-27（用户定案）：**强制保持阵型，不许各自接战**。
-	#   ⇒ 除旗舰外全员一律飞自己的槽位；旗舰由 `_flagship_advance` 负责
-	#     把**整队**推到一个「人人够得着」的站位上。
-	#   ⇒ 下面那段 spiral/command（各自扑向目标）**只有无旗舰时才会走到**：
-	#     旗舰阵亡后到下一次指挥刷新的那 5 tick，或本队只剩一艘船。
-	if _advance_with_formation(ship, dt, target):
-		return
-
-	# --- 兜底：本队没有旗舰（全队就剩它一艘 / 指挥层还没建起来）---
-	# 这时"阵型"无从谈起，回到改版前的收敛路径（各自扑向主目标）。
-	var want_range := ship.engagement_range(target.optimal_range)
-	var distance := ship.body.position.distance_to(target.body.position)
-	if distance > ship.optimal_range + ship.falloff:
-		var accel_close := EveDestinyMotion.spiral_thrust(
-			ship.body, target.body, want_range, elapsed, dt)
-		ship.body.acceleration = accel_close
-		return
-	var accel := EveDestinyMotion.command_to_acceleration(
-		ship.body, target.body, ship.stance, want_range,
-		dt, elapsed
-	)
-	ship.body.acceleration = accel
-
-
-## 本舰的定位档（`attack` / `defense` / `logistics` / `ew` / `command`）。
-##
-## ⚠️ 走 `EveShipDatabase.role_tag()`（唯一真源：电子战 > 加强型 > 后勤 > role 字段），
-##    ⛔ 不要在模拟器里自己按 `cost` 或 `role_id` 再判一遍 —— 会与图鉴口径分叉。
-func _role_tag_of(ship: EveShip) -> StringName:
-	if ship == null:
-		return &""
-	return EveShipDatabase.role_tag(String(ship.ship_key))
-
-
-## 本舰该排在**哪一层**（见 `LAYER_*`）。
-##
-## 判据顺序（前两条优先，因为它们由**数值**决定，改表也不会错）：
-##   ① 有修量 ⇒ 后勤（`is_logistics_unit()`，与 HUD / 结算同一判据）
-##   ② 电子战 ⇒ 后排
-##   ③ 攻击型的护卫 / 驱逐 ⇒ 前排（它们要自己压上去）
-##   ④ 其余 ⇒ 中排
-func _role_layer(ship: EveShip) -> int:
-	if ship == null:
-		return LAYER_MID
-	if ship.is_logistics_unit():
-		return LAYER_BACK
-	match _role_tag_of(ship):
-		&"logistics":
-			return LAYER_BACK
-		&"ew":
-			return LAYER_BACK
-		&"attack":
-			return LAYER_FRONT if ship.ship_class <= EveShip.Class.DESTROYER else LAYER_MID
-		_:
-			return LAYER_FRONT if ship.ship_class <= EveShip.Class.DESTROYER else LAYER_MID
-
-
-## 本舰是否「**自行接战**」—— 即不等旗舰推队、自己扑向目标的小船。
-##
-## ★★ 2026-10-31（B 方案「分层站位」）：这个判据现在**有两处**要一致使用：
-##   ① `_advance_with_formation()`：是 ⇒ 不飞槽位，自己压上；
-##   ② `_fleet_station_distance()`：是 ⇒ **不参与**旗舰站位距离的计算。
-##
-##   ⚠️⚠️ ② 才是本轮的关键。原来站位取「全队**最短射程**」：
-##      编队里只要有 1 艘护卫（reach 12 km），旗舰就被推到 12×0.72 ≈ 8.6 km，
-##      再减排深 ⇒ 撞到 3 km 下限 ⇒ **战列被迫贴脸**。
-##      贴脸 = 打环绕中的护卫 = 角速度爆表 = 命中率接近 0
-##      ⇒ 玩家报的「战列打不中还手」就是这个。
-##      分层之后：站位由**站战列线的船**（巡洋及以上）决定，小船自己冲上去缠斗
-##      —— 与 EVE 的真实分工一致（大船保持距离，小船环绕）。
-func _is_skirmisher(ship: EveShip) -> bool:
-	if ship == null:
-		return false
-	return _role_layer(ship) == LAYER_FRONT and _role_tag_of(ship) == &"attack"
-
-
-## 阵型跟随：把 `ship` 开向它的位置。返回 `true` = 本 tick 的推力已定稿。
-##
-## ══════════════════════════════════════════════════════════════════
-##  ★★ 强制保持阵型（用户 2026-10-27 定案：「不许各自接战」）
-## ══════════════════════════════════════════════════════════════════
-##
-## ── 语义 ─────────────────────────────────────────────────────────
-##   跟班：**永远**飞自己的槽位（旗舰身后 6~18 km 的网格位），无论打没打到人。
-##   旗舰：由 `_flagship_advance` 负责，把**整队**推到「人人够得着」的站位上，
-##         到位后锚定，全队从各自槽位开火 = EVE 的「战列线 / 锚定舰队」。
-##
-## ── ⚠️⚠️ 为什么必须让旗舰推到位、而不是让跟班自己扑上去 ────────────
-##   「保持阵型」与「人人能开火」在几何上是对立的：槽位在旗舰**身后**
-##   6~18 km ⇒ 如果旗舰只顾自己停在交战距离上，**短射程的跟班永远
-##   够不着**（它的槽位比旗舰更远离敌人）。
-##
-##   这不是假设，是实测：第一版就是「逐舰判本舰够不着就走阵型」，结果
-##   把战斗从 39.1s 拖到 **540.0s（14 倍）**—— 跟班排着队不开火。
-##   第二版改成「全队接敌就解散阵型」（39s→63s，可接受），但**队形只露
-##   3 秒**（真局开局 14 km，多数船一上来就在射程内）。
-##
-##   ⇒ 第三版（本版）：阵型**不解除**，改为**由旗舰把整队推进到
-##      「最吃亏的那艘也够得着」的站位上**（`_fleet_covered` / `_fleet_station`）。
-##      收敛由「旗舰一定持续推进直到覆盖」保证 —— 不依赖任何船脱队。
-##      ⚠️ 代价如实记录：旗舰会**深入敌火**（它要替身后的跟班顶进射程），
-##         旗舰阵亡更早 ⇒ 指挥权按吨位顺位移交（`_elect_flagship` 自动重选）。
-##         这是"保持阵型"这条需求的直接代价，不是 bug。
-func _advance_with_formation(ship: EveShip, dt: float,
-		target: EveShip = null) -> bool:
-	var flag: EveShip = _flagship.get(ship.team)
-	if flag == null or flag.body == null:
-		return false
-	if flag == ship:
-		# 旗舰：开路 / 锚定（见 `_flagship_advance`）
-		if target == null:
-			return false
-		return _flagship_advance(flag, dt, target)
-
-	# ══════════════════════════════════════════════════════════════
-	#  ★★ 2026-10-30 行为重做（玩家反馈 / 用户定案）
-	# ══════════════════════════════════════════════════════════════
-	#  玩家原话：「攻击型护卫不往前顶，现在是谁被点名谁顶上去。
-	#             删除以前定的大家要一起跑的行为逻辑，重新弄」。
-	#  ⇒ 旧口径（2026-10-27「全队一律飞槽位、谁都不许各自接战」）**作废**。
-	#    现在的分工：
-	#      · 攻击型护卫 / 驱逐 → **自己压上去**（不跟队，见下面的 FRONT 分支）
-	#      · 后勤 / 电子战       → 槽位整体后移（后排），射程数值不动
-	#      · 其余               → 仍走槽位，但按层位做了前后偏移（前/中/后三排）
-	#    另加两道**收敛闸**，专门治「互相避战拖到超时判负」。
-	if target != null:
-		# ① 攻击型的护卫 / 驱逐：接到目标就直接扑，不等旗舰把队推上来。
-		#    ★ 2026-10-31：判据收进 `_is_skirmisher()` —— 同一个判据还要给
-		#      `_fleet_station_distance()` 用（它不再参与站位距离）。两处必须同步，
-		#      否则会出现「它不站线，但站位还按它算」的错位。
-		if _is_skirmisher(ship):
-			return false
-		# ② 全局收敛闸：开打 N 秒后全员放弃阵型、直接压上。
-		#    ⚠️ 这条是「不许避战到超时」的最后一道保险。
-		#    ★★ 2026-10-31（用户定案）20 → **30 秒**：
-		#      「开战 30 秒后还是没结果，主力舰就接近吧」。
-		#      前 30 秒是真正的分层阵型战（战列线 + 小船缠斗），30 秒后是决战。
-		#      ⚠️ 代价：遭遇战时限只有 45 s ⇒ 留给决战 15 s。
-		#        实测（probe_duel + sim_winrate）没出现超时，见 docs 里的对比表；
-		#        但如果哪天遭遇战开始超时，**先回这个值**，别去动伤害。
-		if elapsed >= MAIN_PUSH_AFTER:
-			return false
-		# ③ 单舰沉默闸：4 秒没开过火 ⇒ 这艘船自己扑上去（够不着 / 被卡射程外）。
-		if elapsed - ship.last_fire_at >= SILENT_PUSH_SECONDS:
-			return false
-
-	# 跟班：飞自己的槽位（层位偏移见下）
-	var cols := _formation_cols(ship.team)
-	var slot := formation_slot(flag, _fleet_heading(ship.team),
-			_slot_index(ship, flag), cols)
-	# ★ 2026-10-30：按层位把槽位沿「远离敌人」的方向前后挪 ——
-	#   前排压上、中排不动、后勤/电子战退后排。
-	#   ⚠️ 只挪**位置**，不碰任何射程数值（用户选的是 A2「改站位不改数值」）。
-	if target != null:
-		var away := ship.body.position - target.body.position
-		away.y = 0.0
-		if away.length_squared() < 1.0:
-			away = Vector3(0.0, 0.0, 1.0 if ship.team == 0 else -1.0)
-		away = away.normalized()
-		var off := 0.0
-		# ⚠️ 用 if 而不是 `match`：`match` 里写裸常量名有被当成「绑定变量」的风险
-		#    （那样每个分支都会命中第一条），这里必须逐条比数值。
-		var layer_now := _role_layer(ship)
-		if layer_now == LAYER_FRONT:
-			off = LAYER_OFFSET_FRONT
-		elif layer_now == LAYER_BACK:
-			off = LAYER_OFFSET_BACK if ship.is_logistics_unit() else LAYER_OFFSET_EW
-		if not is_zero_approx(off):
-			slot += away * off
-	# ⚠️ 用 `goto_thrust`（定速接近 + 到点刹住）而不是 `follow_thrust`：
-	#    `follow_thrust` 的语义是"与某艘船保持距离"（会跟着它绕圈），
-	#    而我们要的是「站在**固定的相对位置**上」—— 那是 `goto_thrust` 的语义。
-	#    ⚠️ 槽位是**每 tick 重算**的（旗舰在动、朝向也在变），所以它不是
-	#       "一次性航点"：船会一路微调航向 —— 这正是"跟随"。
-	ship.body.acceleration = EveDestinyMotion.goto_thrust(ship.body, slot, dt)
-	return true
-
-
-## 旗舰认为「已站到站位上」的容差（米）。
-##
-## ★★ 2026-10-28 修「护卫跑到边缘」时新增。见 `_flagship_advance` 的说明。
-const STATION_SETTLE := 3_000.0
-
-## 每队「站位方位」的平滑状态（team → 水平单位向量）。
-##
-## ★★ 2026-10-28（同上）：站位原来取「从目标指向旗舰**当前位置**」的实时方位。
-##   那个方位会在两军擦身而过时**瞬间翻转 180°** ⇒ 站位跳到敌人另一侧
-##   ⇒ 旗舰掉头冲回去 ⇒ 双方反复对穿、全队被拖着一路跑（用户报的"跑到边缘"）。
-##   ⇒ 现在把它做成**有惯性、且不许绕过目标背后**的方位：
-##      ① 每 tick 朝理想方位做指数平滑（时间常数 `STATION_AXIS_TAU`）；
-##      ② 硬夹在「我方半场轴」（team0 = +Z，team1 = −Z）的 ±`STATION_AXIS_MAX_DEG` 锥内
-##         —— 站到目标背后的几何结果是"两军互换阵地"，必须排除。
-var _station_dir: Dictionary = {}
-
-## 站位方位从旧值转到理想值的时间常数（秒）。
-## ⚠️ 太小 = 没有惯性（擦身时抖动照旧）；太大 = 敌人绕侧翼时我方转不过来。
-const STATION_AXIS_TAU := 1.5
-
-## ★ 站位允许的横向偏移（米，= ±x）。
-##   取 16 km：与 `FORMATION_MAX_COLS` 那条注释里的「战场取景横向跨度 ±16 km」同尺度。
-##   没有它，敌人横向漂多少我方就追多少 —— 两军各自横着追对方的站位（实测 t=20
-##   双方旗舰 z 只差 1.5 km、x 却差了 13.5 km），看起来同样是"跑到边缘去了"。
-const STATION_MAX_LATERAL := 16_000.0
-
-## ★ 站位横向跟随目标的**时间常数**（秒）。
-##   横向不能像纵深那样"有多近就多近"：两队都在追对方的横向位置 ⇒ 共振，
-##   实测会拉开 12 km+（护卫射程才 6 km，等于谁也别打谁），并在场地上横着滑。
-##   ⇒ x 走慢速低通（4 s），把"互相追"压成缓慢平移。
-const STATION_LATERAL_TAU := 4.0
-
-## 横向低通的状态（team → 平滑后的 x，米）。
-var _station_x: Dictionary = {}
-
-## 站位方位允许偏离「我方半场轴」的最大角度（度）。
-## 75° 意味着可以在敌**侧翼**站位，但绝不站到它背后。
-const STATION_AXIS_MAX_DEG := 75.0
-
-
-## 旗舰的运动：① 全队还没都能开火 ⇒ 推进到覆盖站位；② 已覆盖 ⇒ 锚定。
-##
-## ⚠️ 本函数是**收敛的唯一保证**：只要还有跟班够不着，旗舰就会继续推。
-##    ⛔ 不要给它加"本舰已够得着就停"的提前退出 —— 那正是 14 倍回归的写法。
-##
-## ★★ 2026-10-28（用户报「护卫运动着运动着就跑到边缘去了」）：
-##   原来的锚定条件**只有** `_fleet_covered()` —— 那是「**全员槽位**都够得着」。
-##   它在队伍含深排船时**几何上永远不成立**：
-##     第 3 排槽位在旗舰身后 18 km，护卫（1 格 = 6 km 射程）要够得着
-##     ⇒ 要求旗舰距敌 ≤ 6 × 0.72 − 18 = **−10.8 km**（负距离，不可能）。
-##   而 `_fleet_station_distance()` 自己又有 3 km 下限（不许旗舰撞进敌阵）。
-##   ⇒ 两条口径互相矛盾：站位停在 3 km，覆盖恒为 false
-##     ⇒ 旗舰**永不锚定、全程满推** ⇒ 两军直接对穿，
-##       各跑到对方阵地后方，看起来就是「运动着运动着跑到边缘」。
-##   实测（tools 探针，8 艘全护卫）：60 秒内旗舰从 z=+40 km 冲到 −15 km，
-##   双方反复穿阵，队形散成 40 km。
-##
-##   ⇒ 现在补上第二条锚定路径：**旗舰已到达 `_fleet_station` 的站位**（容差内）
-##     就锚定 —— 与 3 km 下限同口径，「到位」这件事有明确的几何判据。
-##     `_fleet_covered()` 保留：它先成立时提前锚定，省掉最后一段微调。
-## ★★ 2026-10-28（同上）：**锚定只看「在不在站位上」**，不再额外看 `_fleet_covered()`。
-##   原来的锚定条件是「全覆盖 ⇒ 就地锚定」，而全覆盖**不代表站位正确**：
-##   一旦跟班全灭（只剩旗舰），`_fleet_covered()` 恒为 true ⇒ 旗舰**就地锁死**，
-##   停在哪儿算哪儿（实测残局旗舰把自己锁在 z=−14.5 km）。
-##   ⇒ 判据换成几何位置：**离站位够近**才锚定，否则一律推进回站位。
-##     `_fleet_covered()` 仍参与站位距离的计算（`_fleet_station_distance`），
-##     只是不再单独构成"可以停"的理由。
-func _flagship_advance(flag: EveShip, dt: float, target: EveShip) -> bool:
-	if target == null or not target.alive:
-		return false
-	var station := _fleet_station(flag, target, dt)
-	if flag.body.position.distance_to(station) <= STATION_SETTLE:
-		# ★ 到位 ⇒ 旗舰锚定。整队站桩输出（战列线）。
-		#   锚定的另一个好处：站位稳定 ⇒ 槽位不抖 ⇒ 跟班不来回追。
-		flag.body.acceleration = -flag.body.velocity * 1.5
-		return true
-	# 还没到位 ⇒ 推到「最吃亏的那艘也刚好够得着」的站位上。
-	flag.body.acceleration = EveDestinyMotion.goto_thrust(flag.body, station, dt)
-	return true
-
-
-## 全队是否**人人都够得着**主目标（用各自的位置/槽位判）。
-##
-## ⚠️ 用**槽位**而不是实际位置判跟班：船在往槽位飞的路上会短暂路过
-##    火力范围，按实际位置判会过早认为"覆盖了" ⇒ 旗舰提前锚定 ⇒
-##    跟班到位后其实够不着 ⇒ 又要重新推进 ⇒ 抖。
-func _fleet_covered(team: int, target: EveShip) -> bool:
-	var flag: EveShip = _flagship.get(team)
-	if flag == null or flag.body == null or target == null or target.body == null:
-		return true
-	var heading := _fleet_heading(team)
-	var cols := _formation_cols(team)
+	var tier_set := {}
 	for s in ships:
-		if not s.alive or s.team != team:
+		tier_set[clampi(s.range_cells, 1, 5)] = true
+	var active_tiers: Array[int] = []
+	for t_key in tier_set.keys():
+		active_tiers.append(int(t_key))
+	active_tiers.sort()
+
+	var min_tier: int = active_tiers[0]
+	var n_tiers: int = active_tiers.size()
+	var base_front: float = 2000.0 + 150.0 * float(min_tier - 1)
+	var row_gap: float = 0.0
+	if n_tiers == 2:
+		row_gap = 8600.0
+	elif n_tiers == 3:
+		row_gap = 7500.0
+	elif n_tiers >= 4:
+		row_gap = 4700.0
+
+	var tier_rank := {}
+	for idx in n_tiers:
+		tier_rank[active_tiers[idx]] = idx
+
+	var depths := {}
+	var ranks := {}
+	for s in ships:
+		var tier := clampi(s.range_cells, 1, 5)
+		var depth := base_front
+		var band := 0
+		if n_tiers == 1:
+			match _line(s):
+				Line.FRONT:
+					depth = base_front + 1200.0
+					band = 0
+				Line.MID:
+					depth = base_front + 8200.0
+					band = 1
+				Line.BACK:
+					depth = base_front + 10600.0
+					band = 2
+		else:
+			var echelon := int(tier_rank[tier])
+			depth = base_front + float(echelon) * row_gap
+			if s.is_logistics_unit() or s.is_ew:
+				depth += 2600.0 if tier == 1 else 450.0
+			elif s.role_id == CIDS.R_DEFENSE:
+				depth -= 250.0
+			else:
+				depth += 250.0
+			band = echelon * 2 + (1 if (tier == 1 and (s.is_logistics_unit() or s.is_ew)) else 0)
+		depths[s.id] = depth
+		var rank: Array = ranks.get_or_add(Vector2i(s.team, band), [])
+		rank.append(s)
+
+	for rank: Array in ranks.values():
+		rank.sort_custom(func(a: EveShip, b: EveShip):
+			if a.body.position.x == b.body.position.x:
+				return a.id < b.id
+			return a.body.position.x < b.body.position.x)
+		var last_x := -INF
+		var drift := 0.
+		for s: EveShip in rank:
+			var x := maxf(s.body.position.x, last_x + 5200.)
+			drift += x - s.body.position.x
+			last_x = x
+			var depth := float(depths[s.id])
+			_stations[s.id] = Vector3(x, 0., depth * (1 - 2*s.team))
+		for s: EveShip in rank:
+			_stations[s.id].x -= drift / rank.size()
+
+
+func _firing_position(s: EveShip, target: EveShip) -> Vector3:
+	var slot := _stations[s.id]
+	if not target or not target.alive:
+		return s.body.position
+	var enemy := target.body.position
+	var reach := s.optimal_range * .94
+	# Fast attack frigates take a flank and commit to a short dive.
+	if s.stance == EveCombatCore.Stance.ORBIT and _line(s) == Line.FRONT:
+		var side := -1.0 if slot.x < enemy.x else 1.0
+		slot.x = enemy.x + side * 3300.
+		slot.z = enemy.z + (1 - 2*s.team) * 1800.
+	# Stay close enough for the actual ability during its windup and channel.
+	reach = minf(reach, skills.approach_range(s))
+	# Project the station to the edge of the firing circle. Long guns hold
+	# their lanes. Short guns can cross mid-board to finish a stranded target.
+	# Once cleanup starts, hold ground already won instead of retreating
+	# to the original slot and pulling short-range opponents across the board.
+	var commit := smoothstep(CLASH_SECONDS, CLASH_SECONDS + 5., elapsed)
+	slot = slot.lerp(s.body.position, commit)
+	return enemy + (slot - enemy).limit_length(reach)
+
+
+func _move_fleet(dt: float) -> void:
+	var orders: Dictionary[int, Vector3] = {}
+	for s in ships:
+		if not s.alive or skills.motion(s, dt):
 			continue
-		var p: Vector3 = s.body.position
-		if s != flag:
-			p = formation_slot(flag, heading, _slot_index(s, flag), cols)
-		if p.distance_to(target.body.position) > s.optimal_range + s.falloff:
-			return false
-	return true
-
-
-## 旗舰应该停在哪 —— 使**站战列线的船**里最吃亏的那艘（射程最近 + 站位最深）刚好够得着。
-##
-## 几何：槽位在旗舰身后 `(row+1)*FORMATION_ROW_STEP`。旗舰落点距敌 `S` 时，
-## 深度为 `d` 的跟班距敌 ≈ `S + d`。要它够得着：
-##     S + d ≤ reach  ⇒  S ≤ reach − d
-## 全队取最小 ⇒ 旗舰要**顶到最靠里**的那一个约束上。
-##
-## ★★ 2026-10-31（B 方案「分层站位」）：**自行接战的船不参与这个 min**。
-##
-##   旧口径是「全队所有人取 min」⇒ 编队里只要有 1 艘护卫（reach 12 km），
-##   旗舰就被算到 `12×0.72 − 排深`，直接撞 3 km 下限 ⇒ **战列被迫贴脸**。
-##   而贴脸打环绕中的护卫，角速度爆表、命中率接近 0
-##   ⇒ 玩家报的「战列打不中还手」正是这个。
-##
-##   新口径：只有**站线的船**（巡洋及以上）决定站位；小船自己扑上去（`_is_skirmisher`）。
-##   这既是 EVE 的真实分工，也保证「战列的射程优势真的存在」。
-##
-##   ⚠️ 兜底：如果**全队都是**自行接战的小船（纯护卫队），没有任何站线船 ⇒
-##      退回旧口径（全员取 min）。否则 `best` 会是 INF，站位无从算起。
-##   ⚠️ 这一条推翻的是 2026-10-27「全队统一站位」的一半 —— 见 `_is_skirmisher()` 的说明。
-func _fleet_station_distance(team: int, target: EveShip) -> float:
-	var flag: EveShip = _flagship.get(team)
-	var best := INF          # 只统计站线船
-	var all_best := INF      # 兜底：全队都算（纯小舰队用这个）
-	var cols := _formation_cols(team)
-	for s in ships:
-		if not s.alive or s.team != team:
+		var target: EveShip = _ship_by_id.get(s.target_id)
+		orders[s.id] = _firing_position(s, target)
+	# Keep skill displacements authoritative. Separate neighbouring stations
+	# using the same snapshot on both sides, including exact spawn overlaps.
+	for i in ships.size():
+		var a := ships[i]
+		if not a.alive:
 			continue
-		var depth := 0.0
-		if s != flag and flag != null:
-			var idx := _slot_index(s, flag)
-			depth = float(idx / cols + 1) * FORMATION_ROW_STEP
-		var limit := (s.optimal_range + s.falloff) * FORMATION_RANGE_MARGIN - depth
-		all_best = minf(all_best, limit)
-		if not _is_skirmisher(s):
-			best = minf(best, limit)
-	if all_best == INF:
-		return FORMATION_MIN_STANDOFF
-	if best == INF:
-		# 纯小舰队：没人站线 ⇒ 老口径
-		return maxf(all_best, FORMATION_MIN_STANDOFF)
-	return maxf(best, FORMATION_MIN_STANDOFF)
-
-
-## 旗舰的**站位点**（世界坐标）：距敌 `need` 米、站我方半场一侧，带防抖与中线夹持。
-func _fleet_station(flag: EveShip, target: EveShip, dt: float = 0.0) -> Vector3:
-	var need := _fleet_station_distance(flag.team, target)
-	# ★★ 2026-10-31（B 方案的必要补丁）**只进不退**。
-	#
-	#   站位是 `目标位置 + 方向 × need` —— 一个**相对敌人**的量。
-	#   两支舰队都按这个算 ⇒ 对称后撤：我退到距你 24km，你也退到距我 24km
-	#   ⇒ 稳定间距 = 2×need = 48km > 战列射程 34km
-	#   ⇒ **两军各自站在射程外互相够不着**（实测：前 12 秒只开了 1 炮，
-	#     验收 `开火节流真的在吞` 因此挂掉，是这条几何错误的报警）。
-	#
-	#   分层站位把 need 从「护卫的 8.6km」抬到「巡洋/战列的 24km」之后，
-	#   这个陷阱才第一次变得致命（旧口径 need 小，翻倍也还在射程内）。
-	#   ⇒ 限制：need 取不到比**当前距离**更远。已经比站位更近的，就地停住，
-	#     绝不为了「保持射程」往回退。两军因此只会越来越近，不会互相躲。
-	var cur := flag.body.position.distance_to(target.body.position)
-	need = minf(need, cur)
-	# ── 方位：理想 = 从目标指向旗舰当前位置；再做「有惯性 + 不许绕后」的处理 ──
-	var home := Vector3(0.0, 0.0, 1.0 if flag.team == 0 else -1.0)
-	var ideal := flag.body.position - target.body.position
-	ideal.y = 0.0
-	if ideal.length_squared() < 1.0:
-		ideal = home
-	ideal = ideal.normalized()
-	ideal = _clamp_to_home_cone(ideal, home)
-	# 指数平滑：把「擦身而过时的 180° 翻转」摊成几秒的缓慢转向
-	var prev: Vector3 = _station_dir.get(flag.team, ideal)
-	var k := 1.0 - exp(-maxf(dt, 0.0) / maxf(0.01, STATION_AXIS_TAU))
-	var dir := prev.lerp(ideal, k)
-	if dir.length_squared() < 1e-6:
-		dir = ideal
-	dir = _clamp_to_home_cone(dir.normalized(), home)
-	_station_dir[flag.team] = dir
-	var station := target.body.position + dir * need
-	# ★★ 2026-10-28（同上）**中线夹持** —— 这条才是「不再跑到边缘」的真正钉子。
-	#
-	#   站位公式是「目标位置 + 我方半场方向 × need」，锚点在**敌人**身上。
-	#   而两队都在推进 ⇒ 这是个正反馈：我冲过去、你冲过来，各追着对方的站位跑，
-	#   一路把战场拖到对方半场甚至屏幕外（实测全护卫局 60s 内旗舰从 z=+40 km
-	#   冲到 z=−15 km，两队反复穿阵）。
-	#   ⇒ 站位**永远不许越过中线**（team0 = z≥0，team1 = z≤0）。
-	#     两军都在中线相遇，谁先到谁先停；敌人越线也不会把我方拖过去。
-	#     距敌因此只会**更近**（更容易开火），不会更远 —— 不存在打不着的问题。
-	if flag.team == 0:
-		station.z = maxf(station.z, 0.0)
-	else:
-		station.z = minf(station.z, 0.0)
-	# ★ 横向同理：不许被敌人带着横着追出去（先慢速低通，再夹边界）。
-	var want_x := target.body.position.x
-	var prev_x: float = _station_x.get(flag.team, want_x)
-	var kx := 1.0 - exp(-maxf(dt, 0.0) / STATION_LATERAL_TAU)
-	var sx := lerpf(prev_x, want_x, kx)
-	sx = clampf(sx, -STATION_MAX_LATERAL, STATION_MAX_LATERAL)
-	_station_x[flag.team] = sx
-	station.x = clampf(sx, -STATION_MAX_LATERAL, STATION_MAX_LATERAL)
-	return station
-
-
-## 把方位夹进「本方半场轴」的 ±`STATION_AXIS_MAX_DEG` 锥内。
-static func _clamp_to_home_cone(dir: Vector3, home: Vector3) -> Vector3:
-	var lim := deg_to_rad(STATION_AXIS_MAX_DEG)
-	var ang := home.angle_to(dir)
-	if ang <= lim:
-		return dir
-	if ang >= PI - 1e-4:
-		# 正好反向（擦身而过那一瞬）：直接取半场轴，别让 slerp 走任意一侧
-		return home
-	return home.slerp(dir, lim / ang).normalized()
-
-
-## 旗舰站位距敌的**最小允许值**（米）—— 等于 `min(reach_i × margin − depth_i)`。
-##
-## ⚠️ 下限 3 km：极端情况（一堆短射程护卫排在深槽）会算出接近 0 甚至负数，
-##    那等于让旗舰撞进敌阵。宁可让个别跟班够不着（它会一直飞槽位、等旗舰
-##    推进），也不要旗舰自杀式冲脸。
-const FORMATION_MIN_STANDOFF := 3_000.0
-
-## ★★ 射程安全余量 —— 站位要让跟班落在 **reach × 本值** 上，不是正好 `reach`。
-##
-## ⚠️ 为什么必须有它（实测数据，不是保险起见）：
-##    第一版把站位算成「最深的跟班**刚好**够得着」= `station = reach − depth`。
-##    后果：跟班常年停在**射程边界**上，敌人的一点机动就把它甩出射程 ⇒
-##    实测「在射程内比例」只有 **9%~68%**（5 个跟班的局常常只有 9%），
-##    战斗被拖到 151.5s（接近 180s 兜底）。
-##
-##    取 0.72 = 让最深的跟班停在射程的 72% 处 ⇒ 留 28% 的机动空间。
-##    ⚠️ 代价：旗舰要多顶 28% 的射程进去 ⇒ 它挨打更早。
-##       这是「保持阵型」的直接代价，不是 bug（见 `_advance_with_formation` 的说明）。
-##    ⚠️ 不要调到 1.0 以上变成"退后"：旗舰退后会把它自己推出射程。
-const FORMATION_RANGE_MARGIN := 0.72
-
-
-## 全队朝向基准 —— 决定阵型**往哪摆**。
-##
-## ── 优先级（顺序有讲究，别调换）──────────────────────────────────
-##   ① 旗舰**正在移动** ⇒ 用旗舰的**速度方向**。
-##      理由：那正是「领头船要往哪去」；而且速度是惯性积分的产物，
-##      天生平滑 ⇒ 槽位不会抖。
-##   ② 旗舰**停着**（开局静止 / 已到位）⇒ 用本队**集火目标方向**。
-##      理由：速度为零时方向退化（`normalized()` 会给 NaN），
-##      而"全队朝敌人摆好"正是开局该有的样子。
-##   ③ 两者都没有 ⇒ 零向量，由 `formation_slot` 自己兜底（朝敌方半场）。
-##
-## ⚠️ 为什么**不能**只用集火目标方向：目标一旦贴到旗舰脸上（点射距离），
-##    这个方向会随两船的微小相对速度乱转 ⇒ 槽位跟着转 ⇒ 全队在原地画圈。
-##    `velocity` 优先就天然避开这种近距离噪声。
-func _fleet_heading(team: int) -> Vector3:
-	var flag: EveShip = _flagship.get(team)
-	if flag == null or flag.body == null:
-		return Vector3.ZERO
-	var v := flag.body.velocity
-	v.y = 0.0
-	if v.length() > flag.body.max_speed * 0.05:
-		return v
-	var focus: EveShip = _focus_target.get(team)
-	if focus == null or not focus.alive or focus.body == null:
-		return Vector3.ZERO
-	var d := focus.body.position - flag.body.position
-	d.y = 0.0
-	return d
-
-
-## 本舰在队形里的槽位序号：按**射程升序 + id 升序**排（射程越短排得越靠前）。
-##
-## ══════════════════════════════════════════════════════════════════
-##  ⚠️ 为什么排序键是**射程**而不是吨位（这是实测逼出来的）
-## ══════════════════════════════════════════════════════════════════
-##  槽位越靠后 = 离敌人越远（`depth = (row+1) × ROW_STEP`）。
-##  如果按吨位排（原来的写法），**护卫舰排在最后排** —— 而护卫的射程最短，
-##  站在 18 km 深处的槽位上它**永远够不着**任何目标。
-##
-##  实测（`probe_formation`，N9 编组 15 艘）：「在射程内比例」只有 **9%**，
-##  也就是说九成的跟班只是排队跟着、全程一枪不开，战斗被拖到 151.5s。
-##
-##  ⇒ 改成**射程短的排前面**（槽位浅、离敌近），射程长的排后面（槽位深、
-##    正好用掉它们的射程优势）。这是 EVE 舰队「近战船压前、远战舰压后」
-##    的同一条几何逻辑，不是审美选择。
-##
-## ⚠️ 排序必须**稳定可复现**：射程相同再按 id 升序，否则同一帧内
-##    两艘同型船的槽位会互换 ⇒ 它们互相撞位 ⇒ 队形抖。
-func _slot_index(ship: EveShip, flag: EveShip) -> int:
-	var mates: Array[EveShip] = []
+		for j in range(i + 1, ships.size()):
+			var b := ships[j]
+			if not b.alive:
+				continue
+			var diff := a.body.position - b.body.position
+			var gap := 2400. + 300. * (a.cost + b.cost)
+			if diff.length_squared() >= gap * gap:
+				continue
+			var dir := diff.normalized() if diff.length_squared() > 1. else Vector3.RIGHT
+			# A forward-moving ship deployed behind a longer-range echelon must slide past it.
+			# Pure radial avoidance strands both on the wrong side of the line.
+			if a.team == b.team and absf(_stations[a.id].z - _stations[b.id].z) > 1000.:
+				var order := (_stations[a.id] - _stations[b.id]).normalized()
+				if dir.dot(order) < 0.:
+					dir = Vector3.LEFT if diff.x < 0. else Vector3.RIGHT
+			var push := dir * (gap - diff.length()) * 1.6
+			if orders.has(a.id):
+				orders[a.id] += push
+			if orders.has(b.id):
+				orders[b.id] -= push
+	var entry := 1. - smoothstep(1.0, 2.5, elapsed)
+	var finish := smoothstep(escalation_start(), CLEANUP_SECONDS, elapsed)
 	for s in ships:
-		if s.alive and s.team == ship.team and s != flag:
-			mates.append(s)
-	mates.sort_custom(func(a: EveShip, b: EveShip) -> bool:
-		var ra := a.optimal_range + a.falloff
-		var rb := b.optimal_range + b.falloff
-		if not is_equal_approx(ra, rb):
-			return ra < rb
-		return a.id < b.id)
-	return maxi(0, mates.find(ship))
-
-
-## 本队的队形**列数** —— 让排数不超过 3，避免队形被拉得过于纵深。
-##
-## ⚠️ 纵深是**直接吃掉射程**的：`depth = (row+1) × 6 km`。
-##   15 艘按 3 列排 ⇒ 5 排 ⇒ 最深 30 km，连战列舰都够不着自己的目标
-##   （实测 N9/N15 那两个用例就是这种局面）。
-##  ⇒ 列数随人数增长（`ceil(人数/3)`），排数恒 ≤ 3 ⇒ 最大纵深锁在 18 km。
-##
-## ⚠️ 列数上限 8：再多横向铺开会超出战场的取景（`probe_formation` 的布阵
-##    横向跨度已经用到 ±16 km）。超出部分的船就挤在最后一排。
-const FORMATION_MAX_COLS := 8
-const FORMATION_MAX_ROWS := 3
-
-func _formation_cols(team: int) -> int:
-	var mates := 0
+		if orders.has(s.id):
+			var boost := 1.35 + entry * (0.5 + .72 * s.cost) + finish * 1.5
+			boost *= 1. - float(s.skill_effects.get("move_slow",{}).get("value",0.))
+			EveDestinyMotion.fly_to_station(s.body, orders[s.id], boost, dt)
 	for s in ships:
-		if s.alive and s.team == team:
-			mates += 1
-	mates = maxi(0, mates - 1)          # 减去旗舰
-	if mates <= FORMATION_COLS * FORMATION_MAX_ROWS:
-		return FORMATION_COLS
-	return clampi(int(ceilf(float(mates) / float(FORMATION_MAX_ROWS))),
-			FORMATION_COLS, FORMATION_MAX_COLS)
+		if not s.alive:
+			continue
+		var target: EveShip = _ship_by_id.get(s.target_id)
+		if target and target.alive:
+			var dir := target.body.position - s.body.position
+			dir.y = 0.
+			s.body.aim_dir = dir.normalized()
+
 
 
 # ------------------------------------------------------------------ 电容
 
 func _update_capacitor(ship: EveShip, dt: float) -> void:
+	if ship.has_meta(&"sc_v21"): return
 	# 开火时会额外耗电（已在开火时扣），这里跑回充与干涸状态机
 	var result := EveCombatCore.update_capacitor(
 		ship.cap, ship.cap_max, ship.cap_regen,
@@ -1710,25 +1204,12 @@ func _update_capacitor(ship: EveShip, dt: float) -> void:
 
 # ------------------------------------------------------------------ ★ 后勤
 
-## 后勤舰给友军修血。每 `logistics_cycle` 秒触发一次。
-##
-## ⚠️ 三条口径（改之前先读 `eve_ship_database.gd` 文件头的 A/B 两段）：
-##   ① ★ **只修同队、且含自己**（2026-10-01 改，原先不含自己）——
-##      「含自己」是 `_pick_repair_target()` 的命门，理由见该函数头长注释，
-##      一句话：敌方恒先打最近 ⇒ 后勤站前排 ⇒ 只有后勤自己掉血 ⇒ 不含自己 = 全程空转。
-##   ② 目标 = **同层百分比最低**的那一艘（不是绝对差值最低）。
-##      绝对差值会让后勤舰永远盯着大船，脆皮被放生。
-##   ③ 一帧最多修一艘（一个后勤舰一个目标）。
-##      多目标会让「后勤越多越无敌」，整局会打不完（同 REPAIR_ACTIVE_SCALE 的教训）。
-##
-## ⚠️ 计时用 `dt` 累加而不是墙钟：验收在无头环境里按固定步长推进，
-##    用墙钟会让「45 秒」这件事在测试与实际之间对不上
-##    （红线 14「音频节流吃 sim.elapsed 不吃墙钟」是同一个道理）。
+## 每个后勤周期分别为盾、甲选择最多一个目标。只使用模拟时间。
 func _replenish_own_ships(ships_arr: Array, dt: float) -> void:
 	# 只收集「能当后勤的活船」，先做完一轮再动手 —— 免得遍历中改状态。
 	var medics: Array = []
 	for s in ships_arr:
-		if s.alive and s.is_logistics_unit():
+		if s.alive and s.is_logistics_unit() and not s.skill_disabled():
 			medics.append(s)
 	if medics.is_empty():
 		return
@@ -1763,35 +1244,7 @@ func _replenish_own_ships(ships_arr: Array, dt: float) -> void:
 					int(roundf(gained2))], m.team)
 
 
-## 挑一个最该修的友军。返回 null = 没有可修的。
-##
-## 判据 = **那一层的剩余百分比最低**，且未满血、未阵亡。
-## ⚠️ 百分比用 `hp / max_hp`，两层各自的分母不同 —— 这是对的：
-##    甲抗船的装甲池天生比盾抗船的厚，用同一把尺子量才是公平的。
-##
-## ★★ 2026-10-01 修：**候选集合改为「含自己在内」**。
-##
-## 旧版把自己排除在外（理由写着「自己的回充走原生路径，两套不叠加」）。
-## 那条理由本身没错，但它导致了一个**真实的空转 bug**：
-##
-##   敌方索敌 `_score_target` 的主项是 `-dist` ⇒ **双方都先打最近的船**。
-##   编队里后勤站位与攻击型一样靠前 ⇒ 后勤成了最近目标 ⇒ 两艘敌舰从开战
-##   起全程锁死后勤（实测 f=0 到结束，敌1/敌2 的 `target_id` 一直是后勤）。
-##   于是**队友全程一滴血都没掉**，而后勤自己又不能修自己
-##   ⇒ 可修窗口 **0/724 帧 = 0.0%**，`repaired_total` 恒为 0。
-##   ⇒ 修量调到 ×2 / ×4 / 周期减半 都还是 0（`probe_logi_throughput` 实测）。
-##
-## 云顶之弈的辅助单位（索拉卡 / 璐璐这类）**治疗目标包含自己**，正是因为
-## 「最近的先被打」在那边同样成立 —— 辅助不能自保就会变成废人。
-## 加上自己之后实测可修窗口 **0% → 20.7%**（同上探针）。
-##
-## ⚠️ 与原生回充的关系：两者**不冲突也不重复**。原生回充是 `EveCombatCore.repair()`
-##    里那条 EVE 公式（`passive_shield` 峰值 2.0/s，只在护盾层）；
-##    这里是每 `logistics_cycle` 秒一次的主动修理。一个是被动小水流、
-##    一个是主动大剂量，叠在同一层上是**设计意图**（后勤能给自己续命），
-##    不是重复计数 —— 血池是同一本账，谁写进去都算数，不存在"算了两次"。
-## ★ 2026-10-28：`layer_override` 非空时改修那一层（后勤的第二支维修器用）。
-##   传空 = 沿用 `medic.logistics_layer`（主修，原行为一字不变）。
+## 选择指定层剩余百分比最低的存活友军，含自己。满血时跳过。
 func _pick_repair_target(medic: EveShip, ships_arr: Array,
 		layer_override: StringName = &"") -> EveShip:
 	var layer: StringName = medic.logistics_layer if layer_override.is_empty() else layer_override
@@ -1819,17 +1272,52 @@ func _pick_repair_target(medic: EveShip, ships_arr: Array,
 
 # ------------------------------------------------------------------ 结算
 
-func _check_outcome() -> void:
-	var own_alive := 0
-	var enemy_alive := 0
+func _alive_counts() -> Vector2i:
+	var counts := Vector2i.ZERO
 	for s in ships:
 		if not s.alive:
 			continue
 		if s.team == 0:
-			own_alive += 1
+			counts.x += 1
 		else:
-			enemy_alive += 1
+			counts.y += 1
+	return counts
 
+
+func _resolve_posthumous_batch() -> bool:
+	# Late hits can queue return damage after CombatSkills._ongoing has run.
+	# Keep the normal contact order and reflection guard without advancing timers.
+	var resolved := false
+	for entry: Dictionary in skills._pending.duplicate():
+		if entry.action not in ["reflect", "detonation"] or entry.at > elapsed + CombatSkills.EPS:
+			continue
+		var target: EveShip = entry.target
+		if not target.alive:
+			continue
+		skills._pending.erase(entry)
+		if entry.action == "reflect":
+			target.skill_memory.reflecting = true
+		skills._hit(entry.c, target, entry.amount, entry.action)
+		if entry.action == "reflect":
+			target.skill_memory.erase("reflecting")
+		resolved = true
+	return resolved
+
+
+func _check_outcome() -> void:
+	var counts := _alive_counts()
+	# Recount after each wave of deaths, revivals and summons. Defer any
+	# longer chain to the next tick instead of clearing it with _finish.
+	var batches_left: int = ships.size() + 1
+	while counts.x == 0 or counts.y == 0:
+		if skills._pending.is_empty() or counts == Vector2i.ZERO: break
+		if batches_left == 0: return
+		if not _resolve_posthumous_batch(): break
+		batches_left -= 1
+		counts = _alive_counts()
+
+	var own_alive: int = counts.x
+	var enemy_alive: int = counts.y
 	if own_alive == 0 or enemy_alive == 0:
 		for flight in _pending_missiles:
 			if flight.target.alive:
@@ -1840,7 +1328,11 @@ func _check_outcome() -> void:
 		_finish(0)
 	elif own_alive == 0:
 		_finish(1)
-	elif not no_timeout and elapsed >= time_limit_seconds() * HARD_STOP_MULT:
+	elif _inert_motherhive_duel():
+		_finish_by_hp()
+	elif _inert_fortress_duel(own_alive, enemy_alive):
+		_finish(-1)
+	elif not no_timeout and elapsed + _STEP_EPS >= time_limit_seconds() * HARD_STOP_MULT:
 		# ★ 2026-10-01（第二次改）：**取消超时判负**。
 		#
 		#   用户原话：「自走棋就该在时限内战斗，直到被击毁」
@@ -1858,9 +1350,104 @@ func _check_outcome() -> void:
 		#   火力渐增保证（`damage_multiplier` 超时后继续涨到 20 倍封顶），
 		#   所以不会出现"永远打不完"。
 		_log(&"system", "僵持过久 —— 按剩余战力判定收场")
-		var own_hp := _total_hp_of_team(0)
-		var foe_hp := _total_hp_of_team(1)
-		_finish(0 if own_hp >= foe_hp else 1)
+		_finish_by_hp()
+
+
+func _finish_by_hp() -> void:
+	var own_hp := _total_hp_of_team(0)
+	var foe_hp := _total_hp_of_team(1)
+	_finish(-1 if own_hp == foe_hp else (0 if own_hp > foe_hp else 1))
+
+
+## Mirror copies are hives too. Intercept and armor can move, taunt or slow
+## enemies, but none of those actions can damage another unarmed hive.
+func _inert_motherhive_duel() -> bool:
+	if tick != 1: return false
+	for ship in ships:
+		var m := ship.skill_memory
+		if not ship.alive or not ship.has_meta(&"sc_motherhive") or not m.get("drone_only", false): return false
+		if ship.skill_cap_max > 0. or not m.get("silenced", false) or not _inert_loadout(ship): return false
+		if not m.get("equipment", []).is_empty() or not ship.skill_barriers.is_empty(): return false
+		for effect in ship.skill_effects:
+			if effect != "move_slow": return false
+	if "seats" in skills:
+		for seat: Dictionary in skills.get("seats"):
+			if not seat.get("supports", []).is_empty(): return false
+	return _no_pending_combat()
+
+
+## Fortress motion is permanently disabled. Wait for both locks and ready
+## weapons, then require three unchanged seconds outside both firing ranges.
+func _inert_fortress_duel(own_alive: int, enemy_alive: int) -> bool:
+	if own_alive != 1 or enemy_alive != 1:
+		_fortress_state.clear()
+		return false
+	var state: Array = []
+	for ship in ships:
+		if not ship.alive: continue
+		if not _stranded_fortress(ship):
+			_fortress_state.clear()
+			return false
+		state.append_array([ship.id, ship.body.position, ship.skill_cap, ship.total_hp(), ship.damage_taken, ship.skill_casts])
+	if not _no_pending_combat():
+		_fortress_state.clear()
+		return false
+	if state != _fortress_state:
+		_fortress_state = state
+		_fortress_idle_since = tick
+	return tick - _fortress_idle_since >= 3 * TICK_RATE
+
+
+func _stranded_fortress(ship: EveShip) -> bool:
+	var m := ship.skill_memory
+	if ship.ship_key != &"tempest" or not m.has("fortress") or not ship.has_meta(&"sc_v21"): return false
+	if not ship.locked or ship.weapon_timer > _STEP_EPS: return false
+	var target: EveShip = _ship_by_id.get(ship.target_id)
+	if not target or not target.alive or target.team == ship.team or _in_reach(ship, target): return false
+	if ship.skill_cap + CombatSkills.EPS >= ship.skill_cap_max: return false
+	if m.get("aura_cap", 0.) > 0. or m.get("mods", {}).get("cap_regen", 0.) > 0.: return false
+	for effect in ship.skill_effects:
+		if effect != "immune": return false
+	return _inert_loadout(ship) and not _fortress_has_pending_effects(ship, target)
+
+
+## Passive defenses and on-hit effects cannot restart a stranded duel.
+## Gear.tick can fire beyond weapon range at intervals longer than the idle window.
+func _fortress_has_pending_effects(ship: EveShip, target: EveShip) -> bool:
+	var m := ship.skill_memory
+	for gear: Dictionary in m.get("equipment", []):
+		if gear.has("opening_attacks") or gear.has("weakest_shield_ratio") or gear.has("orbital_targets"): return true
+		if gear.has("burn_flat") and ship.body.position.distance_to(target.body.position) <= CombatSkills.CELL: return true
+		if gear.get("aura_cap_regen", 0.) > 0. or gear.get("level_per_link", 0) > 0: return true
+		if gear.has("heal_flat") and ship.total_hp() < ship.total_max_hp(): return true
+	# Continuous support healing already resets the unchanged-HP timer.
+	if "seats" in skills:
+		var seat: Dictionary = skills.get("seats")[ship.team]
+		for card: Dictionary in seat.get("supports", []):
+			var effect: Dictionary = card.get("effect", {})
+			match effect.get("kind", ""):
+				"prism":
+					if seat.get("amarr_royalty", 0) > 0: return true
+				"guardian":
+					if effect.get("active", false): return true
+				"ascension":
+					if m.has("ascend_at") and effect.get("stacks", 0) < effect.get("limit", 0): return true
+	return false
+
+
+func _inert_loadout(ship: EveShip) -> bool:
+	var m := ship.skill_memory
+	if ship.is_ew or m.has("expires") or m.has("global_ash") or m.has("armor_strips"): return false
+	if ship.is_logistics_unit() or ship.passive_shield > 0. or ship.active_shield > 0. or ship.active_armor > 0.: return false
+	return not m.get("tender", false) or ship.total_hp() == ship.total_max_hp()
+
+
+func _no_pending_combat() -> bool:
+	if not _pending_missiles.is_empty(): return false
+	if not skills.casts.is_empty() or not skills._pending.is_empty() or not skills._burns.is_empty(): return false
+	if not skills._fields.is_empty() or not skills._moves.is_empty(): return false
+	if "drains" in skills and not skills.get("drains").is_empty(): return false
+	return true
 
 
 func _total_hp_of_team(team: int) -> float:
@@ -1871,10 +1458,17 @@ func _total_hp_of_team(team: int) -> float:
 	return total
 
 
+## The campaign HUD clock can expire between ticks. Cancel outstanding
+## casts and missiles and publish the result exactly once, like a normal win.
+func forfeit_timeout() -> void:
+	_finish(1)
+
+
 func _finish(team: int) -> void:
 	if finished:
 		return
 	finished = true
+	skills.clear()
 	for flight in _pending_missiles:
 		missile_cancelled.emit(int(flight.id))
 	_pending_missiles.clear()
@@ -1914,7 +1508,8 @@ static func _layer_text(layer: StringName) -> String:
 	match layer:
 		&"shield": return "护盾"
 		&"armor": return "装甲"
-		_: return "结构"
+		&"hull": return "结构"
+		_: return ""
 
 
 ## 战斗统计（供结算面板）

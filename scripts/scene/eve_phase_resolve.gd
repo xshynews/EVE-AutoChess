@@ -147,6 +147,11 @@ func tick(delta: float) -> void:
 	#   ⚠️ `sim.step()` **不在这里**：战斗已结束，`finished` 后 `sim.step` 是空转；
 	#      不调它反而让 `elapsed` 冻在结束时刻，结算页那行日志的时间戳才是对的。
 	if popup_timer > 0.0:
+		# The battle has settled, including missiles. Slow only the final
+		# explosion. Simulation and the UI clock keep their own timing.
+		if pending_result.get("won", false) and _arena.battle_fx != null:
+			var ease := smoothstep(.1, .65, POPUP_DELAY - popup_timer)
+			_arena.battle_fx.set_timing(false, lerpf(.5, 1., ease))
 		popup_timer -= delta
 		if popup_timer <= 0.0:
 			popup()
@@ -173,6 +178,8 @@ func tick(delta: float) -> void:
 func popup() -> void:
 	if pending_result.is_empty():
 		return
+	_arena.camera_focus_near_bias = EveBattleArena.CAMERA_FOCUS_NEAR_BIAS
+	_arena.end_battle_shot()
 	_hud.show_result(pending_result)
 	# ★ 打捞区单独推一次（2026-10-04 改版）。
 	#    ⚠️ 为什么不能靠 `show_result()` 自己取：`res` 是**结算 payload**

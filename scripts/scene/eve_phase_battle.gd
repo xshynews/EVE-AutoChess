@@ -119,6 +119,8 @@ func start() -> EveBattleSimulator:
 		_arena.snap_ships(enemy)
 		enemy_visuals_spawned = true
 
+	# Keep both firing lines in frame as the deployment gap closes.
+	_arena.camera_focus_near_bias = .06
 	_arena.begin_battle_shot()
 	_hud.clear_damage()
 	# 阶段 C 收尾：点了「开战」就是玩家不想再读那行进场词了 —— 立刻收掉，
@@ -156,12 +158,7 @@ func start() -> EveBattleSimulator:
 	# ⚠️ 这一行同样是「少了它一切照跑、只是什么都看不见」的类型。
 	#    verify_run 的 `_step_d_hit` 直接数 arena.battle_fx.active_count()
 	#    与 hud.damage_feed.active_count()，就是为了捕获这种静默断线。
-	sim.attack_resolved.connect(_arena.fx_attack)
-	sim.electronic_state_changed.connect(_arena.fx_electronic_state)
-	sim.electronic_attempted.connect(_arena.fx_electronic_attempt)
-	_arena.fx_electronic_state(sim.electronic_snapshot())
-	sim.missile_launched.connect(_arena.fx_launch_missile)
-	sim.missile_cancelled.connect(_arena.battle_fx.cancel_missile)
+	_arena.bind_combat(sim, _audio)
 
 	# 顶条的倒计时切成「战斗时限」
 	#
@@ -178,7 +175,7 @@ func start() -> EveBattleSimulator:
 	_hud.append_log({"time": 0.0, "category": &"system",
 			"text": T.t("BATTLE_START",
 						"开战：我方 %d 艘 vs 敌方 %d 艘 · 打到一方全灭为止（%ds 后火力渐增）")
-					% [own.size(), enemy.size(), int(limit)]})
+					% [own.size(), enemy.size(), int(sim.escalation_start())]})
 	return sim
 
 
@@ -193,14 +190,12 @@ func tick(delta: float) -> void:
 	if sim != null and not sim.finished:
 		sim.step(delta)
 		sync_log()
-		check_sudden_death()
+		if not sim.finished:
+			check_sudden_death()
 	if sim != null:
 		# ★ 2026-10-27：传 `interp_alpha()` —— 仿真 30 Hz、渲染 60~240 Hz，
 		#   不插值的话中间那几帧画面完全静止、再一帧跳几像素（用户报的"抖动/发糊"）。
-		_arena.sync_ships(sim.ships, delta, sim.interp_alpha())
-		_arena.battle_fx.sync_weapon_audio(sim.ships, not sim.finished)
-		if sim.finished:
-			_arena.battle_fx.clear_flights()
+		_arena.sync_combat(sim, delta, sim.interp_alpha())
 
 
 ## 把模拟器新产生的日志搬进 HUD（只搬增量的那一截）。
@@ -215,20 +210,7 @@ func sync_log() -> void:
 	_logged_count = sim.log_entries.size()
 
 
-## ★ 火力渐增的开始提示（时限的 `SUDDEN_DEATH_FRACTION` 处触发一次）。
-##
-## ⚠️⚠️ 2026-10-04 修的真 bug：原来这里直接调
-##    `hud.set_stage(..., 0.0)` 把顶条倒计时**当场归零** ——
-##    而火力渐增在**时限的固定比例**就开始（当时 `SUDDEN_DEATH_FRACTION=0.60`）：
-##    遭遇战 45s → 27s 触发，顶条还剩 18s；精英战 55s → 33s，还剩 22s。
-##    ⇒ 用户实机看到「明明战斗还剩 20 多秒，结果一下就归零了」。
-##    （现值为 0.45 ⇒ 遭遇战 20.2s 触发，道理不变，只是更早。）
-##
-##    正确行为：火力渐增只是**伤害放大机制**的开始，跟倒计时**没有任何关系**
-##    —— 只发一条日志，倒计时让它自然走完。
-##
-## ⚠️ 抽成独立方法不为好看：verify_run 要直接调它，断言「调完之后
-##    顶条的 time_left 一个字都没变」—— 内联在 `_process` 里就测不到了。
+## 只报告模拟器的加速时刻，不重置关卡倒计时。
 func check_sudden_death() -> void:
 	if sd_announced:
 		return
@@ -376,9 +358,7 @@ func finished(winner_team: int) -> void:
 	var beacon_before := _run.beacon
 	var res := _run.resolve_battle(winner_team, destroyed, sources, m_scale, lost_field)
 
-	# ── 阶段 D：开战镜头收回 ──
-	# 推近是为了看交战，结算就该把构图还回来（不然结算页浮在一个贴脸的特写上）。
-	_arena.end_battle_shot()
+	# Preserve the final impact framing until the result panel opens.
 	# 阶段 D④：结算音。`resolve_battle` 已经算完，这里只是报告结果。
 	_audio.play_resolve()
 
@@ -406,12 +386,10 @@ func finished(winner_team: int) -> void:
 		],
 	})
 
-	# ★ 2026-10-10（2⑦ 状态机三拆）：payload 组装 + 弹窗倒计时 + 「立刻弹」的分支
-	#   全在结算模块里。`immediate` = 我方全灭 / 未部署时立刻弹 ——
-	#   那时**没有**击毁爆炸可看，没必要让玩家干等一秒。
-	#   ⛔ 这**不是**「胜利立刻弹」：胜利时存活 > 0，一定走满延迟 —— 那正是要看的爆炸。
+	# ENDING has no resolve tick. Defeats with no survivors also open immediately.
 	_resolve.arm_result(res, bool(res.get("won", false)), beacon_before,
-			destroyed.size(), reason, own_alive == 0 or own.is_empty())
+			destroyed.size(), reason, own_alive == 0 or own.is_empty()
+					or _run.phase == EveRunState.Phase.ENDING)
 
 	# ★ 2026-10-27: finished() 的最后一句 —— 三条收束路径都汇到这里，
 	#   所以多人结算挂这个信号（sim.battle_finished 只有模拟器那条有）。
@@ -433,22 +411,19 @@ func forfeit_no_deploy() -> void:
 
 ## ★ 战斗时限归零判负（2026-10-04 恢复）。
 ##
-## ⚠️ 三个必须：
-##   ① `sim.finished = true` 停掉模拟器 —— 不停的话主控的 BATTLE 分支
-##      还会继续 `sim.step()`，结算页都弹出来了战斗还在打（幽灵战斗）。
-##   ② `timeout_forfeit = true` —— 让结算页显示「时限耗尽」而不是「我方全灭」
-##      （此刻我方往往还有活船，不标记的话 reason 会算成「僵持收场」，看不懂）。
-##   ③ 走 `finished(1)` —— 扣信标走的是既有战败公式，
-##      ⛔ 不在这里手写「直接扣 N 点」（第二份真相源）。
+## 与自然结束共用清场与信号路径，先标记原因，避免重复结算。
 func forfeit_timeout() -> void:
-	var sim = _get_sim.call()
-	if sim != null:
-		sim.finished = true
+	var sim: EveBattleSimulator = _get_sim.call()
+	if sim != null and sim.finished:
+		return
 	timeout_forfeit = true
-	_hud.append_log({"time": 0.0, "category": &"damage",
+	_hud.append_log({"time": 0.0 if sim == null else sim.elapsed, "category": &"damage",
 			"text": T.t("BATTLE_FORFEIT_TIMEOUT",
 						"战斗时限归零 —— 未能在时限内清场，本节点判负")})
-	finished(1)
+	if sim != null:
+		sim.forfeit_timeout()
+	else:
+		finished(1)
 
 
 static func _count_alive(pool: Array) -> int:

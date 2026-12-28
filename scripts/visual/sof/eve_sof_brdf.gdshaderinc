@@ -2,6 +2,7 @@
 // 同时兼容 Forward+ (D3D12/Vulkan) 与 gl_compatibility (GLES3)。
 
 #include "res://scripts/visual/fx_hull_destruction.gdshaderinc"
+instance uniform float skill_albedo_gain = 1.0;
 
 vec4 sof_material_weights(float m) {
 	return clamp(1.031915 - abs((vec4(m) - vec4(0.0, 0.33333334, 0.66666669, 1.0)) * 3.191489), vec4(0.0), vec4(1.0));
@@ -174,6 +175,7 @@ vec2 sof_project_pattern_uv(vec3 local_pos, mat4 inv_mask, bool mirrored) {
 //   参考：Godot 4.7.2 D3D12 + Intel Arc (Xe2) 上游 issue godotengine/godot#120857。
 bool sof_apply_death_dissolve(vec3 d_local, inout vec3 albedo, inout vec3 emission) {
 	if (!death_active) {
+		albedo *= skill_albedo_gain;
 		return false;
 	}
 	vec3 p = d_local * 5.0 + vec3(death_seed);

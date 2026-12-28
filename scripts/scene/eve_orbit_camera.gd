@@ -73,8 +73,7 @@ const ORBIT_STOP_ANGLE := 0.0001
 ## 缩放收敛的吸附阈值（zoom 是无量纲倍率，量级与弧度不同，不能用同一个阈值）
 const ZOOM_STOP := 0.0015
 
-## `_step()` 里 delta 的下限兜底 —— 无头模式下 delta 会是 0，
-## 导致所有收敛停滞（详见 `_step` 里的说明）。
+## 仅在无头模式传入零时长时提供替代步长。
 const MIN_STEP_DELTA := 1.0 / 60.0
 
 ## 滚轮缩放 —— 直接乘法，不是推进量曲线
@@ -186,6 +185,9 @@ var focus: Vector3 = Vector3.ZERO
 ## 取景距离基准（战场最大跨度，单位：世界单位）
 var max_range: float = 60.0
 
+## 可选缩放上限（默认沿用 ZOOM_MAX；星舰万象棋按「至少半盘入画」反推收紧）
+var max_zoom: float = ZOOM_MAX
+
 ## 是否贴在船上（决定用哪档灵敏度）
 ##
 ## 参考程序：attached = 相机模式 != "observer"
@@ -195,9 +197,10 @@ var attached: bool = true
 ## 相机节点
 var camera: Camera3D = null
 
-## ⛔ 2026-10-27 删除受击震屏：原来这里的 `SHAKE_MAX_ROLL / SHAKE_MAX_SHIFT /
-##    SHAKE_DECAY / trauma` 与 `add_trauma()` / `_apply_shake()` 整组已移除。
-##    理由见 `apply_to_camera()` 下方那段（用户裁决：单帧位移取消掉）。
+## At the focus plane even a simultaneous fleet loss moves the image < 3 px at 1080p.
+const SHAKE_LIMIT := 0.0026
+var _impulses: Array[Dictionary] = []
+var _rest_offset := Vector2.ZERO
 
 ## 上一帧视角是否还在收敛（供外部判断「是否还在动」）
 var animating: bool = false
@@ -237,6 +240,17 @@ func get_max_range() -> float:
 
 func set_max_range(v: float) -> void:
 	max_range = v
+
+func get_max_zoom() -> float:
+	return max_zoom
+
+func set_max_zoom(v: float) -> void:
+	max_zoom = clampf(v, ZOOM_MIN, ZOOM_MAX)
+	if not is_nan(_target_zoom):
+		_target_zoom = minf(_target_zoom, max_zoom)
+	if zoom > max_zoom:
+		zoom = max_zoom
+		apply_to_camera()
 
 ## 是否处于拖拽中（供上层判断鼠标状态）
 func is_dragging() -> bool:
@@ -301,7 +315,7 @@ func set_yaw_target(rad: float) -> void:
 func set_zoom_target(z: float) -> void:
 	if is_nan(_target_zoom):
 		_target_zoom = zoom
-	_target_zoom = maxf(ZOOM_MIN, z)
+	_target_zoom = clampf(z, ZOOM_MIN, max_zoom)
 
 ## 直接排入缩放（无头验证用）
 func queue_zoom_delta(dy: float) -> void:
@@ -335,7 +349,7 @@ func drive_pose(p_yaw: float, p_pitch: float, p_zoom: float, p_focus: Vector3) -
 	var limit := PI * 0.5 - MIN_PITCH
 	yaw = p_yaw
 	pitch = clampf(p_pitch, -limit, limit)
-	zoom = clampf(p_zoom, ZOOM_MIN, ZOOM_MAX)
+	zoom = clampf(p_zoom, ZOOM_MIN, max_zoom)
 	focus = p_focus
 	animating = false
 	apply_to_camera()
@@ -343,6 +357,7 @@ func drive_pose(p_yaw: float, p_pitch: float, p_zoom: float, p_focus: Vector3) -
 # ────────────────────────────────────────────────────────────── 生命周期
 
 func bind_camera(cam: Camera3D) -> void:
+	clear_shake()
 	camera = cam
 	if camera == null:
 		return
@@ -351,7 +366,7 @@ func bind_camera(cam: Camera3D) -> void:
 
 
 func _process(delta: float) -> void:
-	if camera == null:
+	if not is_instance_valid(camera):
 		return
 	var changed := _step(delta)
 	if changed:
@@ -459,7 +474,8 @@ func queue_orbit(dx: float, dy: float) -> void:
 ## ⚠️ 直接改 zoom，不设 target —— 滚轮是离散事件，瞬时响应才跟手。
 ##    详见 WHEEL_ZOOM_SCALE 上面那段纠错说明。
 func queue_zoom(delta_y: float) -> void:
-	zoom = clampf(zoom * exp(-delta_y * WHEEL_ZOOM_SCALE), ZOOM_MIN, ZOOM_MAX)
+	_target_zoom = NAN
+	zoom = clampf(zoom * exp(-delta_y * WHEEL_ZOOM_SCALE), ZOOM_MIN, max_zoom)
 	# 拖拽收敛中的话，缩放要能立刻反映出来
 	apply_to_camera()
 
@@ -475,18 +491,12 @@ func queue_zoom(delta_y: float) -> void:
 ##    而症状会伪装成「格子判定错 / 拖放变出售」等完全无关的断言失败。
 func _step(delta: float) -> bool:
 	var changed := false
-	# ⚠️⚠️ `delta` 必须兜底（2026-09-20 阶段 D 验收挖出的坑）
-	#   **无头模式下 `_process` 的 `delta` 会是 0**（帧率不限、每帧耗时计为 0），
-	#   于是 speed = 5.0 * 0 = 0 ⇒ `yaw += yaw_left * 0` ⇒ **收敛永远推不动**。
-	#   症状极具误导性：`_process` 明明跑了 480 次（探针计数器为证），
-	#   而 yaw/zoom 一步没动、target 还挂着，看起来像"信号没接上"或"被谁覆盖了"。
-	#   后果不止"转不过去"：**棋盘取景的距离也收敛不了**，
-	#   于是格 (8,5) 投影到 y≈1044 —— 正好落进商店窗的出售区，
-	#   玩家拖船到格子上会被判定成「拖到出售区」而**把船卖掉**。
-	#   ⇒ 给 delta 一个最小步长：无头下取 1/60 秒（等价于 60fps），
-	#     真实运行时 delta 本来就在这个量级，行为不变。
-	var dt := maxf(delta, MIN_STEP_DELTA)
-	var speed := minf(1.0, ORBIT_SPEED * dt)
+	# Only zero-delta headless frames need a fallback. Positive deltas get
+	# the same exponential response at 30, 60 and high refresh rates.
+	var dt := delta if delta > 0.0 else MIN_STEP_DELTA
+	if not _impulses.is_empty():
+		_advance_shake(dt)
+	var speed := 1.0 - exp(-ORBIT_SPEED * dt)
 
 	# ── 缩放收敛（独立于环绕，两者可同时进行）──
 	if not is_nan(_target_zoom):
@@ -579,19 +589,57 @@ func apply_to_camera() -> void:
 	camera.far = maxf(20_000.0, dist * 30.0)
 
 
-## ⛔ 2026-10-27 **删除**：受击震屏（`add_trauma` / `_apply_shake` / `trauma`）。
-##
-## 用户裁决：
-##   「这个受击反馈不是这么做的，现在做不合适 ……不过现阶段就别做了，做了也取消掉，
-##     尤其是单帧位移，取消掉」
-##
-## 原实现是「每帧给相机 `position` 加一个随机偏移」= **单帧位移**，
-## 表现就是整个画面高频抖动、发糊 —— 与用户要的"看不清船"恰好相反。
-##
-## 正确做法（用户给定，**现阶段不做**，将来要做时按这个来）：
-##   只有舰船被**高出自己两个吨位以上**的舰船命中时，**那艘船**后退 0.2~0.3 格，
-##   用来示意"被重击"。
-##   ⚠️ 注意主语是**被击中的那艘船**，不是相机 —— 相机绝不参与打击感。
+## Explosions and flagship impacts only. Keep ordinary weapon hits still.
+## Camera offsets leave the orbit transform, follow targets and drag state intact.
+var shake_enabled := true
+
+
+func add_shake(strength: float, duration := 0.25) -> void:
+	if not shake_enabled:
+		return
+	if not is_instance_valid(camera) or not is_finite(strength) or not is_finite(duration) \
+			or strength <= 0.0 or duration <= 0.0:
+		return
+	strength = minf(strength, 1.0)
+	if _impulses.is_empty():
+		_rest_offset = Vector2(camera.h_offset, camera.v_offset)
+	elif _impulses.back().age == 0.0:
+		# Simultaneous losses share one wave. Saturating a stack of identical
+		# sine waves would turn the rebound into a sudden step.
+		var latest := _impulses.back() as Dictionary
+		latest.strength = maxf(latest.strength, strength)
+		latest.duration = maxf(latest.duration, duration)
+		return
+	_impulses.append({"age": 0.0, "duration": duration, "strength": strength})
+
+
+func _advance_shake(dt: float) -> void:
+	var displacement := 0.0
+	for i in range(_impulses.size() - 1, -1, -1):
+		var pulse := _impulses[i]
+		pulse.age += dt
+		var t: float = pulse.age / pulse.duration
+		if t >= 1.0 - 1e-8:
+			_impulses.remove_at(i)
+			continue
+		# One push and a smaller rebound, never faster than 4 Hz.
+		var phase := TAU * minf(t, pulse.age * 4.0)
+		displacement += pulse.strength * sin(phase) * (1.0 - smoothstep(0.0, 1.0, t))
+	var height := 2.0 * distance() * tan(deg_to_rad(camera.fov) * 0.5)
+	var offset := _rest_offset + Vector2(0.24, 0.97) * (height * SHAKE_LIMIT * tanh(displacement))
+	camera.h_offset = offset.x
+	camera.v_offset = offset.y
+
+
+func clear_shake() -> void:
+	if not _impulses.is_empty() and is_instance_valid(camera):
+		camera.h_offset = _rest_offset.x
+		camera.v_offset = _rest_offset.y
+	_impulses.clear()
+
+
+func _exit_tree() -> void:
+	clear_shake()
 
 
 ## 相机到焦点的距离（世界单位）
@@ -615,9 +663,11 @@ func set_focus(p: Vector3) -> void:
 ## 参考程序是双击画布触发（dblclick），且会清掉所有收敛目标
 ## （combatOfficialCameraSyncTargets 把 target 全置 null）。
 func reset() -> void:
+	clear_shake()
 	yaw = DEFAULT_YAW
 	pitch = DEFAULT_PITCH
 	zoom = DEFAULT_ZOOM
+	_target_zoom = NAN
 	_target_yaw = NAN
 	_target_pitch = NAN
 	_zoom_prop = 1.0
@@ -628,6 +678,8 @@ func reset() -> void:
 ## 复位，但保留当前的 yaw/pitch（只把缩放回到 1）——
 ## 用于「重新取景但不想丢失玩家转过的角度」
 func reset_zoom_only() -> void:
+	clear_shake()
+	_target_zoom = NAN
 	zoom = DEFAULT_ZOOM
 	_zoom_prop = 1.0
 	apply_to_camera()

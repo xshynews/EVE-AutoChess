@@ -242,6 +242,17 @@ static func builtin_entries() -> Array[Entry]:
 			+ "全景均值 106.6 / p50 102 / 明暗比 4.7×；映射验收误差 0.63%"
 	out.append(c07)
 
+	# 新色谱仍用已入库的全景图。不同天区与色调由 SpaceComposition 决定。
+	for id in ["minmatar_dust", "abyssal_rift"]:
+		var variant := Entry.new()
+		variant.id = id
+		variant.display_name = "米玛塔尔 · 赤尘" if id == "minmatar_dust" else "深渊 · 靛蓝裂隙"
+		variant.path = c02.path
+		variant.sky_pitch_bias = c02.sky_pitch_bias
+		variant.intensity = c02.intensity
+		variant.note = "C02 红色星云核 / 蓝色尘埃带，程序化调色"
+		out.append(variant)
+
 	# 7) 纯色兜底 —— 无贴图，最低开销
 	var plain := Entry.new()
 	plain.id = "plain_deep"
