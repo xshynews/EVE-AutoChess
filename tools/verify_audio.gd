@@ -21,9 +21,18 @@ var _passed := 0
 
 
 func _ready() -> void:
+	# The UI autoload now owns round.* in game. Isolate the in-memory fallback
+	# fixtures so their empty banks, players and gains are actually exercised.
+	var ui := get_node_or_null("/root/EveUiAudio")
+	var saved_slots: Dictionary = {}
+	if ui:
+		saved_slots = ui._slots
+		ui._slots = {}
 	run_all()
-	# 等两帧让日志 flush 再退出（退出码 = 断言结果）
-	await get_tree().process_frame
+	if ui:
+		ui._slots = saved_slots
+	# Let the dummy audio driver drain stopped playback references before exit.
+	await get_tree().create_timer(.25).timeout
 	await get_tree().process_frame
 	get_tree().quit(1 if _failed > 0 else 0)
 

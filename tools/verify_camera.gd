@@ -17,10 +17,8 @@ extends Node
 ##   6. 复位 —— 回到 EVE 原版初始机位（yaw=-.58, pitch=.72, zoom=1）
 ##   7. 缩放 —— 滚轮走推进量曲线，不是线性改 zoom
 
-const BATTLE_SCRIPT := preload("res://scripts/eve_battle_scene.gd")
 const ORBIT_SCRIPT := preload("res://scripts/scene/eve_orbit_camera.gd")
 
-var _battle: Node = null
 var _arena = null
 var _cam = null
 var _fails := 0
@@ -32,19 +30,16 @@ func _ready() -> void:
 	print("[轨道相机验证] 长按左键拖拽转视角 —— 手感回归")
 	print("=".repeat(72))
 
-	var packed: PackedScene = load("res://scenes/battle_scene.tscn")
-	_battle = packed.instantiate()
-	add_child(_battle)
+	# The campaign enters deployment immediately. Its board owns both pitch
+	# and focus, so exercise the orbit and live follow path on the arena.
+	_arena = EveBattleArena.new()
+	add_child(_arena)
+	_arena.board.set_board_visible(false)
 
 	# 等场景把 arena / 相机建起来
 	await get_tree().process_frame
 	await get_tree().process_frame
 
-	_arena = _battle.get("arena")
-	if _arena == null:
-		_fail("arena 为空")
-		_finish()
-		return
 	_cam = _arena.get("orion_cam")
 	if _cam == null:
 		_fail("orion_cam 为空（轨道相机未挂载）")
@@ -475,8 +470,6 @@ func _test_follow_still_works() -> void:
 			d_before, d_after, focus_before.distance_to(focus_after)],
 			probe != null and d_after < d_before * 0.5 and d_after < 5.0,
 			"距离不缩 = 取景被钉死在别处（跟随失效）")
-	if probe != null and probe_node != null:
-		_arena.call("remove_ship_visual", probe.id)
 	_check("焦点跟随幅度合理 (< 20 单位，无抖动跳变)",
 			focus_before.distance_to(focus_after) < 20.0,
 			"跟随是 0.8s 时间常数的 lerp，不该暴走")
@@ -498,6 +491,16 @@ func _test_follow_still_works() -> void:
 	# 拖拽状态不应被 _process 干扰
 	_check("dragging 状态为 false（已松手）", not bool(_cam.is_dragging()),
 			"松手后必须复位")
+
+	_section("10. 开战运镜保留舰队纵深")
+	_arena.reset_camera()
+	_arena.frame_battlefield()
+	var distance: float = _cam.get_distance()
+	_arena.begin_battle_shot()
+	_arena.step_battle_shot(EveBattleArena.BATTLE_SHOT_SECONDS)
+	_check("开战后俯角保持在 0.85 弧度以上", _cam.get_pitch() >= .85, "接敌时纵深不足")
+	_check("开战推进不超过 1.35 倍", _cam.get_distance() >= distance / 1.35 - .001, "接敌时镜头过近")
+	_arena.clear_ships()
 
 
 # ------------------------------------------------------------------ 输入模拟
