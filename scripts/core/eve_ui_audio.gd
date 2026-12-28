@@ -5,8 +5,11 @@ extends Node
 
 const CONFIG := "res://assets/audio/ui/selection.json"
 const STORE := preload("res://scripts/core/eve_settings_store.gd")
-const STAGE_SLOTS := ["round.prep", "round.tick", "round.urgent", "round.count3", "round.count2", "round.count1", "round.battle", "round.win", "round.lose", "round.damage", "economy.income", "run.victory", "run.defeat"]
+const STAGE_SLOTS := ["round.prep", "round.tick", "round.urgent", "round.count3", "round.count2", "round.count1", "round.battle", "round.win", "round.lose", "round.draw", "round.damage", "economy.income", "run.victory", "run.defeat"]
 const POOL_SIZE := 16
+const UI_TRIM_DB := -11.0
+const TICK_TRIM_DB := -15.0
+const STAGE_TRIM_DB := -7.0
 
 var _slots: Dictionary = {}
 var _clips: Dictionary = {}
@@ -62,11 +65,15 @@ func play(slot_id: String) -> bool:
 	var slot: Dictionary = _slots.get(slot_id, {})
 	if slot.get("status", "empty") != "assigned":
 		return false
-	var bus := "Ambience" if slot_id in STAGE_SLOTS else "SFX"
+	var stage := slot_id in STAGE_SLOTS
+	var micro_tick := slot_id in ["ui.hover", "ui.slider"]
+	var bus := "Ambience" if stage else "SFX"
 	if not _audible(bus):
 		return false
 	var now := Time.get_ticks_msec() * .001
-	var interval := .08 if slot_id in ["ui.hover", "ui.slider"] else .025
+	var interval := .08 if micro_tick else .025
+	if slot_id in ["auction.extend", "deck.magnet"]:
+		interval = .4
 	if now - float(_last_time.get(slot_id, -100.0)) < interval:
 		return false
 	var variants: Array = slot.get("clips", [])
@@ -97,7 +104,8 @@ func play(slot_id: String) -> bool:
 	voice.bus = bus
 	voice.stream = _streams[clip_id]
 	voice.pitch_scale = 1.0
-	voice.volume_db = float(slot.get("gain_db", 0.0)) + float(clip["playback_gain_db"])
+	var trim := STAGE_TRIM_DB if stage else (TICK_TRIM_DB if micro_tick else UI_TRIM_DB)
+	voice.volume_db = float(slot.get("gain_db", 0.0)) + float(clip["playback_gain_db"]) + trim
 	voice.set_meta("started", now)
 	voice.play()
 	_last_variant[slot_id] = index
