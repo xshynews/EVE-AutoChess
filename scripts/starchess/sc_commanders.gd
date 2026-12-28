@@ -1,6 +1,6 @@
 extends RefCounted
 
-## 星舰万象棋 —— 指挥官表（6 个）。
+## 星舰万象棋 —— 四帝国各一位指挥官，六个席位可重复选择。
 
 ## [WHY 是 .gd 而不是 data/*.json] ⚠️ 踩过的坑，别改回去：
 ##   `data/` 目录下有 **`.gdignore`**，整个目录对 Godot 资源系统不可见。
@@ -15,40 +15,28 @@ extends RefCounted
 
 const ROWS: Array = [
 	{
-		"id": "caldari_warp", "name": "折跃指挥官",
+		"id": "caldari_warp", "name": "合众国折跃官",
 		"empire": "caldari", "empire_cn": "加达里", "flow": "warp",
 		"desc": "折跃空投：开局获得一次免费空投，直接把一艘舰船送到前台。",
 		"bias": "导弹 / 盾抗",
 	},
 	{
-		"id": "gallente_tender", "name": "整备指挥官",
+		"id": "gallente_tender", "name": "联邦整备统领",
 		"empire": "gallente", "empire_cn": "盖伦特", "flow": "tender",
 		"desc": "母舰整备：每回合开始为全体友舰回复少量耐久。",
 		"bias": "混合炮 / 甲抗",
 	},
 	{
-		"id": "amarr_stargate", "name": "星门指挥官",
+		"id": "amarr_stargate", "name": "帝国星门监军",
 		"empire": "amarr", "empire_cn": "艾玛", "flow": "stargate",
 		"desc": "星门阵地：前排受到伤害时按比例转化为能量。",
 		"bias": "激光炮 / 甲抗",
 	},
 	{
-		"id": "minmatar_command", "name": "战术指挥官",
+		"id": "minmatar_command", "name": "共和突击参谋",
 		"empire": "minmatar", "empire_cn": "米玛塔尔", "flow": "command",
 		"desc": "战术指令：每回合首次刷新免费，且同流派舰船更易出现。",
 		"bias": "射弹炮 / 盾抗",
-	},
-	{
-		"id": "mix_salvage", "name": "回收指挥官",
-		"empire": "gallente", "empire_cn": "盖伦特", "flow": "salvage",
-		"desc": "残骸回收：己方舰船阵亡时掉落资源，可用于强化幸存者。",
-		"bias": "混编 / 耐久",
-	},
-	{
-		"id": "mix_siphon", "name": "虹吸指挥官",
-		"empire": "amarr", "empire_cn": "艾玛", "flow": "siphon",
-		"desc": "能量虹吸：攻击时按伤害比例吸取能量，滚雪球型。",
-		"bias": "混编 / 输出",
 	},
 ]
 

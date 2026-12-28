@@ -29,6 +29,7 @@ const MAX_LINES := 120
 const HIDDEN_CATS: Array[StringName] = [&"fire"]
 
 const CAT_COLORS := {
+	&"skill": Color(0.66, 0.81, 1.0),
 	&"fire": Color(0.62, 0.80, 0.86),
 	&"damage": Color(0.88, 0.45, 0.35),
 	&"break": Color(0.90, 0.68, 0.30),
@@ -57,6 +58,7 @@ const SIDE_LABELS := {0: "我", 1: "敌"}
 
 ## 分类 → 行首小字。没有对应分类就不显示前缀。
 const CAT_LABELS := {
+	&"skill": "技能",
 	&"economy": "结算",
 	&"loot": "拾取",
 	&"equip": "装备",

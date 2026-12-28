@@ -3,10 +3,35 @@
 [ext_resource type="Script" path="res://scripts/starchess/sc_over.gd" id="1_s"]
 
 [node name="ScOver" type="Control"]
-layout_mode = 3
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
+layout_mode = 0
+offset_right = 1920.0
+offset_bottom = 1080.0
 script = ExtResource("1_s")
+
+[node name="Fleet" type="Control" parent="."]
+layout_mode = 0
+offset_left = 160.0
+offset_top = 655.0
+offset_right = 1760.0
+offset_bottom = 875.0
+mouse_filter = 2
+
+[node name="Back" type="Button" parent="."]
+layout_mode = 0
+offset_left = 688.0
+offset_top = 927.0
+offset_right = 948.0
+offset_bottom = 993.0
+mouse_default_cursor_shape = 2
+text = "返回主菜单"
+metadata/ui_audio_slot = "ui.cancel"
+
+[node name="Replay" type="Button" parent="."]
+layout_mode = 0
+offset_left = 972.0
+offset_top = 927.0
+offset_right = 1232.0
+offset_bottom = 993.0
+mouse_default_cursor_shape = 2
+text = "再来一局"
+metadata/ui_audio_slot = "menu.start"

@@ -280,7 +280,11 @@ func _ready() -> void:
 	#    窗被撑到 919px、底部留 390px 空白（用户 2026-09-29 实测报的就是这个）。
 	#    等两帧：第一帧宽度就位、第二帧各控件的 minimum size 缓存刷新完。
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	_fit_height()
 
 

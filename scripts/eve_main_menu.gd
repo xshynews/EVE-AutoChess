@@ -30,7 +30,7 @@ const INPUT_GUARD := preload("res://scripts/ui/eve_input_guard.gd")
 ##  定稿为作者本地的 HTML 高保真稿与出图（`<流水线工作目录>/ui_mainmenu/`，未入库）。
 ##
 ## ── 为什么背景是一张贴图而不是 3D 天空盒 ────────────────────────
-##  菜单相机不动、也不缩放，所以用**离线烘好的 1920x1080** 最省也最准：
+##  菜单只在两层平面上做轻微视差，底图用**离线烘好的 1920x1080**：
 ##  那张图是从 EVE 立方体星云**直接投出的针孔视角**（不经过等距柱状，
 ##  见 skill eve-nebula-skybox 第 5 节），星点层按用户实机截图统计量拟合。
 ##  ⚠️ 星点**不能**烘进游戏天空盒：局内相机 zoom 会变（DEFAULT_ZOOM=3.32），
@@ -38,7 +38,7 @@ const INPUT_GUARD := preload("res://scripts/ui/eve_input_guard.gd")
 ##     菜单没有这个问题（FOV 固定），所以这里烘进图里是安全的。
 ##
 ## ── 三层结构 ────────────────────────────────────────────────────
-##  ① 底图 TextureRect（铺满，1:1 不缩放）
+##  ① 底图与星点层 TextureRect（等比铺满，预留视差余量）
 ##  ② 品牌 + 系统项
 ##  ③ 左列模式按钮（3 个）+ 右侧难度长条（数量由难度表决定）
 ##
@@ -71,7 +71,12 @@ const VERSUS_LOBBY_SCENE := "res://scenes/versus_lobby.tscn"
 ##   它借用本工程的舰船立绘 / 船表 / 按钮皮肤 / 字体，自身只带玩法逻辑。
 ##   ⚠️ 场景落在 res://scenes/starchess/，逻辑在 scripts/starchess/。
 const STAR_CHESS_MODE_ID := "starchess"
+const STAR_CHESS_STD_ID := "starchess_std"
+const STAR_CHESS_CODEX_ID := "starchess_codex"
 const STAR_CHESS_SCENE := "res://scenes/starchess/sc_lobby.tscn"
+const STAR_CONTEXT := preload("res://scripts/starchess/sc_context.gd")
+const SC_CODEX_SCRIPT := preload("res://scripts/starchess/sc_codex.gd")
+const MENU_STARS := preload("res://assets/backgrounds/stars_layer_1920x1080.png")
 ## 开场剧情场景（**只在第一次玩时**经过它，见 `_on_start_pressed`）
 const INTRO_SCENE := "res://scenes/intro_scene.tscn"
 ## 「第一次玩」的判据：第 1 模式（任务关卡）的第 1 难度（守卫边境）
@@ -295,18 +300,18 @@ var _mode_idx: int = 0
 var _pick: Dictionary = {}          ## mode_id → 选中的难度下标
 
 var _mode_btns: Array[Button] = []
-var _mode_names: Array[Label] = []
-var _mode_metas: Array[Label] = []
-var _mode_bars: Array[ColorRect] = []
-var _mode_arrows: Array[Label] = []
-## ★ 2026-10-12 两层侧栏：`_top` = 第一层（自走棋 / 娱乐总汇 / 版权声明），
-##   `_modes` = **可见行**（父项 + 展开时的子项）—— 下游（选中 / 卡片 / 键盘）一律
-##   按 `_modes` 索引，父项/子项展开收起只影响这张可见表（见 `_rebuild_rows()`）。
+var _sky: TextureRect
+var _stars: TextureRect
+var _drift := Vector2.ZERO
+var _sky_time := 0.
+var _launching := false
+var _rail := {}
+var _ack_open := false
+var _grid_mode := ""
 var _top: Array = []
 ## 「自走棋」的子项是否展开（默认展开：新玩家一眼能看到三个玩法）。
-var _expanded := true
-## 侧栏行的容器（展开/收起要整列重建，所以持有引用）。
-var _modes_col: VBoxContainer = null
+var _expanded: Dictionary = {STAR_CHESS_MODE_ID: true, AUTOCHESS_MODE_ID: true}
+var _modes_col: Control
 var _strip_row: GridContainer = null
 ## 当前模式的卡片尺寸 / 列数 —— 由 `_rebuild_strips()` 每次按模式设好，
 ## `_make_strip()` 只读它。⛔ 别在 `_make_strip` 里直接引用 STRIP_W/H：
@@ -336,6 +341,7 @@ var _continue_btn: Button = null
 ## ★ 2026-10-28 图鉴入口按钮（只在「任务关卡」难度卡片下面显示）与浮层实例。
 var _codex_btn: Button = null
 var _codex: Control = null
+var _sc_codex: Control = null
 ## ★ 2026-10-30 热更状态行（版本号**上方**那行小字）。
 ##   ⚠️ 文本为空时整行隐藏 —— 平时玩家看到的还是干净的主界面，
 ##      只有「正在下载 / 已就绪重启生效 / 校验失败」时才有话说。
@@ -403,7 +409,9 @@ func _ready() -> void:
 	FONT.reset_scale()
 	# ★ 分辨率：读盘并应用（桌面端才有；无头/移动端内部直接返回）。
 	#   ⚠️ 必须在量 `_content` 之前 —— 窗口尺寸变了，设计空间才定得下来。
-	RESOLUTION.apply_from_settings(get_window())
+	# An offscreen capture must retain its launcher-supplied window position.
+	if not get_window().unfocusable:
+		RESOLUTION.apply_from_settings(get_window())
 	# ★ 底图**先加**：它挂在根上、铺满整个窗口（含非 16:9 多出来的边）。
 	#   ⚠️⚠️ 顺序不能反！Godot 里**后加的子节点画在上面** ——
 	#      把 `_content` 建在 `_build_bg()` 之前的话，底图会盖住全部内容，
@@ -439,8 +447,9 @@ func _ready() -> void:
 	#   建早了会被模式按钮 / 难度卡片盖住（底图那处踩过同一个坑）。
 	#   ⚠️ 它挂在 `_content` 上 ⇒ 坐标即基准区坐标，跟着内容一起居中。
 	_build_settings()
-	_refresh()
+	_refresh(true)
 	_layout_content()
+	_arrive()
 	resized.connect(_layout_content)
 	# ★ 2026-10-30：走到这里说明「挂了热更包还能起得来主菜单」⇒ 清掉失败计数。
 	#   ⚠️ 必须放在界面全部建完之后：前面任何一步崩掉都算「这次启动失败」，
@@ -544,17 +553,7 @@ func _layout_content() -> void:
 ##    出厂默认值，写进总线会把玩家在战场/设置窗里调好的音乐音量重置回默认
 ##    （总线音量是全局的）。牌桌踩过同一个坑，见 `ddz_table._build_audio()`。
 func _build_audio() -> void:
-	_audio = AUDIO_SCRIPT.new()
-	_audio.name = "MenuAudio"
-	add_child(_audio)
-	var s: Dictionary = STORE.load_all()
-	_audio.set_volume(&"master", float(s.get("master", 1.0)))
-	_audio.set_volume(&"sfx", float(s.get("sfx", 0.60)))
-	_audio.set_volume(&"amb", float(s.get("amb", 0.39)))
-	_audio.set_volume(&"music", float(s.get("music", 0.32)))
-	_audio.set_muted(bool(s.get("muted", false)))
-	# ★ 主界面 BGM = City of Night（逻辑名 "menu"，`menu_01.ogg`，68.25s 无缝循环）。
-	_audio.play_music("menu")
+	_audio = AUDIO_SCRIPT.for_music(self, "menu")
 
 
 ## ★ 2026-10-10 主界面「设置」窗（与战场 / 牌桌**共用同一个类**，换 `PROFILE_MENU` 档案）。
@@ -583,7 +582,7 @@ func _build_settings() -> void:
 		_place_settings()
 		_layout_content())
 	# ★ 2026-10-10：标题栏右上角的 ✕ ⇒ 关掉本窗（与 `_toggle_settings()` 的隐藏口径一致）。
-	_settings.closed.connect(func() -> void: _settings.visible = false)
+	_settings.closed.connect(_close_settings)
 	_place_settings()
 
 
@@ -613,8 +612,8 @@ func _place_settings() -> void:
 func _toggle_settings() -> void:
 	if _settings == null:
 		return
-	if _settings.visible:
-		_settings.visible = false
+	if Motion.presented(_settings):
+		_close_settings()
 		return
 	_place_settings()
 	var vols: Dictionary = _audio.volumes() if _audio != null else {}
@@ -624,8 +623,12 @@ func _toggle_settings() -> void:
 		"muted": bool(vols.get("muted", false)),
 		"volumes": vols,
 	})
-	_settings.visible = true
 	_settings.move_to_front()
+	Motion.panel(_settings, true)
+
+
+func _close_settings() -> void:
+	Motion.panel(_settings, false)
 
 
 ## 「任务关卡」的副标题 —— **唯一构造点**：取词 + 格式化只在这里做**一次**。
@@ -658,14 +661,36 @@ func _build_top_table() -> Array:
 		"id": STAR_CHESS_MODE_ID, "name": "星舰万象棋",
 		"meta": "6 人局 · 指挥官 · 共享卡池",
 		"locked": false,
-		"cards": [
+		"children": [
 			{
-				"name": "标准 6 人局", "code": "SC_STD", "open": true,
-				"desc": "6 名指挥官共用 52 艘 EVE 舰船的卡池。"
-						+ "60 秒选人，3 费固定，淘汰制。",
-				"stats": [["人数", "6 · 1 真人 + 5 AI", ""],
-						["卡池", "52 艘 · 四帝国", ""],
-						["费用", "固定 3", "gold"]],
+				"id": STAR_CHESS_STD_ID, "name": "标准 6 人局",
+				"meta": "6 人局 · 指挥官 · 共享卡池",
+				"locked": false,
+				"cards": [
+					{
+						"name": "标准 6 人局", "code": "SC_STD", "open": true,
+						"desc": "6 名指挥官共用 52 艘 EVE 舰船的卡池。"
+								+ "60 秒选人，3 费固定，淘汰制。",
+						"stats": [["人数", "6 · 1 真人 + 5 AI", ""],
+								["卡池", "52 艘 · 四帝国", ""],
+								["费用", "固定 3", "gold"]],
+					},
+				],
+			},
+			{
+				"id": STAR_CHESS_CODEX_ID, "name": "万象棋图鉴",
+				"meta": "指挥官 · 战术 · 支援 · 舰船",
+				"locked": false,
+				"cards": [
+					{
+						"name": "万象棋图鉴", "code": "SC_CODEX", "open": true,
+						"desc": "浏览星舰万象棋专属图鉴（独立于自走棋舰船图鉴）："
+								+ "指挥官、效果牌与策略牌、支援牌及 52 艘舰船。",
+						"stats": [["分类", "4 类 · 独立图鉴", ""],
+								["内容", "指挥官 · 战术 · 支援 · 舰船", ""],
+								["操作", "全屏浏览 · Esc 返回", "gold"]],
+					},
+				],
 			},
 		],
 	})
@@ -714,7 +739,7 @@ func _rebuild_rows() -> void:
 		else:
 			row.erase("parent")
 		rows.append(row)
-		if bool(row.get("parent", false)) and _expanded:
+		if bool(row.get("parent", false)) and bool(_expanded.get(String(row["id"]), false)):
 			for c in (row["children"] as Array):
 				var sub: Dictionary = (c as Dictionary)
 				sub["depth"] = 1
@@ -876,6 +901,139 @@ func _build_bg() -> void:
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(t)
+	_sky = t
+	_stars = TextureRect.new()
+	_stars.texture = MENU_STARS
+	_stars.expand_mode = t.expand_mode
+	_stars.stretch_mode = t.stretch_mode
+	_stars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_stars)
+	_stars.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_process(0.)
+
+
+func _process(delta: float) -> void:
+	_sky_time += delta
+	var center := size * .5
+	var aim := (get_local_mouse_position() - center) / center.max(Vector2.ONE)
+	_drift = _drift.lerp(aim.limit_length(), 1.-exp(-delta*3.6))
+	var breath := sin(_sky_time*.37)
+	# Overscan both depths so a pointer at the screen edge never exposes a seam.
+	_sky.pivot_offset = center
+	_sky.scale = Vector2.ONE * (1.024 + .006*breath)
+	_sky.position = -center * _drift * .012
+	_stars.pivot_offset = center
+	_stars.scale = Vector2.ONE * 1.06
+	_stars.position = center * (Vector2(sin(_sky_time*.13), breath)*.012 - _drift*.036)
+	_stars.modulate.a = .17 + .045*breath
+
+
+# Each control owns its motion. Reversing a panel or launching mid-entrance
+# cancels both the old interpolation and its pending hide callback.
+class Motion:
+	static func start(c: Control, entering: bool) -> Tween:
+		var old: Tween = c.get_meta(&"menu_motion") if c.has_meta(&"menu_motion") else null
+		if old:
+			old.kill()
+		var tween := c.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC)
+		tween.set_ease(Tween.EASE_OUT if entering else Tween.EASE_IN)
+		c.set_meta(&"menu_motion", tween)
+		return tween
+
+	static func enable(c: Control, on: bool) -> void:
+		c.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED if on else Control.MOUSE_BEHAVIOR_DISABLED
+		c.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED if on else Control.FOCUS_BEHAVIOR_DISABLED
+
+	static func presented(c: Control) -> bool:
+		return c.visible and c.mouse_behavior_recursive != Control.MOUSE_BEHAVIOR_DISABLED
+
+	static func panel(c: Control, on: bool, delay := 0., folded := Vector2(.84,.66)) -> void:
+		if on == presented(c):
+			return
+		enable(c, on)
+		var tween := start(c, on)
+		c.pivot_offset_ratio = Vector2(.5,.34)
+		if not c.visible:
+			c.scale = folded
+			c.modulate.a = 0.
+			c.show()
+		tween.tween_property(c, "scale", Vector2.ONE if on else folded, .46 if on else .25).set_delay(delay)
+		tween.tween_property(c, "modulate:a", float(on), .32 if on else .22).set_delay(delay)
+		if not on:
+			if c.modulate.a == 0.:
+				c.hide()
+			else:
+				tween.chain().tween_callback(c.hide)
+
+	static func enter(c: Control, offset: Vector2, delay: float) -> void:
+		var tween := start(c, true)
+		c.modulate.a = 0.
+		tween.tween_property(c, "position", c.position, .65).from(c.position+offset).set_delay(delay)
+		tween.tween_property(c, "modulate:a", 1., .48).set_delay(delay)
+
+	static func leave(c: Control, offset: Vector2, delay: float) -> void:
+		var tween := start(c, false)
+		tween.tween_property(c, "position", c.position+offset, .35).set_delay(delay)
+		tween.tween_property(c, "modulate:a", 0., .31).set_delay(delay)
+
+
+# These shared overlays normally hide themselves. Keep their menu animation
+# local and expose the new open state as soon as the close action fires.
+class MenuCodex extends CODEX_SCRIPT:
+	func open() -> void:
+		if not is_open():
+			EveUiAudio.play("window.detail")
+		Motion.panel(self, true, 0., Vector2(.95,.89))
+		super.open()
+
+	func close() -> void:
+		if is_open():
+			EveUiAudio.play("window.close")
+		Motion.panel(self, false, 0., Vector2(.95,.89))
+
+	func is_open() -> bool:
+		return Motion.presented(self)
+
+
+class MenuUpdate extends UPDATE_PANEL:
+	func open() -> void:
+		Motion.panel(self, true, 0., Vector2(.94,.88))
+		super.open()
+
+	func close() -> void:
+		Motion.panel(self, false, 0., Vector2(.94,.88))
+
+	func is_open() -> bool:
+		return Motion.presented(self)
+
+
+func _arrive() -> void:
+	Motion.enter(_content.get_node("Brand"), Vector2(-96,-32), 0.)
+	Motion.enter(_content.get_node("Sys"), Vector2(0,-80), .13)
+	Motion.enter(_content.get_node("ModesCaption"), Vector2(-68,0), .18)
+	Motion.enter(_content.get_node("VersionTag"), Vector2(0,52), .64)
+	Motion.enter(_ack_btn, Vector2(0,52), .72)
+
+
+func _depart(target: String) -> void:
+	_launching = true
+	set_process_unhandled_input(false)
+	Motion.enable(self, false)
+	get_viewport().gui_release_focus()
+	for i in _mode_btns.size():
+		Motion.leave(_mode_btns[i], Vector2(-236,0), .034*i)
+	Motion.leave(_content.get_node("ModesCaption"), Vector2(-125,0), 0.)
+	Motion.leave(_content.get_node("Brand"), Vector2(-115,-42), .08)
+	Motion.leave(_content.get_node("Sys"), Vector2(0,-108), .06)
+	Motion.leave(_content.get_node("VersionTag"), Vector2(0,76), .08)
+	Motion.leave(_ack_btn, Vector2(0,76), .04)
+	Motion.leave(_strip_row, Vector2(168,-32), .14)
+	for c in [_settings, _ack_panel, _credits_panel, _codex_btn, _update_tag, _toast, _codex, _upd_panel]:
+		if c and c.visible:
+			Motion.leave(c, Vector2(0,96), 0.)
+	var sweep := create_tween()
+	sweep.tween_interval(.28)
+	sweep.tween_callback(STAR_CONTEXT.transition.bind(self, target, .45))
 
 
 func _build_brand() -> void:
@@ -1079,8 +1237,9 @@ func _refresh_update_tag() -> void:
 	if _update_tag == null:
 		return
 	var s := String(EveUpdater.status_text)
-	_update_tag.text = s
-	_update_tag.visible = s != ""
+	if s != "":
+		_update_tag.text = s
+	Motion.panel(_update_tag, s != "")
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -1144,7 +1303,7 @@ func _on_update_check_due() -> void:
 ##    方法（`show_ask` / `begin_download` …），标成基类反而调不通。
 func _ensure_update_panel():
 	if _upd_panel == null:
-		_upd_panel = UPDATE_PANEL.new()
+		_upd_panel = MenuUpdate.new()
 		_upd_panel.name = "UpdatePanel"
 		add_child(_upd_panel)
 		_upd_panel.accepted.connect(_on_upd_accepted)
@@ -1208,18 +1367,8 @@ func _on_upd_retry() -> void:
 func _on_ack_pressed() -> void:
 	if _ack_panel == null:
 		return
-	var open := not _ack_panel.visible
-	_ack_panel.visible = open
-	if open:
-		if _credits_panel != null:
-			_credits_panel.visible = false
-		if _strip_row != null:
-			_strip_row.visible = false
-		if _codex_btn != null:
-			_codex_btn.visible = false
-	else:
-		# 关闭时交还 _refresh 复原常态布局（非版权模式才显示 strips / 图鉴按钮）
-		_refresh()
+	_ack_open = not _ack_open
+	_refresh()
 
 
 ## 当前选中的是不是「版权声明」这一项。
@@ -1261,7 +1410,6 @@ func _build_credits_panel() -> void:
 	var inner := CREDITS_W - 68.0 - 2.0
 	col.add_child(_label(T.t("MODE_CREDITS_NAME", "版权声明"), 20, C_TEXT_HI))
 	col.add_child(_label("COPYRIGHT & CREDITS", 9, Color(0.55, 0.78, 0.82, 0.72)))
-	col.add_child(_vspace(16))
 
 	# 每条 = 小标题 + 若干正文行；正文自动折行。
 	# ⚠️ `k` = i18n key 的**段名**（`CREDITS_<k>` / `CREDITS_<k>_<行号>`），
@@ -1302,11 +1450,14 @@ func _build_credits_panel() -> void:
 			"b": [
 				"代码：GNU GPL v3（Copyright © 2026 xshynews）。",
 				"美术 / 音频素材：归 Fenris Creations 及原作者所有，非本项目许可证覆盖范围。",
+				"字体：思源黑体（Source Han Sans，© 2014–2025 Adobe）采用 SIL Open Font License 1.1，"
+						+ "可免费商用。分发须附版权声明及许可全文。",
 			],
 		},
 	]
 	for sec in sections:
 		var sec_k := String(sec["k"])
+		col.add_child(_vspace(16))
 		col.add_child(_label(T.t("CREDITS_H_%s" % sec_k, String(sec["h"])), 13, C_ACCENT))
 		col.add_child(_vspace(4))
 		var bl: Array = sec["b"]
@@ -1316,7 +1467,6 @@ func _build_credits_panel() -> void:
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			l.custom_minimum_size = Vector2(inner, 0)
 			col.add_child(l)
-		col.add_child(_vspace(16))
 
 	_content.add_child(_credits_panel)
 
@@ -1522,42 +1672,62 @@ func _ack_section(title: String, with_rule: bool) -> HBoxContainer:
 
 func _build_modes() -> void:
 	var cap := _label(T.t("MENU_MODES_CAP", "游戏模式　MODE"), 9, Color(0.73, 0.83, 0.87, 1.0))
+	cap.name = "ModesCaption"
 	cap.position = MODES_POS - Vector2(0, 32)
 	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_content.add_child(cap)
 
-	_modes_col = VBoxContainer.new()
+	_modes_col = Control.new()
 	_modes_col.name = "Modes"
 	_modes_col.position = MODES_POS
-	_modes_col.add_theme_constant_override("separation", int(MODE_GAP))
+	_modes_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_content.add_child(_modes_col)
-	_rebuild_rail()
+	for row in _all_rows():
+		var id: String = row.id
+		var b := _make_mode_row(row)
+		_modes_col.add_child(b)
+		b.size = b.custom_minimum_size
+		b.pressed.connect(_press_row.bind(id))
+	_rebuild_rail(true)
 
 
-## 按 `_modes`（可见行）重建整列按钮 —— 展开/收起时要整列重建。
-##
-## ⚠️ 子行包一层 `MarginContainer` 做**缩进**：`VBoxContainer` 会覆盖子节点的
-##    `position` ⇒ 直接在按钮上写偏移没用。
-func _rebuild_rail() -> void:
-	for c in _modes_col.get_children():
-		c.queue_free()
+func _press_row(id: String) -> void:
+	var index := _index_of_id(id)
+	if index >= 0:
+		_on_mode_pressed(index)
+
+
+# Reuse the rows by id. Their logical order changes at once while the lower
+# rows follow the folding children, including a reversal midway through.
+func _rebuild_rail(first := false) -> void:
 	_mode_btns.clear()
-	_mode_names.clear()
-	_mode_metas.clear()
-	_mode_bars.clear()
-	_mode_arrows.clear()
-	for i in _modes.size():
-		var b := _make_mode_row(_modes[i])
-		b.pressed.connect(_on_mode_pressed.bind(i))
-		var depth := int((_modes[i] as Dictionary).get("depth", 0))
-		if depth > 0:
-			var wrap := MarginContainer.new()
-			wrap.add_theme_constant_override("margin_left", int(SUB_INDENT))
-			wrap.add_child(b)
-			_modes_col.add_child(wrap)
-		else:
-			_modes_col.add_child(b)
-		_mode_btns.append(b)
+	var y := 0.
+	for row in _all_rows():
+		var entry: Dictionary = _rail[row.id]
+		var b: Button = entry.button
+		var child := int(row.depth) > 0
+		var pid := String(row.get("child_of", ""))
+		var on := not child or bool(_expanded.get(pid, false))
+		if row.has("children"):
+			entry.arrow.text = "▾" if bool(_expanded.get(String(row["id"]), false)) else "▸"
+		var dest := Vector2(SUB_INDENT if child else 0., y)
+		if on:
+			_mode_btns.append(b)
+			y += b.size.y + MODE_GAP
+		if first:
+			b.position = dest
+			Motion.enter(b, Vector2(-126,0), .21+.066*b.get_index())
+			continue
+		Motion.enable(b, on)
+		var tween := Motion.start(b, true)
+		var delay := .04*b.get_index() if child and on else 0.
+		if on:
+			b.show()
+		tween.tween_property(b, "position", dest, .45).set_delay(delay)
+		tween.tween_property(b, "scale:y", 1. if on else .12, .38).set_delay(delay)
+		tween.tween_property(b, "modulate:a", float(on), .3).set_delay(delay)
+		if not on:
+			tween.chain().tween_callback(b.hide)
 
 
 ## 某个模式的卡片区布局：「几列 + 卡片多大」。
@@ -1623,20 +1793,17 @@ func _make_mode_row(m: Dictionary) -> Button:
 	ch.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# ★ 父项：箭头常显且是折叠指示（▾ 展开 / ▸ 收起）；其余沿用「选中才显示 ›」。
 	if is_parent:
-		ch.text = "▾" if _expanded else "▸"
+		ch.text = "▾" if bool(_expanded.get(String(m["id"]), false)) else "▸"
 		ch.visible = true
 	else:
 		ch.visible = false
 	b.add_child(ch)
 
-	_mode_names.append(nm)
-	_mode_metas.append(mt)
-	_mode_bars.append(bar)
-	_mode_arrows.append(ch)
+	_rail[m.id] = {"button": b, "title": nm, "meta": mt, "bar": bar, "arrow": ch}
 	return b
 
 
-func _build_strips() -> void:
+func _new_grid() -> void:
 	# ★ 2026-10-06：HBox → Grid。任务关卡仍是「3 列排一行」，视觉与从前一致；
 	#   棋牌室用「2 列」⇒ 自然排成 2×2。⛔ 别为棋牌室另开一套控件 ——
 	#   同一套卡片，只换列数与尺寸。
@@ -1648,9 +1815,13 @@ func _build_strips() -> void:
 	_strip_row.add_theme_constant_override("v_separation", int(GRID_GAP_V))
 	_content.add_child(_strip_row)
 
+
+func _build_strips() -> void:
+	_new_grid()
 	# ★ 2026-10-28 图鉴入口：难度卡片**下面**一颗按钮（用户定的位置）。
 	#   只在「任务关卡」这一行显示（`_refresh()` 里按 `_content_id()` 收放）。
 	_codex_btn = Button.new()
+	_codex_btn.hide()
 	_codex_btn.name = "CodexButton"
 	_codex_btn.text = T.t("CODEX_OPEN", "舰船图鉴 · %d 艘") % SHIP_DB.count()
 	_codex_btn.custom_minimum_size = Vector2(300, 42)
@@ -1664,11 +1835,23 @@ func _build_strips() -> void:
 
 ## 打开舰船图鉴（懒建；浮层挂根节点 = 屏幕空间，手机档不会被设计空间裁掉）。
 func _open_codex() -> void:
+	var id := _content_id()
+	if id == STAR_CHESS_STD_ID or id == STAR_CHESS_MODE_ID or id == STAR_CHESS_CODEX_ID:
+		_open_sc_codex()
+		return
 	if _codex == null:
-		_codex = CODEX_SCRIPT.new()
+		_codex = MenuCodex.new()
 		_codex.name = "ShipCodex"
 		add_child(_codex)
+		_codex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_codex.call("open")
+
+
+func _open_sc_codex() -> void:
+	if is_instance_valid(_sc_codex):
+		return
+	_sc_codex = SC_CODEX_SCRIPT.open_overlay(self)
+	_sc_codex.name = "StarChessCodex"
 
 
 ## 一条难度 = 一个竖长条
@@ -1732,7 +1915,8 @@ func _make_strip(card: Dictionary, idx: int) -> void:
 	#    "按钮写什么"是 UI 决策，数据表只描述"这一档开没开"。
 	# ⚠️ 中英语序不同（中「▶　开始X」/ 英「▶ Start X」）⇒ 整句做成带 `%s` 的一条，
 	#    ⛔ 别把「开始」和名字拼起来 —— 拼出来的英文是 "StartDou Dizhu"。
-	b.text = (T.t("MENU_START", "▶　开始%s") % _card_txt(card, "name")) \
+	b.text = (("▶　打开%s" if String(card.get("code", "")) == "SC_CODEX"
+			else T.t("MENU_START", "▶　开始%s")) % _card_txt(card, "name")) \
 			if open else T.t("CARD_TODO", "待开发")
 	b.custom_minimum_size = Vector2(0, 44)
 	BTN_THEME.apply(b, "hud_main" if open else "hud")
@@ -1828,46 +2012,50 @@ func _vspace(h: float) -> Control:
 
 # ------------------------------------------------------------------ 刷新
 
-func _refresh() -> void:
+func _refresh(first := false) -> void:
 	for i in _modes.size():
 		var m: Dictionary = _modes[i]
-		_on_sel(_mode_btns[i], _mode_names[i], _mode_metas[i], _mode_bars[i],
-				_mode_arrows[i], i == _mode_idx, bool(m.get("locked", false)))
-		# ★ 父项（自走棋）的箭头是**折叠指示**，必须常显（`_on_sel` 只在选中时显示）。
-		if bool(m.get("parent", false)):
-			_mode_arrows[i].visible = true
+		var row: Dictionary = _rail[m.id]
+		_on_sel(row.button, row.title, row.meta, row.bar, row.arrow,
+				i == _mode_idx, bool(m.get("locked", false)), m.has("children"))
 
-	# 难度条整体重建（数量随模式变）
-	for c in _strip_panels:
-		c.queue_free()
-	_strip_panels.clear()
-	_strip_bars.clear()
-	for c in _strip_row.get_children():
-		c.queue_free()
-
-	# ★ 2026-10-10 版权声明：右侧换成大方框，收掉卡片区。
-	if _is_credits():
-		_strip_row.visible = false
-		if _codex_btn != null:
-			_codex_btn.visible = false
-		if _credits_panel != null:
-			_credits_panel.visible = true
-		# ★ 2026-11-01：版权声明面板出现时，把鸣谢名单面板让位收掉（同一位置，避免重叠）。
-		if _ack_panel != null:
-			_ack_panel.visible = false
-		return
-	# ★ 鸣谢名单面板打开时同样收掉卡片区（与版权声明同款），避免盖住面板
-	if _ack_panel != null and _ack_panel.visible:
-		_strip_row.visible = false
+	var id := _content_id()
+	var credits := _is_credits()
+	var is_sc_codex := id == STAR_CHESS_STD_ID or id == STAR_CHESS_MODE_ID
+	var codex := not _ack_open and (id == FIRST_MODE_ID or is_sc_codex)
+	if is_sc_codex:
+		_codex_btn.text = "万象棋图鉴 · 4 类"
 	else:
-		_strip_row.visible = true
-	if _credits_panel != null:
-		_credits_panel.visible = false
-	# ★ 图鉴按钮只在「任务关卡」显示（放难度卡片正下方，别的模式不占版面）
-	if _codex_btn != null:
-		var ack_open2 := _ack_panel != null and _ack_panel.visible
-		_codex_btn.visible = (not ack_open2) and (String(_content_id()) == "campaign")
+		_codex_btn.text = T.t("CODEX_OPEN", "舰船图鉴 · %d 艘") % SHIP_DB.count()
+	Motion.panel(_ack_panel, _ack_open, .12 if _ack_open else 0.)
+	Motion.panel(_credits_panel, credits and not _ack_open, .12 if credits and not _ack_open else 0.)
+	var codex_delay := .82 if first else .27
+	Motion.panel(_codex_btn, codex, codex_delay if codex else 0.)
+	if id == _grid_mode:
+		if not credits:
+			Motion.panel(_strip_row, not _ack_open, 0. if _ack_open else .12)
+		return
+	_grid_mode = id
 
+	# Keep the retiring grid out of the new layout and all input paths.
+	if not _strip_panels.is_empty():
+		var old := _strip_row
+		old.name = "Outgoing"
+		Motion.enable(old, false)
+		old.pivot_offset_ratio = Vector2(0.,.5)
+		var out := Motion.start(old, false)
+		out.tween_property(old, "scale", Vector2(.78,.89), .25)
+		out.tween_property(old, "modulate:a", 0., .22)
+		out.chain().tween_callback(old.queue_free)
+		_new_grid()
+		_content.move_child(_strip_row, old.get_index()+1)
+		_strip_panels.clear()
+		_strip_bars.clear()
+
+	if credits:
+		_strip_row.hide()
+		return
+	_strip_row.show()
 	var cards := _cards_of(_mode_idx)
 	# 先按模式定好「列数 + 卡片尺寸」，再让 `_make_strip` 去建 ——
 	# 顺序不能反：`_make_strip` 读的就是这两个量。
@@ -1877,6 +2065,13 @@ func _refresh() -> void:
 	_card_h = float(grid["h"])
 	for i in cards.size():
 		_make_strip(cards[i], i)
+		var strip := _strip_panels[i]
+		strip.pivot_offset_ratio = Vector2(.5,1.)
+		strip.modulate.a = 0.
+		var delay := (.41 if first else .14) + .092*i
+		var deal := Motion.start(strip, true)
+		deal.tween_property(strip, "scale", Vector2.ONE, .55).from(Vector2(.81,.72)).set_delay(delay)
+		deal.tween_property(strip, "modulate:a", 1., .37).set_delay(delay)
 	var rows := int(ceil(float(cards.size()) / float(_strip_row.columns)))
 	_strip_row.size = Vector2(
 			_card_w * _strip_row.columns + STRIP_GAP * (_strip_row.columns - 1),
@@ -1887,14 +2082,24 @@ func _refresh() -> void:
 func _refresh_strips() -> void:
 	var cards := _cards_of(_mode_idx)
 	var sel := int(_pick[_content_id()])
+	var previous := Vector2.INF
+	for bar in _strip_bars:
+		if bar.visible:
+			previous = bar.global_position
+			break
 	for i in _strip_panels.size():
 		var open := bool(cards[i]["open"])
 		_strip_panels[i].add_theme_stylebox_override("panel", _strip_style(i == sel, open))
-		_strip_bars[i].visible = i == sel
+		var bar := _strip_bars[i]
+		if i == sel and not bar.visible and previous != Vector2.INF:
+			# Transfer the highlight from its current screen position, even mid-flight.
+			var shift: Vector2 = bar.get_parent().get_global_transform().affine_inverse() * previous
+			Motion.start(bar, true).tween_property(bar, "position", Vector2.ZERO, .32).from(shift)
+		bar.visible = i == sel
 
 
 func _on_sel(b: Button, nm: Label, mt: Label, bar: ColorRect, ch: Label,
-		on: bool, locked: bool) -> void:
+		on: bool, locked: bool, parent: bool) -> void:
 	BTN_THEME.apply(b, "hud")
 	if on:
 		for st in ["normal", "hover", "pressed", "focus"]:
@@ -1906,8 +2111,9 @@ func _on_sel(b: Button, nm: Label, mt: Label, bar: ColorRect, ch: Label,
 			d.bg_color = Color(0.11, 0.17, 0.20, 0.92) if not locked \
 					else Color(0.078, 0.11, 0.125, 0.85)
 			b.add_theme_stylebox_override(st, d)
-	bar.visible = on
-	ch.visible = on
+	Motion.panel(bar, on, 0., Vector2(1.,.1))
+	if not parent:
+		Motion.panel(ch, on)
 	nm.add_theme_color_override("font_color",
 			C_TEXT_HI if on else (Color(0.55, 0.78, 0.82, 0.34) if locked else C_TEXT))
 	mt.add_theme_color_override("font_color",
@@ -1919,6 +2125,8 @@ func _on_sel(b: Button, nm: Label, mt: Label, bar: ColorRect, ch: Label,
 # ------------------------------------------------------------------ 交互
 
 func _on_mode_pressed(i: int) -> void:
+	var was_ack := _ack_open
+	_ack_open = false
 	var m: Dictionary = _modes[i]
 	if i != _mode_idx or bool(m.get("parent", false)):
 		EveUiAudio.play("menu.mode")
@@ -1926,16 +2134,18 @@ func _on_mode_pressed(i: int) -> void:
 	#   第一个子项「任务关卡」，玩家一步到位，不用点两次）。
 	if bool(m.get("parent", false)):
 		var ch: Array = m.get("children", [])
-		_expanded = not _expanded
+		var pid := String(m["id"])
+		var is_open := not bool(_expanded.get(pid, false))
+		_expanded[pid] = is_open
 		_rebuild_rows()          # 收起时选中行自动回落到父项（见该函数）
 		_rebuild_rail()
-		if _expanded and ch.size() > 0:
+		if is_open and ch.size() > 0:
 			var sub := _index_of_id(String((ch[0] as Dictionary)["id"]))
 			if sub >= 0:
 				_mode_idx = sub
 		_refresh()
 		return
-	if i == _mode_idx:
+	if i == _mode_idx and not was_ack:
 		return
 	_mode_idx = i
 	_refresh()
@@ -1973,8 +2183,10 @@ func target_scene_for_start() -> String:
 	var mode_id := _content_id()
 	# ★ 星舰万象棋：独立玩法，直接进它自己的大厅（选指挥官）。
 	#   ⚠️ 必须放在 tier_id 分支之前 —— 它的卡片没有难度 id。
-	if mode_id == STAR_CHESS_MODE_ID:
+	if mode_id == STAR_CHESS_MODE_ID or mode_id == STAR_CHESS_STD_ID:
 		return STAR_CHESS_SCENE
+	if mode_id == STAR_CHESS_CODEX_ID:
+		return ""
 	# 联机对战：两张真人卡片都先进大厅（建房/加入在那里握手）。
 	# ⚠️ 必须在 tier_id 分支之前判：联机卡片没有 `id` 字段。
 	if mode_id == VERSUS_MODE_ID:
@@ -2019,6 +2231,7 @@ func _show_toast(text: String) -> void:
 		_toast.position = Vector2(STRIP_POS.x, 852)
 		_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_content.add_child(_toast)
+		Motion.enter(_toast, Vector2(0,32), 0.)
 	_toast.text = text
 
 
@@ -2036,6 +2249,11 @@ func _on_start_pressed_for(idx: int) -> void:
 
 
 func _on_start_pressed() -> void:
+	if _launching:
+		return
+	if _content_id() == STAR_CHESS_CODEX_ID:
+		_open_sc_codex()
+		return
 	var cards := _cards_of(_mode_idx)
 	var sel := int(_pick[_content_id()])
 	var target := target_scene_for_start()
@@ -2079,6 +2297,9 @@ func _on_start_pressed() -> void:
 		RUN_STORE.pending_versus_role = ""
 	RUN_STORE.session_active = true
 	EveUiAudio.play("menu.start")
+	if target == STAR_CHESS_SCENE:
+		_depart(target)
+		return
 	get_tree().change_scene_to_file(target)
 
 
@@ -2114,9 +2335,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	# ★ 2026-10-10 设置窗开着 ⇒ 菜单的键盘导航**让位**（只留 Esc 关窗）：
 	#   否则玩家在窗里调设置时，背后的模式/难度还跟着上下左右键乱跳；
 	#   而 Esc 原本是「退出游戏」——窗开着时直接退游会吓人，先关窗才对。
-	if _settings != null and _settings.visible:
+	if Motion.presented(_settings):
 		if event.keycode == KEY_ESCAPE:
-			_settings.visible = false
+			_close_settings()
 			get_viewport().set_input_as_handled()
 		return
 	var cards := _cards_of(_mode_idx)
@@ -2177,7 +2398,7 @@ func ai_ui_map() -> Dictionary:
 	var stack: Array[Node] = [self]
 	while not stack.is_empty():
 		var n: Node = stack.pop_back()
-		if n is Button and (n as Button).is_visible_in_tree():
+		if n is Button and n.is_visible_in_tree() and n.get_mouse_filter_with_override() != MOUSE_FILTER_IGNORE:
 			btns.append(n)
 		for c in n.get_children():
 			stack.append(c)
@@ -2241,7 +2462,7 @@ func _ai_find_button(query: String) -> Button:
 	var stack: Array[Node] = [self]
 	while not stack.is_empty():
 		var n: Node = stack.pop_back()
-		if n is Button and (n as Button).is_visible_in_tree():
+		if n is Button and n.is_visible_in_tree() and n.get_mouse_filter_with_override() != MOUSE_FILTER_IGNORE:
 			all.append(n)
 		for c in n.get_children():
 			stack.append(c)
@@ -2310,7 +2531,7 @@ func ai_snapshot() -> Dictionary:
 		"difficulties": card_list,
 		"difficulty_index": int(_pick.get(id, 0)),
 		"has_run": bool(RUN_STORE.has_run()),
-		"settings_open": bool(_settings != null and _settings.visible),
+		"settings_open": _settings != null and Motion.presented(_settings),
 		"toast": String(_toast.text) if _toast != null else "",
 	}
 
@@ -2368,8 +2589,7 @@ func ai_continue() -> Dictionary:
 func ai_settings(on: bool) -> Dictionary:
 	if _settings == null:
 		return {"ok": false, "reason": "设置窗未建"}
-	var open_now: bool = _settings.visible
-	if open_now != on:
+	if Motion.presented(_settings) != on:
 		_toggle_settings()
 	return {"ok": true}
 

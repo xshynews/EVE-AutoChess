@@ -1,471 +1,2214 @@
 extends Control
 
-## 星舰万象棋 —— 对局主界面
-##
-## 信息架构按真实游戏：顶部 4 张商店大卡 / 左侧玩家列 / 中央战场 / 底部上阵区 / 右下能量。
-## 视觉全部复用 EVE：真立绘 EveShipArtView、字体 FONT、按钮 EveButtonTheme、船表 ScShipAdapter。
-##
-## 当前阶段：只做**界面与买/上阵/合流闭环**，战斗表现后续接。
-
-const FONT := preload("res://scripts/ui/eve_font.gd")
-const THEME := preload("res://scripts/ui/eve_button_theme.gd")
-const ADAPTER := preload("res://scripts/starchess/sc_ship_adapter.gd")
-const CARD := preload("res://scripts/starchess/sc_shop_card.gd")
+## Star Chess owns its round clock, wallets and formations. The exchange has
+## its own clock and suspends preparation until the player accepts the receipt.
+const SC_ICONS := preload("res://scripts/starchess/sc_icons.gd")
 const CONTEXT := preload("res://scripts/starchess/sc_context.gd")
+const LOBBY := preload("res://scripts/starchess/sc_lobby.gd")
+# Inside the inspector's 48 px right inset, above both the rail and the deck.
+const SETTINGS_RECT := Rect2(1880, 8, 32, 32)
+const CMDS_KITS := preload("res://scripts/starchess/sc_commander_kits.gd")
+const COMMANDER_HUD := preload("res://scripts/starchess/sc_commander_hud.gd")
+const COMMAND_PROBE := preload("res://scripts/starchess/sc_command_probe.gd")
+const AUDIO_DIRECTOR := preload("res://scripts/starchess/sc_audio_director.gd")
+const TELEMETRY := preload("res://scripts/starchess/sc_round_telemetry_ui.gd")
+const AI_STRATEGIST := preload("res://scripts/starchess/sc_ai_strategist.gd")
+const OVER := preload("res://scripts/starchess/sc_over.gd")
+const ADAPTER := preload("res://scripts/starchess/sc_ship_adapter.gd")
+const MATCH_SYSTEMS := preload("res://scripts/starchess/sc_match_systems.gd")
+const KEYWORD_ENGINE := preload("res://scripts/starchess/sc_keyword_engine.gd")
+const TACTICAL_RAIL := preload("res://scripts/starchess/sc_tactical_rail_ui.gd")
+const TRIGGER_FX := preload("res://scripts/starchess/sc_trigger_fx.gd")
+const SURFACE := preload("res://scripts/starchess/sc_surface.gd")
+const FIELD := preload("res://scripts/starchess/sc_field.gd")
+const DECK := preload("res://scripts/starchess/sc_deck.gd")
+const INSTRUMENTS := preload("res://scripts/starchess/sc_instruments.gd")
+const BANNER := preload("res://scripts/starchess/sc_phase_banner.gd")
+const INSPECTOR := preload("res://scripts/starchess/sc_inspector.gd")
+const BOOK := preload("res://scripts/core/eve_auction_system.gd")
+const DESK := preload("res://scripts/ui/panels/eve_auction_panel.gd")
 
-const C_TEXT := Color(0.70, 0.82, 0.85)
-const C_TEXT_HI := Color(0.91, 0.96, 0.97)
-const C_DIM := Color(0.44, 0.55, 0.59)
-const C_ACCENT := Color(0.55, 0.78, 0.82)
-const C_GOLD := Color(0.91, 0.76, 0.35)
-const C_BORDER := Color(0.42, 0.55, 0.60, 0.34)
-
+const PLAYER_NAMES := CONTEXT.PLAYER_NAMES
+const DEFAULT_MATCH_SEED: int = 20261101
 const SHOP_SLOTS := 4
-const CARD_W := 236.0
-const CARD_H := 248.0
-const CARD_GAP := 8.0
 const SHIP_COST := 3
-const START_ENERGY := 6
 const ENERGY_PER_ROUND := 6
 const ENERGY_CAP := 30
 const REROLL_COST := 1
-const MERGE_BONUS := 3
-const BOARD_CAP := [3, 4, 5, 6, 7, 8]
+const MERGE_BONUS := ADAPTER.MERGE_BONUS
+const BOARD_CAP := MATCH_SYSTEMS.BASE_BOARD_CAP
+const PREP_TIME := 45.0
+const BATTLE_TIME := 45.0
+const RESULT_TIME := 1.8
+const COMBAT_INTRO_HOLD := 1.4
+const CELL_TACTICS := ["target_cell", "spring", "rift"]
 
-const PLAYER_NAMES := [
-	"星舰V小鱼（你）", "让我取暖", "风住雨停雾散尽",
-	"只在须臾", "你很认真", "无知又无畏",
-]
 
-var _round: int = 1
-var _energy: int = START_ENERGY
-var _level: int = 1
-var _free_rerolls: int = 1
-var _life: Array = [60, 60, 60, 60, 60, 60]
-var _hand: Array = []
-var _units: Array = []
-var _slots: Array = []
+# The strategist drafts, deploys and shops inside a single synchronous turn.
+class BattleMatch extends MATCH_SYSTEMS:
+	signal lethal_ai_pick(s: Dictionary)
+
+	func _affordable(s: Dictionary, cost: int) -> bool:
+		if cost > 0 and s.get("seat", 0) > 0 and s.get("ai_round", 0) == s.round:
+			var kit: Dictionary = s.get("kit", {})
+			# Reserve even before the first ship deploys. begin_round advances
+			# the kit's round before auto_cast charges the actual skill cost.
+			if kit.get("id") == CMDS_KITS.EMPRESS and kit.round < s.round and kit.cast_round < s.round:
+				return s.coins >= cost + CMDS_KITS.active_cost(kit)
+		return super._affordable(s, cost)
+
+	func pick_support_offer(s: Dictionary, offer_idx: int, rng: RandomNumberGenerator) -> Dictionary:
+		var picked: Dictionary = super.pick_support_offer(s, offer_idx, rng)
+		if s.seat > 0 and s.hp <= 0:
+			var more_drafts: bool = not s.pending_support_drafts.is_empty()
+			lethal_ai_pick.emit(s)
+			# The strategist iterates the original queue length. Stop it
+			# before it indexes a second draft after elimination cleared it.
+			if more_drafts:
+				return {}
+		return picked
+
+
+class TacticPicker extends SURFACE:
+	signal picked(index: int)
+
+	const FACE := DECK.CARD.FACE
+	const GAP := 28.
+
+	var generation: int
+
+	func present(token: Dictionary, options: Array) -> void:
+		mouse_filter = MOUSE_FILTER_STOP
+		z_index = 2000
+		var span := options.size() * (FACE.x + GAP) - GAP
+		var origin := ((size - Vector2(span, FACE.y)) * .5).round()
+		accessibility_name = str(token.name)
+		draw.connect(_backdrop.bind(origin, span))
+		for i in options.size():
+			var rect := Rect2(origin + Vector2(i * (FACE.x + GAP), 0), FACE)
+			var option: Variant = options[i]
+			var label := ""
+			var description := ""
+			var has_face := false
+			if option is Dictionary:
+				var data: Dictionary = option.duplicate(true)
+				label = str(data.get("name", data.get("id", "")))
+				description = str(data.get("desc", ""))
+				if data.has("quality") or data.has("faction_cn"):
+					data.card_kind = "equip" if data.has("quality") else "ship"
+					var face := DECK.CARD.new()
+					face.in_hand = true
+					face._snapshot = true
+					face.configure(data, 0, false)
+					face.tooltip_text = ""
+					mount(face, rect)
+					has_face = true
+			else:
+				label = str(option)
+			var hit := button("PickChoice%d" % i, rect, "", picked.emit.bind(i))
+			hit.accessibility_name = label
+			hit.draw.connect(_frame.bind(hit, "" if has_face else label, description))
+		var back := button("PickBack", Rect2(origin + Vector2(span - 40., -64.), Vector2(40, 40)),
+				"", picked.emit.bind(-1))
+		back.accessibility_name = "取消"
+		back.draw.connect(func() -> void:
+			SC_ICONS.draw_t2(back, Rect2(4, 4, 32, 32), &"back_menu", HOLO_ICE if back.is_hovered() else TEXT))
+
+	func _backdrop(origin: Vector2, span: float) -> void:
+		draw_rect(Rect2(Vector2.ZERO, size).grow(1024.), Color("020710", .86))
+		var header := origin - Vector2(0, 44)
+		SC_ICONS.draw_t2(self, Rect2(header - Vector2(0, 16), Vector2(32, 32)), &"hand", HOLO_ICE)
+		draw_line(origin - Vector2(0, 16), origin + Vector2(span, -16), Color(HOLO_ICE, .36))
+
+	func _frame(hit: Button, label: String, description: String) -> void:
+		var hot := hit.is_hovered() or hit.has_focus()
+		var ink := HOLO_ICE if hot else STEEL
+		if not label.is_empty():
+			holo_glass(hit, Rect2(Vector2.ZERO, hit.size), ink, .24, 6., hot, .94)
+			SC_ICONS.draw_t2(hit, Rect2(92, 68, 40, 40), &"protocol", ink)
+			hit.draw_string(_font_header, Vector2(8, 159), label, CENTER, FACE.x - 16., 21, TEXT)
+			hit.draw_multiline_string(_font_body, Vector2(16, 198), description, CENTER, FACE.x - 32., 15, 4, ink)
+		holo_brackets(hit, Rect2(Vector2.ZERO, hit.size).grow(5.), ink, 18., hot, 1.5, hot)
+		if hot:
+			SC_ICONS.draw_t3(hit, Rect2(100, 316, 24, 24), &"check", ink)
+
+
+# Keep the trigger bus's original event data for audio, telemetry and replays.
+# Only its floating captions change in the battle scene.
+class BattleCues extends TRIGGER_FX:
+	func _tag(lock: Rect2, title: String, detail: String, ink: Color, accent: Color,
+			hero := false, receipt := false) -> void:
+		var value := (title if receipt else detail).trim_suffix(" Lv")
+		var key := &"skill"
+		if title.begins_with("T2 "):
+			key = &"t2_evo"
+		elif title.begins_with("舾装突破"):
+			key = &"level"
+			value = "+40"
+		elif value.contains("盾"):
+			key = &"shield"
+		elif value.is_valid_int() or value == "+Lv":
+			key = &"level"
+		elif hero:
+			key = &"check"
+		if not value.is_valid_int():
+			value = ""
+		var side := 22. if hero else 18.
+		var dims := Vector2(side + (8. if value.is_empty() else 60.), side + 4.)
+		var x := lock.end.x - dims.x if receipt else lock.position.x + 22.
+		var y := lock.end.y + 8. if receipt else lock.position.y - dims.y - 48.
+		var box := _allocate(Rect2(Vector2(x, y), dims))
+		if not box.has_area():
+			return
+		draw_colored_polygon(chamfer_path(box, 4.), Color(.024, .043, .068, .84 * _readout_alpha))
+		SC_ICONS.draw_t3(self, Rect2(box.position + Vector2(4, 2), Vector2.ONE * side),
+				key, Color(ink, _readout_alpha))
+		if not value.is_empty():
+			txt(box.position.x + side + 8., box.get_center().y, 48., value, 14, Color(accent, _readout_alpha), true)
+
+	func _compact_receipt(contact: Rect2, value: String, ink: Color) -> void:
+		var amount := value.trim_suffix(" Lv")
+		if amount.is_valid_int():
+			super._compact_receipt(contact, amount, ink)
+			return
+		var area := Rect2(contact.end + Vector2(-20., 4.), Vector2(16, 16))
+		if _screen().encloses(area) and _clear_of_readouts(area):
+			_slots.append(area)
+			var key := &"shield" if value.contains("盾") else (&"level" if value == "+Lv" else &"skill")
+			SC_ICONS.draw_t3(self, area, key, Color(ink, _readout_alpha))
+
+
+var _round := 1
+var _energy := ENERGY_PER_ROUND
+var _level := 1
+var _free_rerolls := 1
+var _life := [60, 60, 60, 60, 60, 60]
+var _match_ended := false
+var _hand := []
+var _units := []
+var _offers := []
+var shop_locked := false
+var _kept_offers := false
+var _opponent_energy := [0, 12, 16, 10, 18, 14]
+var _opponent_levels := [1, 1, 1, 1, 1, 1]
+var _prepared_round := 0
+var _match := BattleMatch.new()
+var _keywords := KEYWORD_ENGINE.new()
+var _seats: Array[Dictionary] = []
+var _support_minimized := false
+var _capacity_before_action := 0
 var _rng := RandomNumberGenerator.new()
+var _score: EveAudio
+var _settings: LOBBY.SettingsMenu
+var _settings_button: Button
+var _warning_icons: Array = []
+var _desk: DESK
+var _last_auction := 0
+var _hand_serial := 0
+var _armed_hand_index := -1
+var _picker: TacticPicker
+var _picker_generation: int = 0
+var _armed_hand_ref := {}
+var _pending_forge := {}
+var _rack_item := {}
+var _presented_hand: Array = []
+var _auction_lot := {}
 
-var _shop_holder: HBoxContainer = null
-var _hand_holder: HBoxContainer = null
-var _player_rows: Array = []
-var _energy_lb: Label = null
-var _round_lb: Label = null
-var _level_lb: Label = null
-var _log_lb: Label = null
-var _reroll_btn: Button = null
-var _upgrade_btn: Button = null
+var commanders: Array[Dictionary] = []
+var enemies: Array[Dictionary] = []
+var opponent := 1:
+	set(value):
+		opponent = value
+		# Directors select a seat before replacing its preview in place.
+		if value >= 0 and value < _seats.size():
+			enemies = _seats[value].units
+var _sim: EveBattleSimulator
+var _result_left := 0.0
+var _result_age := 0.
+var _combat_intro := 0.0
+var _loser := -1
+var _loss := 0
+var speed: float:
+	get:
+		return 1.0
+var combat_time := 0.0
+var result := ""
+var damage := {}
+var fighting := false:
+	set(value):
+		if fighting == value: return
+		fighting = value
+		if not fighting and is_node_ready():
+			_combat_panel_contrast()
+var time_left := PREP_TIME
+
+@onready var arena: EveBattleArena = $Arena
+@onready var _canvas: SURFACE = $Surface
+@onready var _field: FIELD = $Surface/Field
+@onready var _deck: DECK = $Surface/CommandDeck
+@onready var _hud: INSTRUMENTS = $Surface/Instruments
+@onready var _banner := BANNER.new()
+@onready var _inspector := INSPECTOR.new()
+@onready var _tactical_rail := TACTICAL_RAIL.new()
+@onready var _trigger_fx := BattleCues.new()
+@onready var _audio_director := AUDIO_DIRECTOR.new()
+@onready var _commander_hud := COMMANDER_HUD.new()
+@onready var _telemetry_ui := TELEMETRY.new()
+
+
+func _enter_tree() -> void:
+	SURFACE.FONT.load_from_settings()
 
 
 func _ready() -> void:
-	_rng.seed = int(CONTEXT.seed_value)
-	_build()
-	_refresh_shop()
+	var settings := EveSettingsStore.load_all()
+	_canvas.setup_tips()
+	_field.draw.connect(_draw_warning_icons)
+	_field._warning.timeout.connect(func(): _field.accessibility_description = "")
+	# The shared Skip skin draws a caption. Use its custom-symbol path instead.
+	_field.skip.name = &"PickSkip"
+	_field.skip.draw.connect(_draw_skip)
+	add_child(_audio_director)
+	# The arena HUD already handles both "start" and "begin" on skill_event.
+	# Share its clock and emitter so a cast produces just one aperture.
+	_trigger_fx.manual_clock = true
+	_canvas.add_child(_trigger_fx)
+	_trigger_fx.setup(arena)
+	arena.unit_hud._cast_fx = _trigger_fx
+	arena.unit_hud.ui_occluders = _collect_ui_occluders
+	_canvas.add_child(_tactical_rail)
+	_tactical_rail.support_picked.connect(_pick_support)
+	_tactical_rail.support_refreshed.connect(_refresh_support)
+	_tactical_rail.support_minimized_toggled.connect(_minimize_support)
+	_tactical_rail.tactic_activated.connect(_play_tactic)
+	_tactical_rail.equip_forged.connect(_forge)
+	_tactical_rail.equip_mounted.connect(_mount)
+	_tactical_rail.unit_equip_removed.connect(_unmount)
+	_tactical_rail.forging_opened.connect(_on_forging_opened)
+	_tactical_rail.support_draft_opened.connect(_on_support_draft_opened)
+	_tactical_rail.bound_forge_requested.connect(_forge_bound)
+	_tactical_rail.bound_forge_closed.connect(func(): _pending_forge = {})
+	_tactical_rail.armory_pressed.connect(_rack_press)
+	_tactical_rail.armory_clicked.connect(_rack_click)
+	_tactical_rail.armory_dragged.connect(_rack_drag)
+	_tactical_rail.armory_cancelled.connect(func():
+		_rack_item = {}
+		_field.cancel_drag())
+	_canvas.add_child(_commander_hud)
+	_commander_hud.protocol_requested.connect(_play_protocol)
+	_commander_hud.selector_opened.connect(_on_selector_opened)
+	_canvas.add_child(_inspector)
+	_inspector.setup(self)
+	_telemetry_ui.attach_to_battle(self)
+	_canvas.add_child(_banner)
+	_score = EveAudio.new()
+	_score.volume_master = settings.master
+	_score.volume_music = settings.music
+	_score.volume_sfx = settings.sfx
+	_score.volume_amb = settings.amb
+	_score.muted = settings.muted
+	add_child(_score)
+	_score.enable_skill_audio()
+	_score.play_music("prep")
+	_settings = LOBBY.SettingsMenu.new(_score)
+	add_child(_settings)
+	_settings.visibility_changed.connect(_sync_settings_input)
+	_settings_button = _canvas.button("Settings", SETTINGS_RECT, "设置  [Esc] · 返回主菜单", _settings.toggle)
+	_settings_button.draw.connect(_draw_settings_gear)
+	# The lobby supplies a lineup but leaves the reset seed in place.
+	# Share one fresh seed across the match, preserving scripted seeds.
+	if not CONTEXT.player_picks.is_empty() and CONTEXT.seed_value == DEFAULT_MATCH_SEED:
+		_rng.randomize()
+		CONTEXT.seed_value = _rng.seed
+	else:
+		_rng.seed = CONTEXT.seed_value
+	_match.support_rng.seed = CONTEXT.seed_value
+	_match.lethal_ai_pick.connect(_eliminate_ai)
+	var roster := CMDS_KITS.playable_commanders()
+	for i in _life.size():
+		var pick := CMDS_KITS.pick_index(CONTEXT.commander_index if i == 0 else i)
+		if i < CONTEXT.player_picks.size():
+			pick = CMDS_KITS.pick_index(CONTEXT.player_picks[i], pick)
+		commanders.append(roster[pick])
+		var seat := _match.new_seat(i, commanders[i])
+		seat.commander_index = pick
+		seat.kit = CMDS_KITS.new_state(commanders[i].id, i, CONTEXT.seed_value)
+		seat.events = []
+		_seats.append(seat)
+	if not _start_prep():
+		return
+	resized.connect(_resize)
+	_resize(true)
+	if not _refresh_shop():
+		return
+	_prepare_enemies()
+	if _match_ended:
+		return
 	_refresh_all()
+	_deck.collapse(false)
+	_hud.arrive()
+	_banner.announce(BANNER.Phase.PREP, _round, _hud.CLOCK)
 	EveUiAudio.play("round.prep")
 
 
-func _build() -> void:
-	var bg := ColorRect.new()
-	bg.color = Color(0.012, 0.02, 0.028, 1.0)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
-
-	# ---- 顶部状态栏
-	_round_lb = Label.new()
-	_round_lb.text = "第 1 回合"
-	_round_lb.add_theme_color_override("font_color", C_TEXT_HI)
-	FONT.fs(_round_lb, 15)
-	_round_lb.position = Vector2(20, 12)
-	add_child(_round_lb)
-
-	# ⛔ 2026-11-09（用户反馈截图）：这里原来有个硬编码的 `Label`，
-	#    文案写死「禁用：河洛」，右上角 (1660, 14)。
-	#    它背后**没有任何禁用逻辑** —— 只是界面占位，纯装饰却让人以为
-	#    这一局真的禁了一个派系（还会去怀疑商店是不是被过滤了）。
-	#    已整块删除；将来若真要做「禁派系」机制，必须同时有数据源
-	#    （`sc_context` 里的 ban 字段）+ 商店过滤 + 本标签三处，不能只留标签。
-
-	# ---- 顶部商店（4 张大卡）
-	var cards_w := float(SHOP_SLOTS) * CARD_W + float(SHOP_SLOTS - 1) * CARD_GAP
-	var shop_x := 960.0 - cards_w * 0.5 + 40.0
-	_shop_holder = HBoxContainer.new()
-	_shop_holder.add_theme_constant_override("separation", int(CARD_GAP))
-	_shop_holder.position = Vector2(shop_x, 44)
-	_shop_holder.size = Vector2(cards_w, CARD_H)
-	add_child(_shop_holder)
-
-	# 刷新按钮（商店右侧）
-	_reroll_btn = Button.new()
-	_reroll_btn.text = "↻ 刷新\n免费"
-	_reroll_btn.custom_minimum_size = Vector2(84, 84)
-	_reroll_btn.position = Vector2(shop_x + cards_w + 14.0, 60)
-	THEME.apply(_reroll_btn, "default")
-	FONT.fs(_reroll_btn, 12)
-	_reroll_btn.pressed.connect(_on_reroll)
-	add_child(_reroll_btn)
-
-	# ---- 左侧玩家列
-	for i in range(6):
-		var row := _make_player_row(i)
-		row.position = Vector2(16, 236 + i * 64)
-		add_child(row)
-		_player_rows.append(row)
-
-	# ---- 中央战场网格
-	var field := GridContainer.new()
-	field.columns = 7
-	field.add_theme_constant_override("h_separation", 4)
-	field.add_theme_constant_override("v_separation", 4)
-	field.position = Vector2(520, 328)
-	add_child(field)
-	for i in range(28):
-		var cell := Panel.new()
-		cell.custom_minimum_size = Vector2(118, 66)
-		var cb := StyleBoxFlat.new()
-		cb.bg_color = Color(0.06, 0.10, 0.15, 0.28)
-		cb.border_color = Color(0.16, 0.30, 0.38, 0.35)
-		cb.set_border_width_all(1)
-		cb.set_corner_radius_all(0)
-		cell.add_theme_stylebox_override("panel", cb)
-		field.add_child(cell)
-		_slots.append(cell)
-
-	# ---- 底部上阵区
-	_hand_holder = HBoxContainer.new()
-	_hand_holder.add_theme_constant_override("separation", 6)
-	_hand_holder.position = Vector2(420, 760)
-	_hand_holder.size = Vector2(1080, 140)
-	add_child(_hand_holder)
-
-	# ---- 左下等级 + 升级
-	_level_lb = Label.new()
-	_level_lb.text = "Lv1   上阵 0/3"
-	_level_lb.add_theme_color_override("font_color", C_TEXT)
-	FONT.fs(_level_lb, 13)
-	_level_lb.position = Vector2(20, 940)
-	add_child(_level_lb)
-
-	_upgrade_btn = Button.new()
-	_upgrade_btn.text = "升级"
-	_upgrade_btn.custom_minimum_size = Vector2(84, 36)
-	_upgrade_btn.position = Vector2(20, 964)
-	THEME.apply(_upgrade_btn, "default")
-	FONT.fs(_upgrade_btn, 12)
-	_upgrade_btn.pressed.connect(_on_upgrade)
-	add_child(_upgrade_btn)
-
-	# ---- 右下能量 + 开战
-	_energy_lb = Label.new()
-	_energy_lb.text = str(START_ENERGY)
-	_energy_lb.add_theme_color_override("font_color", C_GOLD)
-	FONT.fs(_energy_lb, 30)
-	_energy_lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_energy_lb.position = Vector2(1770, 930)
-	_energy_lb.size = Vector2(110, 44)
-	add_child(_energy_lb)
-
-	var gain := Label.new()
-	gain.text = "+%d" % ENERGY_PER_ROUND
-	gain.add_theme_color_override("font_color", C_DIM)
-	FONT.fs(gain, 12)
-	gain.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	gain.position = Vector2(1770, 908)
-	gain.size = Vector2(110, 20)
-	add_child(gain)
-
-	var go := Button.new()
-	go.text = "▶ 开战"
-	go.custom_minimum_size = Vector2(140, 44)
-	go.position = Vector2(1600, 936)
-	THEME.apply(go, "accent")
-	FONT.fs(go, 14)
-	go.pressed.connect(_on_battle)
-	add_child(go)
-
-	# ---- 日志
-	_log_lb = Label.new()
-	_log_lb.text = ""
-	_log_lb.add_theme_color_override("font_color", C_DIM)
-	FONT.fs(_log_lb, 11)
-	_log_lb.position = Vector2(420, 1000)
-	_log_lb.size = Vector2(1200, 40)
-	_log_lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	add_child(_log_lb)
+func _exit_tree() -> void:
+	if _sim:
+		_keywords.unbind_combat_hooks(_sim)
+	# An abandoned battle has no successor to crossfade into. Release even
+	# freshly queued layers on the persistent music host before mixer shutdown.
+	if is_queued_for_deletion() and is_instance_valid(_score):
+		_score.stop_all()
 
 
-## 左侧玩家行：名字 + 血量 + 棋盘槽
-func _make_player_row(i: int) -> Control:
-	var row := PanelContainer.new()
-	row.custom_minimum_size = Vector2(210, 56)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.10, 0.15, 0.72) if i != 0 else Color(0.07, 0.15, 0.21, 0.86)
-	sb.border_color = C_BORDER
-	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(0)
-	row.add_theme_stylebox_override("panel", sb)
-
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 8)
-	row.add_child(hb)
-
-	var nm := Label.new()
-	nm.text = str(PLAYER_NAMES[i % PLAYER_NAMES.size()])
-	nm.add_theme_color_override("font_color", C_TEXT_HI if i == 0 else C_TEXT)
-	FONT.fs(nm, 12)
-	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	nm.clip_text = true
-	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	hb.add_child(nm)
-
-	var hp := Label.new()
-	hp.text = str(int(_life[i]))
-	hp.add_theme_color_override("font_color", C_ACCENT)
-	FONT.fs(hp, 13)
-	hp.name = "Hp"
-	hb.add_child(hp)
-
-	var slot := ColorRect.new()
-	slot.custom_minimum_size = Vector2(22, 22)
-	slot.color = Color(0, 0, 0, 0.35)
-	hb.add_child(slot)
-	return row
+func _draw_settings_gear() -> void:
+	var ink := SURFACE.HOLO_ICE if _settings_button.is_hovered() or _settings_button.has_focus() else Color.WHITE
+	SC_ICONS.draw_t2(_settings_button, Rect2(2, 2, 28, 28), &"settings", ink)
 
 
-func _refresh_shop() -> void:
-	for c in _shop_holder.get_children():
-		c.queue_free()
-	# 同一批内不重复：把已展示的 id 传进去排除
-	var shown: Array = []
-	for i in range(SHOP_SLOTS):
-		var tier := _roll_tier()
-		var pool := ADAPTER.cards_of_tier(tier)
-		# 排除本批已出现的
-		var avail: Array = []
-		for c in pool:
-			if not shown.has(str(c["id"])):
-				avail.append(c)
-		if avail.is_empty():
-			avail = pool
-		if avail.is_empty():
+func _draw_skip() -> void:
+	var button := _field.skip
+	var ink := SURFACE.ACCENT if button.is_hovered() or button.has_focus() else SURFACE.TEXT
+	var face := Rect2(Vector2.ZERO, button.size).grow(-2.)
+	SURFACE.holo_glass(button, face, ink, .22, 4., button.button_pressed, .52)
+	SC_ICONS.draw_t2(button, Rect2(face.get_center() - Vector2(16, 16), Vector2(32, 32)), &"skip", ink)
+
+
+func _sync_settings_input() -> void:
+	# Block surface shortcuts (including S) while the settings layer and audio stay live.
+	_canvas.process_mode = PROCESS_MODE_DISABLED if _settings.visible or _picker else PROCESS_MODE_INHERIT
+
+
+func _input(event: InputEvent) -> void:
+	if _picker:
+		if LOBBY.SettingsMenu.is_cancel(event) or (event is InputEventMouseButton \
+				and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT):
+			get_viewport().set_input_as_handled()
+			_close_picker()
+		return
+	if _armed_hand_ref.get("id") in CELL_TACTICS and event is InputEventMouseButton \
+			and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
+			and get_viewport().gui_get_hovered_control() == _field and not _settings.visible:
+		var cell := arena.screen_to_cell(event.position)
+		if cell.x >= 0:
+			get_viewport().set_input_as_handled()
+			play_hand_card(_ref_index(hand_cards(), _armed_hand_ref), cell, -1, event.position)
+			return
+	# Children see _input first. The exchange owns its entire phase, including the receipt.
+	if _desk or not LOBBY.SettingsMenu.is_cancel(event):
+		return
+	if not _settings.visible:
+		if _cancel_before_settings():
+			get_viewport().set_input_as_handled()
+			return
+		# A focused shop card releases focus in its own _gui_input.
+		var focus: Control = get_viewport().gui_get_focus_owner()
+		if event.is_action_pressed("ui_cancel") and focus is DECK.CARD and focus in _deck.offers:
+			return
+		if not _prep_blocked() and _deck.shop_open:
+			_deck.toggle_shop()
+			get_viewport().set_input_as_handled()
+			return
+	get_viewport().set_input_as_handled()
+	_settings.toggle()
+
+
+func _cancel_before_settings() -> bool:
+	# A tactic dragged back over the hand has neither a field preview nor a sale zone.
+	for card in _deck.hand:
+		if card._press.is_finite():
+			_field.cancel_drag()
+			return true
+	# Cover non-keyboard ui_cancel, pointer presses and previews without a pinned ship.
+	if _tactical_rail._rack_idx >= 0:
+		_tactical_rail.cancel_rack_drag()
+	elif _field._start.is_finite() or _field._preview >= 0 or _deck.sale_zone.visible \
+			or _armed_hand_index >= 0 or not _field._equip_checks.is_empty():
+		cancel_card_target()
+		_field.cancel_drag()
+	elif _tactical_rail._mode != TACTICAL_RAIL.Mode.IDLE:
+		_tactical_rail._show_mode(TACTICAL_RAIL.Mode.IDLE)
+	elif _tactical_rail._expanded():
+		_tactical_rail._toggle_draft()
+	elif _commander_hud.is_selector_open():
+		_commander_hud.set_selector_open(false)
+	elif _inspector.selected >= 0:
+		_inspector.dismiss()
+	elif _inspector.hovered or _inspector.dossier.visible:
+		_inspector.clear_preview()
+	else:
+		return false
+	return true
+
+
+func _resize(reset_pose := false) -> void:
+	_canvas.fit(size)
+	if _picker:
+		_picker.fit(size)
+	_inspector.dossier.layout()
+	_field.frame_view(reset_pose)
+
+
+func _combat_panel_contrast() -> void:
+	_tactical_rail.modulate = Color.WHITE
+	_commander_hud.modulate = Color.WHITE
+	_deck.modulate = Color.WHITE
+	if fighting:
+		_deck.hand_layer.modulate = Color.WHITE
+
+
+func _process(delta: float) -> void:
+	if _match_ended or _desk or _settings.visible or _picker:
+		return
+	if fighting:
+		_combat_panel_contrast()
+		if _sim.finished:
+			arena.advance_hit_feedback(delta)
+			if _field.advance_volley(delta):
+				_apply_loss(true)
+			_result_age += delta
+			var prior_left := _result_left
+			_result_left -= delta
+			# The director can extend the hold without moving the impact.
+			var after_contact := _result_age - FIELD.CONTACT
+			if after_contact >= -BANNER.RESULT_LEAD:
+				_banner.resolve_round(_result_title(), _sim.winner_team, after_contact, _result_left)
+			if prior_left > BANNER.RESULT_EXIT and _result_left <= BANNER.RESULT_EXIT:
+				_hud.depart()
+				_deck.slide(false, Vector2.ZERO, 0., .42)
+			if _result_left <= 0.:
+				_advance_round()
+		else:
+			_advance_combat(delta)
+		return
+	arena.advance_hit_feedback(delta)
+	var prior := time_left
+	time_left = maxf(0, time_left - delta)
+	var second := ceili(time_left)
+	if second > 0 and second <= 5 and second < ceili(prior):
+		EveUiAudio.play("round.count%d" % second if second <= 3 else "round.tick")
+	if ceili(prior * 10) != ceili(time_left * 10):
+		_hud.queue_redraw()
+	if time_left <= 0:
+		_on_battle()
+
+
+# Scene tools can replace the formation or edit the wallet directly. Import
+# at the boundary of each action, and publish changes before refreshing UI.
+func _sync_seat0_in() -> Dictionary:
+	var s := _seats[0]
+	s.units = _units
+	s.hand = _hand
+	s.offers = _offers
+	s.shop_locked = shop_locked
+	s.round = _round
+	s.level = _level
+	s.coins = _energy
+	s.energy = _energy
+	s.free_rerolls = _free_rerolls
+	s.hp = _life[0]
+	if not fighting and not _desk:
+		_capacity_before_action = _match.board_capacity(s)
+	return s
+
+
+func _prep_blocked() -> bool:
+	return _match_ended or _life[0] <= 0 or fighting or _desk != null
+
+
+func _sync_seat0_out() -> bool:
+	var s := _seats[0]
+	var previous_level := _level
+	_energy = s.coins
+	s.energy = _energy
+	_level = s.level
+	_free_rerolls = s.free_rerolls
+	_life[0] = s.hp
+	# HP trades settle synchronously. Stop the caller before it stages more UI
+	# or starts another action on the salvaged fleet.
+	if _life[0] <= 0:
+		_advance_round()
+		return false
+	# Publish paid and effect-driven promotions once, before the next rail snapshot.
+	if _level > previous_level and not fighting and not _desk:
+		_support_minimized = false
+		_commander_promoted(_match.board_capacity(s) - _capacity_before_action)
+	return true
+
+
+func _commander_promoted(cap_delta: int) -> void:
+	if not is_inside_tree():
+		return
+	var awakening := _level == 6
+	if awakening and is_instance_valid(_audio_director):
+		_audio_director.play_event("commander_awakening", {"cmd_id":_seats[0].kit.id})
+	if is_instance_valid(_field):
+		var probes := _field._probes as COMMAND_PROBE
+		if is_instance_valid(probes):
+			probes.level_up_fx(_level, awakening)
+	if is_instance_valid(_commander_hud):
+		_commander_hud.level_up_fx(_level, awakening, cap_delta)
+	if is_instance_valid(_hud) and _hud.is_node_ready():
+		_hud.promoted(0, _level)
+	if is_instance_valid(_deck) and _deck.is_node_ready():
+		_deck.upgraded()
+
+
+func _start_prep() -> bool:
+	if _prep_blocked():
+		return false
+	cancel_card_target()
+	var s := _sync_seat0_in()
+	_begin_seat_round(s, _rng)
+	if s.hp > 0:
+		_begin_commander_round(s)
+	return _sync_seat0_out()
+
+
+func commander_portrait(seat: int) -> int:
+	return _seats[seat].commander_index
+
+
+func _begin_seat_round(s: Dictionary, rng: RandomNumberGenerator) -> void:
+	# Support and keyword listeners also read last_win during round start.
+	s.last_win = s.get("settled_round", -1) == _round - 1 and s.get("last_win", false)
+	# Match resets temporary state before support replays. Native prep then stacks on them.
+	_match.on_round_start(s, _round, rng)
+	if s.hp > 0:
+		_keywords.on_prep_start(s, rng)
+
+
+func _begin_commander_round(s: Dictionary) -> void:
+	if s.hp <= 0 or s.get("eliminated", false):
+		return
+	var won: bool = s.get("settled_round", -1) == _round - 1 and s.get("last_win", false)
+	# The kit pays for its own AI auto-cast against this seat's live wallet.
+	CMDS_KITS.bind_match(s.kit, _match)
+	var casts := int(s.kit.casts)
+	var secrets := int(s.kit.played)
+	CMDS_KITS.begin_round(s.kit, s.units, _round, s.level, won, s.armory)
+	if s.seat > 0:
+		if s.kit.casts > casts and CMDS_KITS.KITS[s.kit.id].skill.has("card_id"):
+			_publish_commander_card(s, CMDS_KITS._hand_card(s.kit, false))
+		for i in range(secrets, s.kit.played):
+			_publish_commander_card(s, CMDS_KITS._hand_card(s.kit, true))
+	_match.deliver_commander_rewards(s)
+	if s.seat == 0:
+		CMDS_KITS.sync_hand(s.kit, s.tactics, true)
+	if s.seat > 0 and s.kit.id in [CMDS_KITS.MERCHANT, CMDS_KITS.MIMIC]:
+		for i in range(s.tactics.size()-1, -1, -1):
+			if s.tactics[i].id in ["small_invest","copy_ship","invest_genius"]:
+				_match.use_tactic(s, i, -1, _rng)
+		CMDS_KITS.sync_fleet(s.kit, s.units)
+		if s.kit.cards > 0 and CMDS_KITS.play_secret(s.kit, s.units):
+			_publish_commander_card(s, CMDS_KITS._hand_card(s.kit, true))
+			_match.deliver_commander_rewards(s)
+
+
+func _publish_commander_card(s: Dictionary, token: Dictionary) -> void:
+	var played := int(s.get("tactics_this_round", 0))
+	MATCH_SYSTEMS.SUPPORT_FX.on_tactic_played(_match, s.seat, token.id, {}, {"seat":s, "rng":_rng, "token":token})
+	# Count a multi-hit effect once, including when a support already resonated.
+	if s.get("tactics_this_round", 0) == played:
+		KEYWORD_ENGINE._ensure(s)
+		s.tactics_this_round += 1
+		KEYWORD_ENGINE._resonate(s, "谐波", {"target":-1, "strategy":false, "core":false})
+
+
+func _on_selector_opened() -> void:
+	if _prep_blocked():
+		return
+	_inspector.clear_preview()
+	_inspector.dismiss()
+	cancel_card_target()
+	_tactical_rail._show_mode(TACTICAL_RAIL.Mode.IDLE)
+	_support_minimized = true
+	_sync_rail()
+
+
+func _play_protocol(card: Dictionary, branch: String) -> void:
+	# A cancelled or stale chooser must never spend a different copy.
+	var idx := _ref_index(_seats[0].tactics, card)
+	_play_tactic(idx, -1, Vector2.INF, branch)
+
+
+func _play_commander_card(s: Dictionary, token: Dictionary, screen: Vector2, branch: String) -> void:
+	if _prep_blocked():
+		return
+	var kit: Dictionary = s.kit
+	if token.commander_id != kit.id or kit.round != _round or _ref_index(s.tactics, token) < 0:
+		return
+	var secret: bool = token.effect.kind == "commander_secret"
+	if secret and token.id == "protocol" and branch.is_empty():
+		_deck.settle_gain(token)
+		_commander_hud.open_protocol(token)
+		return
+	var levels := _units.map(func(unit: Dictionary) -> int: return int(unit.get("level", 1)))
+	if secret:
+		var choice: String = branch if token.id == "protocol" else token.id
+		if not CMDS_KITS.play_secret(kit, _units, choice):
+			_reject("没有可用的协议或符合条件的友舰")
+			return
+	else:
+		var cost := CMDS_KITS.active_cost(kit)
+		if not _match._affordable(s, cost):
+			_reject("能量不足")
+			return
+		if token.expires != _round or not CMDS_KITS.can_cast(kit, _units):
+			_reject("技能已使用或尚未部署友舰")
+			return
+		if cost > 0 and not _match.spend(s, cost):
+			_reject("能量不足")
+			return
+		if not CMDS_KITS.cast_active(kit, _units):
+			return
+	s.tactics.remove_at(_ref_index(s.tactics, token))
+	_publish_commander_card(s, token)
+	_match.deliver_commander_rewards(s)
+	if not _sync_seat0_out():
+		return
+	_audio_director.on_commander_skill(kit.id, secret)
+	_commander_hud.react("cast")
+	# Only the secrets have localized entries in the round log's catalog.
+	_telemetry_ui.record_tactic(str(token.id if secret else token.name), _round)
+	var origin := _deck.play_effect(token, token.duplicate(true), screen)
+	_field.stage()
+	for i in _units.size():
+		if _units[i].get("level", 1) > levels[i]:
+			_inject(i, token.name, false, origin)
+	if kit.id == CMDS_KITS.MOTHERHIVE:
+		_trigger_fx.play_keyword(Vector3.ZERO, token.name, "")
+	_refresh_all()
+
+
+func _on_forging_opened() -> void:
+	_audio_director.on_forging_opened()
+
+
+func _on_support_draft_opened(quality: int) -> void:
+	if not _desk and not fighting:
+		_commander_hud.set_selector_open(false)
+		_inspector.clear_preview()
+		_inspector.dismiss()
+		if _telemetry_ui.expanded:
+			_telemetry_ui.set_expanded(false)
+		_audio_director.on_support_draft_opened(str(quality))
+
+
+func _refresh_shop(automatic := true) -> bool:
+	if _prep_blocked():
+		return false
+	var s := _sync_seat0_in()
+	_offers.assign(_match.roll_shop(_level, SHOP_SLOTS, _rng, commanders[0].flow))
+	_match.on_shop_refresh(s, _offers, _rng, automatic)
+	return _sync_seat0_out()
+
+
+func _play_events(s: Dictionary, fleet: Array) -> void:
+	if s.events.is_empty():
+		return
+	var cues: Array = []
+	for event: Dictionary in s.events:
+		var tag: String = event.get("tag", "")
+		# Basic contacts already have weapon audio, impacts and numbers.
+		if tag == "普攻":
 			continue
-		var pick: Dictionary = avail[_rng.randi_range(0, avail.size() - 1)]
-		shown.append(str(pick["id"]))
-		var card := CARD.new()
-		card.index = i
-		card.custom_minimum_size = Vector2(CARD_W, CARD_H)
-		_shop_holder.add_child(card)
-		card.set_ship(pick, SHIP_COST, _ability_of(pick), _flow_name(pick))
-		card.set_affordable(_energy >= SHIP_COST)
-		card.card_pressed.connect(_on_buy)
+		var idx := int(event.get("unit_index", -1))
+		var empire: String = s.commander.empire
+		if idx >= 0 and idx < s.units.size():
+			empire = s.units[idx].get("faction_cn", empire)
+		match event.get("kind", "keyword"):
+			"t2_upgrade":
+				_audio_director.on_t2_upgrade(empire, tag == "REFIT")
+			"resonance":
+				_audio_director.on_resonance_pulse(empire, cues.size())
+			"keyword", "royalty":
+				_audio_director.on_keyword_trigger(tag, empire, cues.size())
+			"equip_proc":
+				pass
+			_:
+				continue
+		cues.append(event)
+	_trigger_fx.play_batch(cues, fleet)
+	s.events.clear()
 
 
-## 商店等级概率（对齐真实游戏：等级越高越容易出高吨位）
-func _roll_tier() -> int:
-	var odds: Array = [
-		[1.0, 0.0, 0.0, 0.0, 0.0],
-		[0.70, 0.30, 0.0, 0.0, 0.0],
-		[0.55, 0.35, 0.10, 0.0, 0.0],
-		[0.40, 0.35, 0.20, 0.05, 0.0],
-		[0.25, 0.35, 0.28, 0.11, 0.01],
-		[0.15, 0.25, 0.35, 0.22, 0.03],
-	]
-	var row: Array = odds[clampi(_level - 1, 0, odds.size() - 1)]
-	var r := _rng.randf()
-	var acc := 0.0
-	for i in range(row.size()):
-		acc += float(row[i])
-		if r <= acc:
-			return i + 1
-	return 1
+func _on_skill_event(event: Dictionary) -> void:
+	if event.kind not in ["start", "begin"]:
+		return
+	var ship: EveShip = _sim._ship_by_id.get(event.source_id)
+	if not ship or not ship.alive:
+		return
+	var milestone := int(event.get("milestone", ship.get_meta(&"starchess_level", 0)))
+	if milestone >= 10:
+		var card: Dictionary = ship.get_meta(&"sc_card_ref", {})
+		_audio_director.on_evolved_cast(ship.ship_key, card.get("faction_cn", ""), milestone)
 
 
-## 技能文案：EVE 船表没有技能，这里按定位给一档（后续接独立技能表）。
-func _ability_of(c: Dictionary) -> String:
-	var role := str(c.get("role", "攻击型"))
-	var t := int(c.get("tier", 1))
-	match role:
-		"后勤":
-			return "开团：为相邻友舰回复 %d 点耐久。" % (t * 12)
-		"防御型":
-			return "上场：获得 %d 点护盾，替前排吸收伤害。" % (t * 18)
-		_:
-			return "开团：首次命中造成 %d%% 额外伤害。" % (100 + t * 25)
+func _collect_ui_occluders(journal: TELEMETRY = null, omit_inspector := false, omit_hand := false) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if _desk != null or not is_inside_tree():
+		return out
+	var canvas_xf := _canvas.get_global_transform_with_canvas()
+	out.append(canvas_xf * SETTINGS_RECT.grow(4.))
+	if _hud.is_visible_in_tree():
+		out.append(canvas_xf * Rect2(784, 8, 352, 92))
+		out.append(canvas_xf * _hud.RIGHT_RAIL)
+	out.append_array(_field.probe_occluder_rects())
+	out.append_array(_tactical_rail.get_occluder_rects())
+	out.append_array(_commander_hud.get_occluder_rects())
+	# The journal wraps this provider while attached and restores it on exit.
+	if journal:
+		out.append_array(journal.get_occluder_rects())
+	if _deck.is_visible_in_tree():
+		if _deck.shop_open and _deck.shop_layer.is_visible_in_tree():
+			for offer in _deck.offers:
+				if offer.is_visible_in_tree():
+					out.append(offer.get_global_rect().grow(6.))
+		if not omit_hand and _deck.hand_layer.is_visible_in_tree():
+			for card in _deck.hand:
+				if card.is_visible_in_tree() and not card.ship.is_empty():
+					out.append(card.get_global_rect().grow(4.))
+		for ctl in [_deck.upgrade, _deck.reroll, _deck.start, _deck.toggle, _deck.wallet,
+				_deck.lock_shop, _deck.fleet, _deck.previous, _deck.next, _deck.hand_button, _deck.sale_zone]:
+			if is_instance_valid(ctl) and ctl.is_visible_in_tree():
+				out.append(ctl.get_global_rect().grow(4.))
+	var panels := [_field.skip, _field._survivors]
+	if not omit_inspector:
+		panels.append_array([_inspector, _inspector.dossier, _inspector._outgoing])
+	for panel in panels:
+		if is_instance_valid(panel) and panel.is_visible_in_tree():
+			out.append(panel.get_global_rect().grow(4.))
+	return out
 
 
-func _flow_name(c: Dictionary) -> String:
-	var f := str(c.get("flow", ""))
-	match f:
-		"warp": return "折跃空投"
-		"tender": return "母舰整备"
-		"stargate": return "星门阵地"
-		"command": return "战术指令"
-		"salvage": return "残骸回收"
-		"siphon": return "能量虹吸"
-		_: return "通用"
+func _inspector_obstacles() -> Array[Rect2]:
+	return _collect_ui_occluders(_telemetry_ui, true)
 
 
-func _refresh_all() -> void:
-	if _round_lb != null:
-		_round_lb.text = "第 %d 回合" % _round
-	if _energy_lb != null:
-		_energy_lb.text = str(_energy)
-	if _level_lb != null:
-		_level_lb.text = "Lv%d   上阵 %d/%d" % [_level, _units.size(), _cap()]
-	if _reroll_btn != null:
-		_reroll_btn.text = "↻ 刷新\n免费" if _free_rerolls > 0 else "↻ 刷新\n%d" % REROLL_COST
-	for i in range(_player_rows.size()):
-		var row: Control = _player_rows[i]
-		var hp: Label = row.find_child("Hp", true, false)
-		if hp != null:
-			hp.text = str(int(_life[i]))
-	_refresh_hand()
+func _sync_rail(publish := true) -> void:
+	if _match_ended:
+		return
+	_tactical_rail.visible = _desk == null
+	_commander_hud.visible = _desk == null
+	if is_instance_valid(_telemetry_ui):
+		_telemetry_ui.visible = _desk == null
+	if _desk:
+		return
+	var s := _seats[0]
+	var awakening_hive: bool = s.kit.id == CMDS_KITS.MOTHERHIVE and _level == 6 and not s.kit.awakened
+	CMDS_KITS.sync_fleet(s.kit, _units, _level)
+	if awakening_hive and not fighting and _ref_index(_units, s.kit.hive) >= 0:
+		_field.stage()
+	_match.deliver_commander_rewards(s)
+	if not fighting:
+		CMDS_KITS.sync_hand(s.kit, s.tactics, true)
+	# Transfer the unique fitting once. Normal mount, recall, salvage and
+	# merge paths then own the same item, just like a forged module.
+	if not s.kit.link.is_empty():
+		s.armory.append(s.kit.link)
+		s.kit.link = {}
+	_commander_hud.set_combat_locked(fighting)
+	_commander_hud.sync_state(CMDS_KITS.snapshot(s.kit, _units))
+	var snapshot := _match.build_ui_snapshot(s)
+	snapshot.round = _round
+	snapshot.shop_open = _deck.shop_open
+	snapshot.support_minimized = _support_minimized or fighting
+	for i in _units.size():
+		snapshot.deployed_units[i].range = _units[i].get("range", 1)
+	_tactical_rail.set_combat_locked(fighting)
+	if not _pending_forge.is_empty() and not _forge_valid():
+		cancel_card_target()
+	_tactical_rail.sync_state(snapshot)
+	if publish and not fighting:
+		_publish_hand(false)
+
+
+func _publish_hand(force_refresh: bool, reveal_last := false, excluded: Dictionary = {}) -> void:
+	var current := hand_cards()
+	var changed := current.size() != _presented_hand.size()
+	var added: Array = []
+	for i in current.size():
+		var card: Dictionary = current[i]
+		if not changed and not is_same(card, _presented_hand[i]):
+			changed = true
+		if not is_same(card, excluded) and not is_same(card, _auction_lot) and _ref_index(_presented_hand, card) < 0:
+			added.append(card)
+	_presented_hand = current
+	_deck.sync_gains(current, added)
+	if not _auction_lot.is_empty():
+		# Keep the prize in view even if a tactic or fitting follows it onto another page.
+		reveal_last = false
+	elif not added.is_empty() and not reveal_last and _deck.transfer_card.is_empty() and not _deck.sale_zone.visible:
+		var latest := _ref_index(current, added.back())
+		reveal_last = latest >= _deck.PAGE * (_deck.page + 1) and latest == current.size() - 1
+	if force_refresh or changed:
+		_deck.refresh(reveal_last)
+
+
+func _refresh_all(reveal_last := false, excluded: Dictionary = {}) -> void:
+	if _match_ended:
+		return
+	# A direct match effect can enqueue a draft before the usual action sync.
+	var s := _seats[0]
+	if not fighting and not _desk and (s.hp <= 0 or (s.level > _level and not s.pending_support_drafts.is_empty())):
+		if not _sync_seat0_out():
+			return
+	_sync_seat0_in()
+	_sync_rail(false)
+	if fighting or _desk:
+		_deck.refresh(reveal_last)
+	else:
+		_publish_hand(true, reveal_last, excluded)
+	_hud.refresh()
+	_field.queue_redraw()
+	if not _desk:
+		_play_events(_seats[0], _field.allies)
 
 
 func _cap() -> int:
-	return int(BOARD_CAP[clampi(_level - 1, 0, BOARD_CAP.size() - 1)])
-
-
-func _refresh_hand() -> void:
-	for c in _hand_holder.get_children():
-		c.queue_free()
-	if _hand.is_empty():
-		var hint := Label.new()
-		hint.text = "点击上方商店卡购买 → 手牌出现在这里 → 点手牌上阵"
-		hint.add_theme_color_override("font_color", C_DIM)
-		FONT.fs(hint, 12)
-		_hand_holder.add_child(hint)
-		return
-	for i in range(_hand.size()):
-		var c: Dictionary = _hand[i]
-		var card := CARD.new()
-		card.index = i
-		card.custom_minimum_size = Vector2(96, 110)
-		_hand_holder.add_child(card)
-		card.set_ship(c, 1, "", _flow_name(c))
-		card.card_pressed.connect(_on_deploy)
-
-
-func _on_buy(idx: int) -> void:
-	if _energy < SHIP_COST:
-		EveUiAudio.play("shop.insufficient")
-		_log("能量不足（需要 %d）" % SHIP_COST)
-		return
-	var card: Node = _shop_holder.get_child(idx) if idx < _shop_holder.get_child_count() else null
-	if card == null:
-		return
-	var data: Dictionary = (card as CARD).ship
-	if data.is_empty():
-		return
-	_energy -= SHIP_COST
-	_hand.append(data.duplicate())
-	EveUiAudio.play("shop.buy")
-	_log("购入 %s" % str(data.get("name", "")))
-	_refresh_all()
-
-
-func _on_reroll() -> void:
-	if _free_rerolls > 0:
-		_free_rerolls -= 1
-	else:
-		if _energy < REROLL_COST:
-			EveUiAudio.play("shop.insufficient")
-			_log("能量不足（刷新需要 %d）" % REROLL_COST)
-			return
-		_energy -= REROLL_COST
-	_refresh_shop()
-	_refresh_all()
-	EveUiAudio.play("shop.refresh")
-
-
-func _on_upgrade() -> void:
-	var cost := _level_cost()
-	if cost < 0:
-		EveUiAudio.play("ui.reject")
-		_log("已满级")
-		return
-	if _energy < cost:
-		EveUiAudio.play("shop.insufficient")
-		_log("能量不足（升级需要 %d）" % cost)
-		return
-	_energy -= cost
-	_level += 1
-	EveUiAudio.play("shop.upgrade")
-	_log("指挥官升级 → Lv%d" % _level)
-	_refresh_all()
+	var tier := clampi(_level, 1, BOARD_CAP.size())
+	return int(BOARD_CAP[tier - 1]) + int(_seats[0].capacity_bonus)
 
 
 func _level_cost() -> int:
-	if _level >= BOARD_CAP.size():
-		return -1
-	return [4, 6, 9, 12, 16][clampi(_level - 1, 0, 4)]
+	_seats[0].level = _level
+	return _match.upgrade_cost(_seats[0])
 
 
-## 上阵：同名合流 +3，否则占一个格子。
-func _on_deploy(idx: int) -> void:
-	if idx < 0 or idx >= _hand.size():
+func shop_cost(idx: int) -> int:
+	return _match.shop_cost(_seats[0], idx, SHIP_COST)
+
+
+func deployed(id: String) -> bool:
+	return _units.any(func(unit): return unit.id == id and (not unit.get("summon", false) \
+			or MATCH_SYSTEMS.is_motherhive(unit)))
+
+
+func _reject(msg: String, cell := Vector2i(-1, -1), sound := "ui.reject") -> void:
+	EveUiAudio.play(sound)
+	_show_rejection(msg, cell)
+
+
+func _show_rejection(reason: String, cell := Vector2i(-1, -1)) -> void:
+	# Match-system failures also arrive here. Never forward arbitrary prose to the field.
+	_warning_icons = []
+	var message := ""
+	match reason:
+		"能量不足":
+			_warning_icons = [&"energy", &"arrow_down"]
+		"请先解锁商店":
+			_warning_icons = [&"lock", &"warning"]
+		"舰船已售罄":
+			_warning_icons = [&"shop_open", &"empty_slot"]
+		"编队已满":
+			_warning_icons = [&"overcap", &"warning"]
+		"需要我方空格", "仅可在我方区域部署":
+			_warning_icons = [&"deploy", &"ally", &"empty_slot"]
+		"请选择舰船", "请选择其他舰船", "请拖至我方舰船":
+			_warning_icons = [&"fleet", &"target", &"ally"]
+		"装备槽已满":
+			_warning_icons = [&"overcap", &"equip_slot"]
+		"无法拆卸":
+			_warning_icons = [&"lock", &"equip_slot"]
+		"暂无舰船":
+			_warning_icons = [&"fleet", &"empty_slot"]
+		"装备不存在", "未知装备", "装备或目标不存在", "目标不存在", "舰船不存在", "战术牌不存在", "装备或舰船已变化":
+			_warning_icons = [&"hand", &"target", &"refresh_pip"]
+		"没有可用的协议或符合条件的友舰":
+			_warning_icons = [&"protocol", &"ally", &"warning"]
+		"技能已使用或尚未部署友舰":
+			_warning_icons = [&"hand", &"skill", &"used"] if not _units.is_empty() else [&"fleet", &"empty_slot"]
+		"无法铸造成该装备":
+			_warning_icons = [&"hand", &"merge", &"warning"]
+		"此单位不可穿戴装备":
+			_warning_icons = [&"fleet", &"equip_slot", &"warning"]
+		"当前目标或资源不满足条件":
+			_warning_icons = [&"hand", &"target", &"warning"]
+		"本回合贷款逾期，无法部署":
+			_warning_icons = [&"coin", &"lock", &"warning"]
+		"唯一装备不可重复穿戴":
+			_warning_icons = [&"equip_slot", &"lock", &"warning"]
+		"仅加达里舰船可穿戴":
+			_warning_icons = [&"equip_slot", &"ally", &"warning"]
+		"仅1-3阶", "仅远程", "势力不符", "本轮已有预言", "皇权等级不足":
+			_warning_icons = [&"warning", &"lock"]
+		MATCH_SYSTEMS.HIVE_SALE_REASON, "召唤单位不可出售", "该单位不可出售":
+			_warning_icons = [&"sell", &"unsellable"]
+		"能量已满":
+			_warning_icons = [&"energy", &"overcap"]
+		_:
+			_warning_icons = [&"hand", &"warning"]
+	_field.accessibility_description = reason
+	_field.reject(message, cell)
+
+
+func _draw_warning_icons() -> void:
+	# Reuse the field's warning lifetime, invalid-cell flash and dismissal on stage changes.
+	var timer := _field._warning
+	if fighting or _warning_icons.is_empty() or not timer or timer.is_stopped() or not _field._rejection.is_empty():
 		return
-	var c: Dictionary = _hand[idx]
-	for u in _units:
-		if str(u.get("id", "")) == str(c.get("id", "")):
-			u["level"] = int(u.get("level", 1)) + MERGE_BONUS
-			_hand.remove_at(idx)
-			EveUiAudio.play("fleet.merge")
-			_log("合流 %s +%d 级" % [str(c.get("name", "")), MERGE_BONUS])
-			_refresh_all()
-			return
-	if _units.size() >= _cap():
-		EveUiAudio.play("fleet.invalid")
-		_log("上阵已满（%d）" % _cap())
+	var enter := 1. - pow(1. - clampf((timer.wait_time - timer.time_left) / .20, 0., 1.), 5.)
+	var alpha := enter * smoothstep(0., .26, timer.time_left)
+	var y := roundf(726. + (1. - enter) * 6.)
+	var x := 960. - 16. - 14. * (_warning_icons.size() - 1)
+	for i in _warning_icons.size():
+		var key: StringName = _warning_icons[i]
+		var rect := Rect2(x, y - 16., 32., 32.) if i == 0 else Rect2(x + 40. + (i - 1) * 28., y - 11., 22., 22.)
+		var tint := Color(Color.WHITE if i == 0 else SURFACE.RED, alpha)
+		if key in SC_ICONS._T2_IDS:
+			SC_ICONS.draw_t2(_field, rect, key, tint)
+		elif key in SC_ICONS._T3_IDS:
+			SC_ICONS.draw_t3(_field, rect, key, tint)
+
+
+func _on_buy(idx: int) -> void:
+	if _prep_blocked() or not _deck.shop_open or idx < 0 or idx >= _offers.size():
 		return
-	var u := c.duplicate()
-	u["level"] = 1
-	_units.append(u)
-	_hand.remove_at(idx)
-	EveUiAudio.play("fleet.deploy")
-	_log("上阵 %s" % str(c.get("name", "")))
+	var s := _sync_seat0_in()
+	if _offers[idx].is_empty() or _match.pool.get(_offers[idx].id, 0) == 0:
+		_reject("舰船已售罄")
+		return
+	# buy_ship rechecks price and reserves a print before spending. It also
+	# handles credit, purchase streaks and rebates from active supports.
+	var receipt := {}
+	if not _match.buy_ship(s, idx, _rng, receipt):
+		_reject("能量不足", Vector2i(-1, -1), "shop.insufficient")
+		return
+	if not _sync_seat0_out():
+		return
+	_deck.purchase(idx, receipt.card)
+	if is_instance_valid(_commander_hud):
+		_commander_hud.react("order")
+	EveUiAudio.play("shop.buy")
+	_refresh_all(true, receipt.card)
+
+
+func toggle_lock() -> void:
+	if _prep_blocked() or not _deck.shop_open:
+		return
+	shop_locked = not shop_locked
+	_seats[0].shop_locked = shop_locked
+	EveUiAudio.play("shop.lock" if shop_locked else "shop.unlock")
+	_deck.sync_lock()
+
+
+func _on_reroll() -> void:
+	if _prep_blocked() or not _deck.shop_open:
+		return
+	if shop_locked:
+		_reject("请先解锁商店")
+		return
+	var s := _sync_seat0_in()
+	if s.free_rerolls > 0:
+		s.free_rerolls -= 1
+	elif not _match.spend(s, REROLL_COST):
+		_reject("能量不足", Vector2i(-1, -1), "shop.insufficient")
+		return
+	if not _sync_seat0_out() or not _refresh_shop(false):
+		return
+	_deck.rerolled()
+	EveUiAudio.play("shop.refresh")
 	_refresh_all()
 
 
-## 开战：本轮结算（战斗表现后续接），然后进下一回合。
-func _on_battle() -> void:
-	EveUiAudio.play("round.battle")
-	var power := 0
-	for u in _units:
-		power += int(u.get("atk", 0)) * int(u.get("level", 1))
-	_log("— 战斗结算 · 我方战力 %d —" % power)
-	# 简化结算：战力低的一方掉血
-	for i in range(1, 6):
-		var enemy := 40 + _round * 6
-		if power < enemy:
-			_life[i] = int(_life[i]) - 4
-	if power < 60:
-		_life[0] = int(_life[0]) - 6
-		EveUiAudio.play("round.lose")
-		EveUiAudio.play("round.damage")
+func _on_upgrade() -> void:
+	if _prep_blocked():
+		return
+	var cost := _level_cost()
+	if cost < 0:
+		return
+	# upgrade_commander spends XP and calls on_level_up once for this tier.
+	if not _match.upgrade_commander(_sync_seat0_in(), _rng):
+		_reject("能量不足", Vector2i(-1, -1), "shop.insufficient")
+		return
+	# The same promotion hook reopens a minimized draft for purchases and card effects.
+	if not _sync_seat0_out():
+		return
+	EveUiAudio.play("shop.upgrade")
+	_refresh_all()
+
+
+func _pick_support(idx: int) -> void:
+	if _prep_blocked():
+		return
+	var s := _sync_seat0_in()
+	var tactics_before: int = s.tactics.size()
+	var levels := _units.map(func(u): return int(u.get("level", 1)) + int(u.get("temp_level", 0)))
+	var picked := _match.pick_support_offer(s, idx, _rng)
+	if picked.is_empty():
+		return
+	if not _sync_seat0_out():
+		return
+	_support_minimized = false
+	_audio_director.on_support_picked(str(picked.quality))
+	var changed: Array[int] = []
+	for i in _units.size():
+		var unit: Dictionary = _units[i]
+		if i >= levels.size() or int(unit.get("level", 1)) + int(unit.get("temp_level", 0)) != levels[i]:
+			changed.append(i)
+	if not changed.is_empty() or levels.size() != _units.size():
+		_field.stage()
+	if not s.events.is_empty():
+		_play_events(s, _field.allies)
+	_refresh_all()
+	_tactical_rail.confirm_support(tactics_before)
+	_confirm_support_fleet(s.supports.back(), changed)
+
+
+func _confirm_support_fleet(protocol: Dictionary, targets: Array[int]) -> void:
+	# A passive battle-start buff has no changed levels yet. Acknowledge it
+	# on the strongest eligible hulls without changing simulation state.
+	var effect: Dictionary = protocol.effect
+	if targets.is_empty() and (effect.kind in ["battle_start", "basic_attack", "play_t2", "fleet_attacks",
+			"wager", "ship_level", "faction_level"] or TACTICAL_RAIL._category(protocol) == "战斗"):
+		for i in mini(_units.size(), _field.allies.size()):
+			var unit: Dictionary = _units[i]
+			if effect.has("faction") and effect.faction != unit.get("faction_cn", ""):
+				continue
+			if effect.has("min_count") and effect.has("tiers") and unit.tier not in effect.tiers:
+				continue
+			targets.append(i)
+		targets.sort_custom(func(a: int, b: int): return _field.allies[a].attack > _field.allies[b].attack)
+	var beams := 0
+	for i in targets:
+		if i >= _field.allies.size():
+			continue
+		var visual := arena.get_ship_visual(_field.allies[i].id) as EveShipVisual
+		if not visual:
+			continue
+		_trigger_fx.play_tactical_injection(Vector2(160, 168), visual.fx_center_world(), protocol.name, "support")
+		beams += 1
+		if beams == 3:
+			break
+
+
+func _refresh_support() -> void:
+	if _prep_blocked() or not _match.refresh_support_draft(_sync_seat0_in(), _rng):
+		return
+	_audio_director.play_event("support_refresh")
+	_refresh_all()
+
+
+func _minimize_support(minimized: bool) -> void:
+	if not _prep_blocked():
+		if minimized:
+			_audio_director.play_event("support_collapse")
+		else:
+			_commander_hud.set_selector_open(false)
+		_support_minimized = minimized
+		_sync_rail()
+
+
+func hand_cards() -> Array:
+	var combined: Array = []
+	for c in _hand:
+		if c is Dictionary and not c.is_empty():
+			c["card_kind"] = "ship"
+			if not c.has("_hand_seq"):
+				_hand_serial += 1
+				c["_hand_seq"] = _hand_serial
+			combined.append(c)
+	if not _seats.is_empty():
+		var s0: Dictionary = _seats[0]
+		for i in s0.get("tactics", []).size():
+			var t: Dictionary = s0.tactics[i]
+			if t.is_read_only():
+				t = t.duplicate(true)
+				s0.tactics[i] = t
+			if t is Dictionary and not t.is_empty():
+				t["card_kind"] = "tactic"
+				if not t.has("_hand_seq"):
+					_hand_serial += 1
+					t["_hand_seq"] = _hand_serial
+				combined.append(t)
+		for i in s0.get("armory", []).size():
+			var eq: Dictionary = s0.armory[i]
+			if eq.is_read_only():
+				eq = eq.duplicate(true)
+				s0.armory[i] = eq
+			if eq is Dictionary and not eq.is_empty():
+				eq["card_kind"] = "equip"
+				if not eq.has("_hand_seq"):
+					_hand_serial += 1
+					eq["_hand_seq"] = _hand_serial
+				combined.append(eq)
+	combined.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("_hand_seq", 0)) < int(b.get("_hand_seq", 0)))
+	return combined
+
+
+func _ref_index(cards: Array, item: Dictionary) -> int:
+	return cards.find_custom(func(c): return is_same(c, item))
+
+
+func cancel_card_target() -> void:
+	_armed_hand_index = -1
+	_armed_hand_ref = {}
+	if not _pending_forge.is_empty():
+		_pending_forge = {}
+		_tactical_rail._show_mode(TACTICAL_RAIL.Mode.IDLE)
+
+
+func _rack_press(idx: int) -> void:
+	var cards := hand_cards()
+	var rack: Array = _seats[0].armory
+	_rack_item = rack[idx] if idx >= 0 and idx < rack.size() else {}
+	if _ref_index(cards, _rack_item) >= 0:
+		_deck.settle_gain(_rack_item)
+
+
+func _rack_click(idx: int) -> void:
+	var rack: Array = _seats[0].armory
+	if idx >= 0 and idx < rack.size() and (_rack_item.is_empty() or is_same(rack[idx], _rack_item)):
+		play_hand_card(_ref_index(hand_cards(), rack[idx]))
+	_rack_item = {}
+
+
+func _rack_drag(point: Vector2, released: bool, origin: Vector2) -> void:
+	var idx := _ref_index(hand_cards(), _rack_item)
+	if _prep_blocked() or idx < 0:
+		_tactical_rail.cancel_rack_drag()
+		_field.cancel_drag()
+		return
+	cancel_card_target()
+	_field.drag_from_hand(idx, point, released, origin)
+	if released:
+		_rack_item = {}
+
+
+func _forge_valid() -> bool:
+	if _prep_blocked() or _pending_forge.is_empty():
+		return false
+	return _ref_index(_seats[0].armory, _pending_forge.core) == _pending_forge.index and _ref_index(_units, _pending_forge.ship) == _pending_forge.target
+
+
+func _equip_at(idx: int, target: int, screen: Vector2) -> void:
+	if target < 0 or target >= _units.size():
+		_reject("请拖至我方舰船")
+		return
+	var core: Dictionary = _seats[0].armory[idx]
+	var ship: Dictionary = _units[target]
+	var info := _match.equipment_target_info(ship, core)
+	if not info.ok:
+		_reject(info.reason)
+		return
+	if not info.forge:
+		_mount(idx, target, screen)
+		return
+	_inspector.clear_preview()
+	_inspector.dismiss()
+	_sync_rail()
+	# Identify the actual target even when two deployed hulls share a portrait.
+	var cell: Vector2i = ship.get("cell", Vector2i(-1, -1))
+	var label := "(%02d, %02d)" % [cell.x, cell.y] if cell.x >= 0 else "%02d" % (target + 1)
+	_pending_forge = {"index":idx, "target":target, "core":core, "ship":ship, "screen":screen}
+	if not _forge_valid() or not _tactical_rail.open_bound_forge(idx, target, label, info.blocked):
+		cancel_card_target()
+		_reject("装备或舰船已变化")
+
+
+func _forge_bound(idx: int, branch: String, target: int) -> void:
+	if not _forge_valid() or _pending_forge.index != idx or _pending_forge.target != target:
+		cancel_card_target()
+		_reject("装备或舰船已变化")
+		return
+	var pending := _pending_forge
+	var outcome := _match.forge_and_equip(_sync_seat0_in(), idx, branch, target)
+	cancel_card_target()
+	if not outcome.ok:
+		_reject(outcome.reason)
+		return
+	_audio_director.on_equipment_forged(outcome.item.quality)
+	_telemetry_ui.record_forge(branch, _round)
+	_finish_mount(target, pending.core, pending.screen)
+
+
+func play_hand_card(hand_idx: int, cell := Vector2i(-1, -1), target_ally := -1, release_screen := Vector2.INF) -> void:
+	if _prep_blocked() or _picker:
+		return
+	var cards := hand_cards()
+	if hand_idx < 0 or hand_idx >= cards.size():
+		return
+	var card: Dictionary = cards[hand_idx]
+	var kind := str(card.get("card_kind", "ship"))
+	cancel_card_target()
+	_deck.settle_gain(card)
+	if kind == "ship":
+		var ship_idx := _hand.find_custom(func(c): return is_same(c, card))
+		if ship_idx >= 0:
+			_on_deploy(ship_idx, cell)
+		return
+	if kind == "tactic":
+		var tac_idx: int = _seats[0].tactics.find_custom(func(c): return is_same(c, card))
+		if tac_idx < 0:
+			return
+		var tmode := str(card.get("target_mode", "none"))
+		if card.id in CELL_TACTICS:
+			if cell == Vector2i(-1, -1) and target_ally >= 0 and target_ally < _units.size():
+				cell = _units[target_ally].cell
+			if cell == Vector2i(-1, -1) and not release_screen.is_finite():
+				_armed_hand_index = hand_idx
+				_armed_hand_ref = card
+			elif arena.board.is_mine_zone(cell.x) and arena.board.is_placeable(cell.x, cell.y):
+				_play_tactic(tac_idx, -1, release_screen, "", -1, cell)
+			else:
+				_reject("仅可在我方区域部署", cell)
+		elif tmode in ["none", "global"]:
+			_play_tactic(tac_idx, -1, release_screen)
+		elif target_ally >= 0 and target_ally < _units.size():
+			_play_tactic(tac_idx, target_ally, release_screen)
+		else:
+			_armed_hand_index = hand_idx
+			_armed_hand_ref = card
+			_show_rejection("请选择舰船")
+		return
+	if kind == "equip":
+		var arm_idx: int = _seats[0].armory.find_custom(func(c): return is_same(c, card))
+		if arm_idx < 0:
+			return
+		if target_ally < 0 and not release_screen.is_finite():
+			for i in mini(_units.size(), _field.allies.size()):
+				if _field.allies[i].alive and _field.allies[i].id == _inspector.selected:
+					target_ally = i
+					break
+			if target_ally < 0:
+				_armed_hand_index = hand_idx
+				_armed_hand_ref = card
+				_show_rejection("请选择舰船")
+				return
+		_equip_at(arm_idx, target_ally, release_screen)
+
+
+func try_apply_tactical_target(idx: int) -> bool:
+	if _prep_blocked():
+		return false
+	if _armed_hand_index >= 0:
+		var hi := _ref_index(hand_cards(), _armed_hand_ref)
+		cancel_card_target()
+		if hi < 0:
+			return false
+		play_hand_card(hi, Vector2i(-1, -1), idx)
+		return true
+	return _tactical_rail.try_apply_armed_to_unit(idx)
+
+
+func _inject(idx: int, label: String, equip := false, origin := Vector2.INF) -> void:
+	if idx < 0 or idx >= _field.allies.size():
+		return
+	var visual := arena.get_ship_visual(_field.allies[idx].id) as EveShipVisual
+	if visual:
+		if not origin.is_finite():
+			origin = _canvas.get_global_transform_with_canvas() * Vector2(960, 920)
+		_trigger_fx.play_tactical_injection(origin, visual.fx_center_world(), label, "equip" if equip else "core")
+
+
+func _close_picker() -> void:
+	if not _picker:
+		return
+	var closing := _picker
+	_picker = null
+	closing.hide()
+	closing.queue_free()
+	_sync_settings_input()
+
+
+func _choice_options(s: Dictionary, idx: int) -> Array:
+	var token: Dictionary = s.tactics[idx]
+	var options := _match.tactic_choices(s, idx, _rng)
+	if not options.is_empty():
+		return options
+	for key: String in ["choices", "branches"]:
+		if token.get(key) is Array and not token[key].is_empty():
+			return token[key].duplicate(true)
+	return []
+
+
+func _open_picker(token: Dictionary, aimed: Dictionary, screen: Vector2, options: Array) -> void:
+	_inspector.clear_preview()
+	_inspector.dismiss()
+	_deck.settle_gain(token)
+	_picker_generation += 1
+	_picker = TacticPicker.new()
+	_picker.generation = _picker_generation
+	add_child(_picker)
+	_picker.fit(size)
+	_picker.present(token, options)
+	_picker.picked.connect(_choose_tactic.bind(token, aimed, screen, options, _round, _picker.generation),
+			CONNECT_ONE_SHOT)
+	_sync_settings_input()
+
+
+func _choose_tactic(choice: int, token: Dictionary, aimed: Dictionary, screen: Vector2,
+		options: Array, offered_round: int, generation: int) -> void:
+	if not _picker or _picker.generation != generation:
+		return
+	_close_picker()
+	if choice < 0 or choice >= options.size() or _prep_blocked() or offered_round != _round:
+		return
+	# Hand order and deployment slots can change independently of the offer index.
+	var idx := _ref_index(_seats[0].tactics, token)
+	var target := _ref_index(_units, aimed)
+	if idx < 0 or (not aimed.is_empty() and target < 0):
+		return
+	if _choice_options(_seats[0], idx) != options:
+		return
+	_play_tactic(idx, target, screen, "", choice)
+
+
+func _play_tactic(idx: int, target: int, release_screen := Vector2.INF, branch := "",
+		choice_idx := -1, cell := Vector2i(-1, -1)) -> void:
+	if _prep_blocked() or _picker or idx < 0 or idx >= _seats[0].tactics.size():
+		return
+	var s := _sync_seat0_in()
+	var token: Dictionary = s.tactics[idx]
+	if token.has("commander_id"):
+		_play_commander_card(s, token, release_screen, branch)
+		return
+	var count := _units.size()
+	var aimed: Dictionary = _units[target] if target >= 0 and target < count else {}
+	if choice_idx < 0 and (token.id == "ship_select_adv" or token.has("offers") \
+			or token.has("choices") or token.has("branches")):
+		var options := _choice_options(s, idx)
+		if not options.is_empty():
+			_open_picker(token, aimed, release_screen, options)
+			return
+	var data := token.duplicate(true)
+	if token.category == "support_token" or token.id == "ship_select_adv" or choice_idx >= 0:
+		# MatchSystems publishes harmonics for qualifying effects once, after success.
+		var outcome := _match.use_tactic(s, idx, target, _rng, choice_idx, cell)
+		if outcome.get("needs_choice", false):
+			_open_picker(token, aimed, release_screen, outcome.choices)
+			return
+		if not outcome.ok:
+			_reject(outcome.reason)
+			return
+		if _units.size() > count:
+			target = count
+			if not _units[target].get("_entry_settled", false):
+				_keywords.on_deploy(s, target, _rng)
+	elif not _keywords.play_tactical_card(s, idx, target, _rng):
+		_reject("当前目标或资源不满足条件")
+		return
+	if not _sync_seat0_out():
+		return
+	if is_instance_valid(_commander_hud):
+		_commander_hud.react("order")
+	if is_instance_valid(_telemetry_ui):
+		_telemetry_ui.record_tactic(str(token.id), _round)
+	_audio_director.on_tactic_injected(token.id)
+	_field.stage()
+	if not aimed.is_empty():
+		target = _ref_index(_units, aimed)
+	var origin := _deck.play_effect(token, data, release_screen, _ref_index(s.tactics, token) < 0)
+	_inject(target, token.name, false, origin)
+	_refresh_all()
+
+
+func _forge(idx: int, target_id: String) -> void:
+	if _prep_blocked():
+		return
+	var prev_seq := 0
+	if idx >= 0 and idx < _seats[0].armory.size():
+		prev_seq = int(_seats[0].armory[idx].get("_hand_seq", 0))
+	var outcome := _match.forge_equipment(_sync_seat0_in(), idx, target_id)
+	if not outcome.ok:
+		_reject(outcome.reason)
+		return
+	if idx >= 0 and idx < _seats[0].armory.size() and prev_seq > 0:
+		_seats[0].armory[idx]["_hand_seq"] = prev_seq
+		_seats[0].armory[idx]["card_kind"] = "equip"
+	_audio_director.on_equipment_forged(outcome.item.quality)
+	_refresh_all(false, outcome.item)
+
+
+func _mount(idx: int, target: int, screen := Vector2.INF) -> void:
+	if _prep_blocked():
+		return
+	var outcome := _match.equip_to_unit(_sync_seat0_in(), idx, target)
+	if not outcome.ok:
+		_reject(outcome.reason)
+		return
+	_finish_mount(target, _units[target].equips.back(), screen)
+
+
+func _finish_mount(target: int, item: Dictionary, screen: Vector2) -> void:
+	var origin := _deck.play_effect(item, item.duplicate(true), screen)
+	_audio_director.on_equipment_mounted(_units[target].equips.size() - 1)
+	if is_instance_valid(_commander_hud):
+		_commander_hud.react("order")
+	_field.stage()
+	_inject(target, _units[target].equips.back().name, true, origin)
+	_refresh_all()
+
+
+func _unmount(idx: int, slot: int) -> void:
+	if _prep_blocked():
+		return
+	var outcome := _match.unequip_from_unit(_sync_seat0_in(), idx, slot)
+	if not outcome.ok:
+		_reject(outcome.reason)
+		return
+	EveUiAudio.play("fleet.reserve")
+	_field.stage()
+	_refresh_all(false, _seats[0].armory.back())
+
+
+func _merge(s: Dictionary, idx: int, card: Dictionary, rng: RandomNumberGenerator) -> void:
+	var unit: Dictionary = s.units[idx]
+	var upgraded: bool = unit.get("tech_upgraded", false)
+	# MatchSystems transfers copies, equipment and level bonuses (including
+	# support modifiers). The spent card now has zero copies, so on_merge
+	# dispatches listeners without counting those prints a second time.
+	_match.merge_units(s, unit, card, rng)
+	if not upgraded and unit.get("tech_upgraded", false):
+		var design := _keywords.ship_design(unit.id)
+		unit.t2_name = design.t2_name
+		unit.break_type = design.break_type
+		unit.elite = unit.get("t2", false)
+		unit.kw_effects = design.t2_kw if unit.elite else design.kw_effects
+		s.events.append({"kind":"t2_upgrade", "unit_index":idx, "tag":unit.break_type,
+				"t2_name":unit.t2_name})
+	_keywords.on_merge(s, idx, rng, card)
+	CMDS_KITS.on_merge(s.kit, unit, card)
+	if card.has("module"):
+		unit.atk += card.module_power
+		unit.module_power = unit.get("module_power", 0) + card.module_power
+		unit.module = "%s · %s" % [unit.module, card.module] if unit.has("module") else card.module
+
+
+func _on_deploy(idx: int, cell := Vector2i(-1, -1)) -> void:
+	if _prep_blocked() or idx < 0 or idx >= _hand.size():
+		return
+	if cell.x >= 0 and not arena.board.is_mine_zone(cell.x):
+		_reject("仅可在我方区域部署", cell, "fleet.invalid")
+		return
+	var s := _sync_seat0_in()
+	if s.get("deploy_locked", false):
+		_reject("本回合贷款逾期，无法部署", cell, "fleet.invalid")
+		return
+	var card: Dictionary = _hand[idx]
+	card.get_or_add("copies", 1)
+	card.get_or_add("equips", [])
+	card.get_or_add("level", 1)
+	for i in _units.size():
+		var unit: Dictionary = _units[i]
+		if unit.id != card.id or unit.get("summon", false):
+			continue
+		var previous: int = unit.get("level", 1)
+		var visual_idx := _ref_index(hand_cards(), card)
+		_hand.remove_at(idx)
+		_merge(s, i, card, _rng)
+		# Resolve indexed merge cues against the old fleet before its slots shift.
+		if _match.finish_t2_return(s):
+			if _ref_index(_hand, unit) >= 0:
+				unit.erase("_entry_settled")
+			_play_events(s, _field.allies)
+		if not _sync_seat0_out():
+			return
+		_hud.merged(0, unit.id)
+		_field.stage()
+		if _ref_index(_units, unit) >= 0:
+			_field.surge(unit, previous)
+		_deck.merged(visual_idx, unit, previous)
+		_refresh_all()
+		return
+	if _units.size() >= _cap():
+		_reject("编队已满", cell, "fleet.invalid")
+		return
+	if cell.x >= 0:
+		if not arena.board.is_placeable(cell.x, cell.y) \
+				or _units.any(func(unit): return unit.cell == cell):
+			_reject("需要我方空格", cell, "fleet.invalid")
+			return
+		card.cell = cell
 	else:
-		EveUiAudio.play("round.win")
-	if int(_life[0]) <= 0:
+		_field.assign_cell(card, _units)
+	_units.append(card)
+	_hand.remove_at(idx)
+	EveUiAudio.play("fleet.deploy")
+	_field.stage()
+	_field.surge(card, card.level)
+	var already_settled := bool(card.get("_entry_settled", false))
+	var before_entry: int = s.tactics.size()
+	if not already_settled:
+		# Both listeners inspect the flag. Settle only after the first dispatch.
+		_match.on_ship_played(s, card, _rng)
+		var deployed_idx := _ref_index(_units, card)
+		if deployed_idx >= 0:
+			_keywords.on_deploy(s, deployed_idx, _rng)
+			if _ref_index(_units, card) >= 0:
+				card["_entry_settled"] = true
+	if not _sync_seat0_out():
+		return
+	if not s.events.is_empty() or not s.supports.is_empty():
+		_field.stage()
+	_refresh_all()
+	# Ferox's entry creates a redeemable token. Cancelling leaves it in hand.
+	if not already_settled and card.id == "ferox" and card.get("t2", false):
+		for i in range(before_entry, s.tactics.size()):
+			if s.tactics[i].id == "discover":
+				_play_tactic(i, -1)
+				break
+
+
+func recall(idx: int) -> void:
+	if _prep_blocked() or idx < 0 or idx >= _units.size():
+		return
+	EveUiAudio.play("fleet.reserve")
+	_field.recall_flash(idx)
+	var card: Dictionary = _units.pop_at(idx)
+	card["_entry_settled"] = true
+	_hand.append(card)
+	_field.stage()
+	_deck.transfer_card = _hand.back()
+	_refresh_all(true, _hand.back())
+
+
+func salvage_value(card: Dictionary) -> int:
+	if _prep_blocked() or _seats.is_empty():
+		return 0
+	return clampi(_match.salvage_amount(_seats[0], card), 0, maxi(0, ENERGY_CAP - _energy))
+
+
+func salvage_block_reason(card: Dictionary) -> String:
+	if MATCH_SYSTEMS.is_motherhive(card):
+		return MATCH_SYSTEMS.HIVE_SALE_REASON
+	if card.get("summon", false):
+		return "召唤单位不可出售"
+	if _energy >= ENERGY_CAP:
+		return "能量已满"
+	return "该单位不可出售"
+
+
+func salvage(idx: int, from_hand: bool) -> void:
+	if _prep_blocked():
+		return
+	var ship_idx := idx
+	if from_hand:
+		var cards := hand_cards()
+		if idx < 0 or idx >= cards.size():
+			return
+		var item: Dictionary = cards[idx]
+		if item.card_kind == "tactic":
+			var seat := _sync_seat0_in()
+			if not _match.sell_tactic(seat, _ref_index(seat.tactics, item), _rng):
+				_deck.discard_staged_salvage()
+				return
+			cancel_card_target()
+			if not _sync_seat0_out():
+				return
+			_refresh_all()
+			_deck.refunded(0)
+			EveUiAudio.play("shop.sell")
+			return
+		if item.card_kind != "ship":
+			return
+		ship_idx = _ref_index(_hand, item)
+	var source := _hand if from_hand else _units
+	if ship_idx < 0 or ship_idx >= source.size():
+		return
+	var amount := salvage_value(source[ship_idx])
+	if amount <= 0:
+		_reject(salvage_block_reason(source[ship_idx]))
+		return
+	var card: Dictionary = source[ship_idx]
+	var s := _sync_seat0_in()
+	# salvage calls on_unit_salvaged, which unmounts and returns every print.
+	if _match.salvage(s, ship_idx, from_hand, _rng) <= 0:
+		_deck.discard_staged_salvage()
+		return
+	s.coins = mini(ENERGY_CAP, s.coins)
+	if not from_hand:
+		_keywords.on_board_salvage(s, card, _rng)
+		if _inspector.selected == _field.allies[ship_idx].id:
+			_inspector.dismiss()
+		_field.stage()
+	if not _sync_seat0_out():
+		return
+	_refresh_all()
+	_deck.refunded(amount)
+	EveUiAudio.play("shop.sell")
+
+
+func strength(unit: Dictionary) -> int:
+	return roundi(_field.allies[_units.find(unit)].attack)
+
+
+func power() -> int:
+	var total := 0
+	for u in _units:
+		total += strength(u)
+	return total
+
+
+func shop_tier(seat: int) -> int:
+	return _level if seat == 0 else _opponent_levels[seat]
+
+
+func _eliminate_ai(s: Dictionary) -> void:
+	s.hp = 0
+	s.deploy_locked = true
+	s.pending_support_drafts.clear()
+	s.erase("pending_t2_returns")
+	s.erase("_pending_support_ships")
+	s.tactics.clear()
+	s.get("events", []).clear()
+	s.get("offers", []).clear()
+	s.erase("combat_cards")
+	s.erase("combat_prepared")
+	if is_same(_seats[s.seat], s):
+		_life[s.seat] = 0
+		_opponent_energy[s.seat] = s.coins
+	_match.on_seat_eliminated(s, _match.seats.values().filter(func(other: Dictionary) -> bool:
+		return other.hp > 0))
+
+
+func _ensure_live_opponent(resolve_drafts: bool = false) -> bool:
+	var remaining := range(1, _life.size()).filter(func(i): return _life[i] > 0)
+	while not remaining.is_empty():
+		if opponent not in remaining:
+			opponent = remaining[(_round - 1) % remaining.size()]
+		var s := _seats[opponent]
+		# A late support pick can also eliminate a replacement opponent.
+		if resolve_drafts and s.hp > 0 and not s.pending_support_drafts.is_empty():
+			s.hp = _life[opponent]
+			_match.auto_resolve_pending_drafts(s, _rng)
+			_life[opponent] = s.hp
+		if s.hp > 0 and not s.get("eliminated", false):
+			return true
+		if _life[opponent] > 0:
+			_eliminate_ai(s)
+		remaining.erase(opponent)
+	_advance_round()
+	return false
+
+
+func _prepare_enemies() -> void:
+	# Keep each AI's actual cards between rounds. Rebuilding a preview must
+	# never buy more prints, grant a second draft, or replay a merge.
+	var seats := range(1, _life.size()).filter(func(i): return _life[i] > 0)
+	if seats.is_empty():
+		_advance_round()
+		return
+	opponent = seats[(_round - 1) % seats.size()]
+	for seat: int in seats:
+		var s := _seats[seat]
+		if s.get("started_round", 0) >= _round:
+			continue
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([CONTEXT.seed_value, _round, seat])
+		var tier := clampi(floori((_round + (seat-1)*.4)*.6), 1, BOARD_CAP.size())
+		if _round > _prepared_round and tier > shop_tier(seat):
+			_hud.promoted(seat, tier)
+		_opponent_levels[seat] = tier
+		s.hp = _life[seat]
+		s.coins = _opponent_energy[seat]
+		# Auction wallets already include income. Ordinary income precedes the debt check.
+		if _round > 1 and _last_auction != _round and s.get("ai_round", 0) < _round \
+				and s.get("auction_reward_round", 0) != _round and not s.get("eliminated", false) and s.coins < ENERGY_CAP:
+			s.coins = mini(ENERGY_CAP, s.coins + ENERGY_PER_ROUND)
+		_begin_seat_round(s, rng)
+		if s.hp <= 0:
+			_eliminate_ai(s)
+			continue
+		# Idle seats don't regenerate commander HP between duels.
+		if seat != opponent:
+			s.hp = _life[seat]
+		var turn := AI_STRATEGIST.take_turn(s, _match, rng, tier)
+		if s.get("eliminated", false):
+			continue
+		_begin_commander_round(s)
+		# Lead the enemy preview with the last refit still in service.
+		# Its assigned cell, gear and commander directive travel with it.
+		if _round > 1:
+			var merged: Array = turn.get("merged", [])
+			merged.reverse()
+			for id in merged:
+				var index: int = s.units.find_custom(func(u): return u.id == id)
+				if index >= 0:
+					s.units.push_front(s.units.pop_at(index))
+					_hud.merged(seat, id)
+					break
+		_life[seat] = s.hp
+		_opponent_energy[seat] = s.coins
+		s.events.clear()
+	_prepared_round = _round
+	if not _ensure_live_opponent():
+		return
+	_field.prepare_round(hash([CONTEXT.seed_value, _round]))
+
+
+func _combat_cards(s: Dictionary) -> Array:
+	# prepare_combat normally auto-picks. Keep the player's queue separate
+	# for the duration of the synchronous preparation, including refresh state.
+	var pending: Array = s.pending_support_drafts
+	if s.seat == 0:
+		s.pending_support_drafts = []
+	var cards := _match.prepare_combat(s, _rng)
+	s.pending_support_drafts = pending
+	for card in cards:
+		# Numeric preview only. Adapter and MatchSkills apply the live gear.
+		card.equip_bonuses = _match.compute_unit_equip_bonuses(card, cards)
+	return cards
+
+
+func _on_battle() -> void:
+	if _prep_blocked() or not _ensure_live_opponent(true):
+		return
+	_close_picker()
+	cancel_card_target()
+	_deck.settle_card_fx()
+	fighting = true
+	time_left = BATTLE_TIME
+	_combat_intro = COMBAT_INTRO_HOLD
+	result = ""
+	damage.clear()
+	var own := _sync_seat0_in()
+	CMDS_KITS.sync_hand(own.kit, own.tactics, false)
+	var other := _seats[opponent]
+	other.units = enemies
+	other.hp = _life[opponent]
+	other.round = _round
+	other.level = shop_tier(opponent)
+	own.rank = 1 + _life.filter(func(h): return h > own.hp).size()
+	other.rank = 1 + _life.filter(func(h): return h > other.hp).size()
+	var prep_temps := _units.map(func(u): return int(u.get("temp_level", 0)))
+	var own_cards := _combat_cards(own)
+	if not _sync_seat0_out():
+		return
+	_field.stage(own_cards, _combat_cards(other))
+	_sim = EveBattleSimulator.new()
+	_sim.set_seed(hash([CONTEXT.seed_value, _round, opponent]))
+	_sim.setup(_field.allies, _field.hostiles)
+	_sim.set_time_limit(BATTLE_TIME)
+	_match.on_combat_start(_sim, own, other, _rng)
+	CMDS_KITS.attach_combat(_sim, own.kit, other.kit)
+	_sync_summons()
+	_keywords.bind_combat_hooks(_sim, {0:own, 1:other})
+	if not _sync_seat0_out():
+		return
+	arena.bind_combat(_sim, _score, true)
+	_sim.skill_event.connect(_on_skill_event)
+	_sim.unit_destroyed.connect(_destroyed)
+	_play_events(own, _field.allies)
+	_play_events(other, _field.hostiles)
+	_score.enter_combat(_round >= 11)
+	EveUiAudio.play("round.battle")
+	_field.enter_combat()
+	_deck.collapse(true)
+	_tactical_rail._show_mode(TACTICAL_RAIL.Mode.IDLE)
+	_support_minimized = true
+	_sync_rail()
+	_combat_panel_contrast()
+	if not own.supports.is_empty():
+		_sync_support_bars(prep_temps)
+	_hud.arrive()
+	var faces := Vector2i(commander_portrait(0), commander_portrait(opponent))
+	_banner.announce(BANNER.Phase.BATTLE, _round, _hud.CLOCK, faces)
+	_update_meter()
+	if is_instance_valid(_telemetry_ui):
+		_telemetry_ui.observe_combat()
+
+
+func _sync_support_bars(prep_temps: Array) -> void:
+	# bind_combat calls begin(), which snapshots already-boosted ships. Seed
+	# only the presentation baseline so the existing +N surge sees the gain.
+	var hud := arena.unit_hud
+	for i in mini(prep_temps.size(), _field.allies.size()):
+		var ship: EveShip = _field.allies[i]
+		var gain := int(ship.get_meta(&"sc_temp_level", 0)) - int(prep_temps[i])
+		if gain > 0:
+			hud._levels[ship.id] = int(ship.get_meta(&"starchess_level", 1)) - gain
+	# Project post-modifier HP, shields and levels before the combat intro.
+	hud._process(0.)
+
+
+func _sync_summons() -> void:
+	# Combat-only hulls never enter a seat's deployed array or print ledger.
+	# The arena interpolates existing visuals only, so register new arrivals.
+	for ship: EveShip in _sim.ships:
+		if not ship.has_meta(&"sc_summon") or arena.get_ship_visual(ship.id):
+			continue
+		_field.register_summon(ship)
+
+
+func _destroyed(ship: EveShip) -> void:
+	arena.fx_destroy_ship(ship)
+	_score.set_clock(_sim.elapsed)
+	_score.play_boom()
+
+
+func toggle_speed() -> void:
+	# Compatibility for callers of the retired battle speed control.
+	pass
+
+
+func _advance_combat(delta: float) -> void:
+	if _banner.phase == BANNER.Phase.BATTLE and _banner.age < BANNER.DURATION:
+		arena.sync_combat(_sim, 0.0, 0.0)
+		_field.sync_enemy_reveal(delta)
+		arena.advance_hit_feedback(delta)
+		return
+	if _combat_intro > 0.0:
+		_combat_intro = maxf(0.0, _combat_intro - delta)
+		arena.sync_combat(_sim, 0.0, 0.0)
+		_field.sync_enemy_reveal(delta)
+		arena.advance_hit_feedback(delta)
+		return
+	_field.clear_enemy_reveal()
+	var count := _sim.ships.size()
+	if not _step_simulation(delta):
+		return
+	if _sim.ships.size() != count:
+		_sync_summons()
+	arena.sync_combat(_sim, delta, _sim.interp_alpha())
+	_score.advance_skills(delta, speed, false)
+	arena.advance_hit_feedback(delta)
+	_play_events(_seats[0], _field.allies)
+	_play_events(_seats[opponent], _field.hostiles)
+	_update_meter()
+	if _sim.finished:
+		_resolve()
+
+
+func _step_simulation(dt: float, skip := false) -> bool:
+	# Tie passive triggers to actual 30 Hz ticks, including on skip.
+	# A fractional frame must not advance immunity or summon timers.
+	const STEP := EveBattleSimulator.FIXED_STEP
+	_sync_seat0_in()
+	var left := dt if skip else minf(dt, STEP * EveBattleSimulator.MAX_TICKS_PER_STEP)
+	while left > 0.0000001 and not _sim.finished and _seats[0].hp > 0:
+		var before := _sim.tick
+		_sim.step(minf(STEP, left))
+		left -= STEP
+		if _sim.tick != before and not _sim.finished:
+			_keywords.on_combat_tick(_sim, STEP, _seats[0])
+			_keywords.on_combat_tick(_sim, STEP, _seats[opponent])
+	return _sync_seat0_out()
+
+
+func _update_meter() -> void:
+	if _sim.finished or floori(combat_time * 5.) != floori(_sim.elapsed * 5.):
+		for card in _seats[0].supports:
+			_tactical_rail.update_support_telemetry(card.id, _match.get_card_live_telemetry(0, card.id))
+	combat_time = _sim.elapsed
+	time_left = maxf(0., BATTLE_TIME - combat_time)
+	# Fast-forward skips visual spawns. The simulator retains dead bodies too.
+	for s: EveShip in _sim.ships:
+		if s.team != 0:
+			continue
+		var portrait_key: StringName = &"drone_nest" if s.get_meta(&"sc_motherhive", false) else s.ship_key
+		var key := portrait_key
+		# The fleet builder marks the machine on its card and borrows Tristan's model.
+		var card: Dictionary = s.get_meta(&"sc_card_ref", {})
+		if s.get_meta(&"sc_core_machine", false) or card.get("core_machine", false):
+			key = &"core_machine"
+			portrait_key = &"tristan"
+		damage[s.id] = {"name":s.ship_name, "key":key, "total":s.damage_dealt,
+				"portrait_key":portrait_key,
+				"taken":s.damage_taken, "healed":s.repaired_total}
+	_hud.queue_redraw()
+	_field.queue_redraw()
+
+
+func finish_battle() -> void:
+	if not fighting:
+		return
+	_combat_intro = 0.0
+	EveUiAudio.play("battle.skip")
+	_crossfade_skip()
+	var skipped := not _sim.finished
+	if skipped:
+		# Detach presentation only. Blocking the simulator's signals would
+		# also suppress keyword casts, death rewards and revivals.
+		arena.damage_numbers.clear()
+		var viewers := [self, arena, arena.unit_hud, arena.battle_fx, _score, _score.skills]
+		for channel: Signal in [_sim.attack_resolved, _sim.skill_event, _sim.missile_launched,
+				_sim.missile_cancelled, _sim.electronic_state_changed, _sim.electronic_attempted,
+				_sim.unit_destroyed, _sim.battle_finished]:
+			for link in channel.get_connections():
+				if link.callable.get_object() in viewers:
+					channel.disconnect(link.callable)
+		if not _step_simulation(BATTLE_TIME * EveBattleSimulator.HARD_STOP_MULT + 1., true):
+			return
+		_update_meter()
+		_resolve(true)
+	_advance_round(skipped)
+
+
+func _crossfade_skip() -> void:
+	# Skip must replace the board, deck and simulator in this very call.
+	# Only this shortcut needs a still of the outgoing frame.
+	if DisplayServer.get_name() == "headless":
+		return
+	var frame := get_viewport().get_texture().get_image()
+	if not frame or frame.is_empty():
+		return
+	var still := TextureRect.new()
+	still.mouse_filter = MOUSE_FILTER_IGNORE
+	still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	still.texture = ImageTexture.create_from_image(frame)
+	still.z_index = 10
+	add_child(still)
+	still.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var fade := still.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	fade.tween_property(still, "modulate:a", 0., .44)
+	fade.tween_callback(still.queue_free)
+
+
+func _result_title() -> String:
+	# Preview a lethal volley without committing HP before contact.
+	var lethal: bool = _loser >= 0 and _life[_loser] == _loss
+	if _sim.winner_team == 0:
+		if not lethal and _life[opponent] > 0:
+			return "本轮胜利"
+		for seat in range(1, _life.size()):
+			if seat != opponent and _life[seat] > 0:
+				return "对手出局"
+		return "最终胜利"
+	if _sim.winner_team == 1:
+		return "我方出局" if lethal or _life[0] <= 0 else "本轮战败"
+	return "战局平分"
+
+
+func _result_music(winner: int) -> void:
+	_score.resolve_music("victory" if winner == 0 else ("defeat" if winner == 1 else "resolved"))
+
+
+func _resolve(skipped := false) -> void:
+	var winner := _sim.winner_team
+	CONTEXT.record_result(self)
+	# battle_finished unbinds and runs on_combat_end for both teams.
+	_keywords.unbind_combat_hooks(_sim)
+	_sync_seat0_in()
+	for team in 2:
+		var s := _seats[0 if team == 0 else opponent]
+		_match.on_round_end(s, winner == team, _rng, winner < 0)
+		s.events.clear()
+	if not _sync_seat0_out():
+		return
+	_life[opponent] = _seats[opponent].hp
+	_opponent_energy[opponent] = _seats[opponent].coins
+	var survivors := _sim.ships.filter(func(s): return s.alive and s.team == winner)
+	_field.leave_combat()
+	_hud.select(false)
+	if not skipped:
+		_banner.dismiss()
+		_result_music(winner)
+		_deck.show_result()
+	result = "平局"
+	if winner >= 0:
+		_loser = opponent if winner == 0 else 0
+		var incoming := 3 + survivors.size() + floori(_round / 4.)
+		_loss = mini(_life[_loser], _match.commander_damage(_seats[_loser], incoming))
+		if not skipped:
+			EveUiAudio.play("round.win" if winner == 0 else "round.lose")
+		result = "胜利" if winner == 0 else "战败"
+		if skipped or survivors.is_empty():
+			_apply_loss(false)
+		else:
+			_field.launch_volley(survivors, _field.probe_screen_point(_loser), _loser)
+	elif not skipped:
+		EveUiAudio.play("round.draw")
+	_result_age = 0.
+	_result_left = RESULT_TIME
+	if is_instance_valid(_telemetry_ui):
+		_telemetry_ui.observe_combat()
+	_hud.refresh()
+	_field.queue_redraw()
+
+
+func _apply_loss(animate: bool) -> void:
+	if _loser < 0:
+		return
+	var struck_seat := _loser
+	var loss_amt := _loss
+	_life[struck_seat] -= loss_amt
+	_seats[struck_seat].hp = _life[struck_seat]
+	_banner.commander_damage(PLAYER_NAMES[struck_seat], loss_amt, _life[struck_seat])
+	result += "     %s  −%d" % [PLAYER_NAMES[struck_seat], loss_amt]
+	if struck_seat == 0 and animate:
+		EveUiAudio.play("round.damage")
+	_field.impact_probe(struck_seat, loss_amt)
+	if struck_seat == 0 and is_instance_valid(_commander_hud):
+		_commander_hud.react("hit")
+	if animate:
+		_hud.impact(struck_seat, loss_amt)
+	_loser = -1
+	_hud.refresh()
+	_field.queue_redraw()
+
+
+func _advance_round(skipped := false) -> void:
+	if _match_ended:
+		return
+	# Skip can land between the last lethal hit and the commander's impact.
+	_apply_loss(false)
+	_field.clear_volley()
+	_inspector.dismiss()
+	fighting = false
+	_trigger_fx.clear()
+	arena.fx_clear()
+	arena.battle_fx.set_timing(false, 1.)
+	_score.stop_all(true)
+	if _sim and not _sim.finished:
+		_keywords.unbind_combat_hooks(_sim)
+	_sim = null
+	var finished: bool = _life[0] <= 0 or _life.slice(1).max() <= 0
+	if finished:
+		_match_ended = true
+		# Salvage clears both arrays and detaches fittings in place.
+		CONTEXT.won = _life[0] > 0
+		var context: Script = CONTEXT
+		context.set_meta(&"match_summary", OVER.capture_summary(self, CONTEXT.won))
+	for i in _life.size():
+		if _life[i] <= 0:
+			_match.on_seat_eliminated(_seats[i], _seats.filter(func(s): return _life[s.seat] > 0))
+	if finished:
+		_score.fade_out_music(.32)
 		get_tree().change_scene_to_file("res://scenes/starchess/sc_over.tscn")
 		return
 	_round += 1
-	var energy_before := _energy
-	_energy = mini(ENERGY_CAP, _energy + ENERGY_PER_ROUND)
-	if _energy > energy_before:
-		EveUiAudio.play("economy.income")
-	_free_rerolls = 1
-	_refresh_shop()
-	_refresh_all()
-	EveUiAudio.play("round.prep")
-
-
-func _log(msg: String) -> void:
-	if _log_lb == null:
+	time_left = PREP_TIME
+	if _energy < ENERGY_CAP:
+		_energy = mini(ENERGY_CAP, _energy + ENERGY_PER_ROUND)
+		if not skipped:
+			EveUiAudio.play("economy.income")
+	if not _start_prep():
 		return
-	var t := msg + "\n" + _log_lb.text
-	var lines := t.split("\n")
-	if lines.size() > 3:
-		lines = lines.slice(0, 3)
-	_log_lb.text = "\n".join(lines)
+	_kept_offers = shop_locked
+	shop_locked = false
+	if not _kept_offers and not _refresh_shop():
+		return
+	if _round in BOOK.ROUNDS:
+		_auction()
+	else:
+		_prepare_enemies()
+		_refresh_all()
+		_resume()
+	if skipped:
+		_score.play_stinger("resolved")
+
+
+func _auction() -> void:
+	if _prep_blocked() or _round not in BOOK.ROUNDS or _last_auction == _round:
+		return
+	_close_picker()
+	_last_auction = _round
+	_inspector.dismiss()
+	_inspector.clear_preview()
+	var rows := []
+	for i in _life.size():
+		if _life[i] <= 0:
+			continue
+		var likes := [commanders[i].empire_cn]
+		if i == 0:
+			for unit in _units:
+				likes.append(unit.faction_cn)
+		elif _opponent_energy[i] < ENERGY_CAP:
+			_opponent_energy[i] = mini(ENERGY_CAP, _opponent_energy[i]+ENERGY_PER_ROUND)
+		var credit := _match._effects(_seats[i], "credit")
+		rows.append({"id": i, "name": "%02d" % (i + 1), "hp":_life[i], "ai": i>0,
+				"commander": commander_portrait(i), "credit_limit":0 if credit.is_empty() else int(credit[0].limit),
+				"coin":_energy if i==0 else _opponent_energy[i], "likes": likes})
+	# Filter before quoting. Never substitute a different ship after a bid.
+	var model := BOOK.new(rows, _round, CONTEXT.seed_value, func(ship: Dictionary) -> bool:
+		return _match.pool.get(str(ship.ship_key), 0) > 0)
+	model.reserve_ship = _match.take_from_pool
+	for lot in model.lots:
+		lot.module = lot.module.duplicate()
+		lot.module.power = MATCH_SYSTEMS.auction_bonus(str(lot.ship.ship_key))
+		lot.module.effect = "+%d" % lot.module.power
+	_desk = DESK.new()
+	_settings_button.hide()
+	_desk.phase_clock = true
+	_canvas.add_child(_desk)
+	_desk.open(model, 0, _score, _inspector)
+	_banner.announce(BANNER.Phase.AUCTION, _round, Vector2(960, 67))
+	model.settled.connect(_clear_auction, CONNECT_ONE_SHOT)
+	_desk.closed.connect(_resume, CONNECT_ONE_SHOT)
+	# Normal settlement has already faded the deck. A direct skip retains
+	# its pixels in the crossfade while removing all card targets immediately.
+	cancel_card_target()
+	_tactical_rail.cancel_rack_drag()
+	_deck.settle_card_fx()
+	_deck.shop_open = false
+	_deck.visible = false
+	_commander_hud.set_selector_open(false)
+	_sync_rail()
+	_hud.depart()
+	_field.slide(false, Vector2.ZERO, 0., .42)
+	_field.set_exchange(true)
+	arena.background.apply_system(hash([CONTEXT.seed_value, _round]))
+
+
+func _clear_auction() -> void:
+	_banner.dismiss()
+	var player := _sync_seat0_in()
+	var without_lot: Array[Dictionary] = []
+	var winners: Array[Dictionary] = []
+	var replay_sources: Array[int] = []
+	for id: int in _desk.book.receipts:
+		var receipt: Dictionary = _desk.book.receipts[id]
+		var lot: Dictionary = receipt.lot
+		var s := _seats[id]
+		s.round = _round
+		s.coins = receipt.balance
+		if lot.is_empty():
+			s.erase("auction_receipt")
+			without_lot.append(s)
+		else:
+			# The book reserved this exact print before computing the balance.
+			var card := _match._fresh(str(lot.ship.ship_key))
+			# Keep spend and equipment in receipt order. Defer the auction support
+			# event until every winner has published a module-bearing receipt.
+			_match.record_auction_spend(s, receipt.paid, _rng)
+			if s.get("auction_reward_round", 0) != _round:
+				s.auction_reward_round = _round
+				_match.grant_base_equipment(s, _rng)
+				winners.append(s)
+			card.module_power = lot.module.power
+			card.atk += card.module_power
+			card.module = "%s  攻 +%d" % [lot.module.name, card.module_power]
+			s.hand.append(card)
+			s.auction_receipt = card
+			if _match.pool.get(card.id, 0) > 0:
+				replay_sources.append(id)
+			if id == 0:
+				_auction_lot = card
+				_deck.transfer_card = card
+		if id != 0:
+			_opponent_energy[id] = s.coins
+	if not replay_sources.is_empty():
+		for seat in winners:
+			if replay_sources.any(func(source: int) -> bool: return source != seat.seat):
+				_match._support_event(seat, "auction", {"won_lot":true}, _rng)
+		for seat in without_lot:
+			_match.on_auction_end(seat, _rng, 0, false)
+	# Only the player started prep before the book settled. Refresh just the debt check.
+	player.deploy_locked = _match._has(player, "credit") and player.get("coins", 0) < 0
+	if not _sync_seat0_out():
+		return
+	_prepare_enemies()
+	_refresh_all(true)
+
+
+func _resume() -> void:
+	if _match_ended:
+		return
+	var won_lot := _desk != null and _desk.book.holding(0) >= 0
+	if _desk:
+		_field.slide(true, Vector2.ZERO, 0., .54)
+	_desk = null
+	_settings_button.show()
+	_field.set_exchange(false)
+	_deck.collapse(false, won_lot, not _kept_offers)
+	_sync_rail()
+	if won_lot:
+		_deck.deliver_auction_prize()
+		_auction_lot = {}
+	_play_events(_seats[0], _field.allies)
+	_hud.arrive()
+	_banner.announce(BANNER.Phase.PREP, _round, _hud.CLOCK)
+	_score.play_music("prep")
+	EveUiAudio.play("round.prep")

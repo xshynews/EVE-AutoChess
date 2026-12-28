@@ -1,6 +1,11 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/starchess/sc_battle.gd" id="1_s"]
+[ext_resource type="Script" path="res://scripts/starchess/sc_surface.gd" id="2_surface"]
+[ext_resource type="Script" path="res://scripts/starchess/sc_field.gd" id="3_field"]
+[ext_resource type="Script" path="res://scripts/starchess/sc_instruments.gd" id="4_hud"]
+[ext_resource type="Script" path="res://scripts/starchess/sc_deck.gd" id="5_deck"]
+[ext_resource type="Script" path="res://scripts/scene/eve_battle_arena.gd" id="6_arena"]
 
 [node name="ScBattle" type="Control"]
 layout_mode = 3
@@ -10,3 +15,31 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_s")
+
+[node name="Arena" type="Node3D" parent="."]
+script = ExtResource("6_arena")
+
+[node name="Surface" type="Control" parent="."]
+layout_mode = 0
+offset_right = 1920.0
+offset_bottom = 1080.0
+script = ExtResource("2_surface")
+
+[node name="Field" type="Control" parent="Surface"]
+layout_mode = 0
+offset_right = 1920.0
+offset_bottom = 1080.0
+script = ExtResource("3_field")
+
+[node name="Instruments" type="Control" parent="Surface"]
+layout_mode = 0
+offset_right = 1920.0
+offset_bottom = 1080.0
+script = ExtResource("4_hud")
+
+[node name="CommandDeck" type="Control" parent="Surface"]
+layout_mode = 0
+offset_top = 754.0
+offset_right = 1920.0
+offset_bottom = 1080.0
+script = ExtResource("5_deck")

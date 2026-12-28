@@ -32,6 +32,7 @@ const SHIP_DB := preload("res://scripts/core/eve_ship_database.gd")
 const ART := preload("res://scripts/ui/eve_ship_art_view.gd")
 const FONT := preload("res://scripts/ui/eve_font.gd")
 const T := preload("res://scripts/core/eve_text.gd")
+const PREVIEW_CATALOG := preload("res://scripts/data/eve_skill_preview_catalog.gd")
 
 const C_TEXT := Color(0.70, 0.82, 0.85)
 const C_TEXT_HI := Color(0.91, 0.96, 0.97)
@@ -314,6 +315,7 @@ func _rebuild_grid() -> void:
 		c.queue_free()
 	_cards.clear()
 	var shown := 0
+	var done_skills := 0
 	for s in SHIP_DB.all_ships():
 		if _fac >= 0 and int(s["faction"]) != _fac:
 			continue
@@ -322,12 +324,17 @@ func _rebuild_grid() -> void:
 		if _role != &"" and SHIP_DB.role_tag(String(s["ship_key"])) != _role:
 			continue
 		var key := String(s["ship_key"])
+		if PREVIEW_CATALOG.PREVIEWS.has(key):
+			done_skills += 1
 		var card := _make_card(s)
 		_grid.add_child(card)
 		_cards[key] = card
 		shown += 1
 	if _count_lbl != null:
-		_count_lbl.text = T.t("CODEX_COUNT", "收录 %d / %d 艘") % [shown, SHIP_DB.count()]
+		_count_lbl.text = "%s · 已做技能 %d" % [
+			T.t("CODEX_COUNT", "收录 %d / %d 艘") % [shown, SHIP_DB.count()],
+			done_skills
+		]
 	# ★ 2026-10-28：当前选中项被筛选筛掉时，自动改选结果里的第一艘。
 	#   ⛔ 不修的话右边详情还挂着上一族的船（"点艾玛，详情写小鹰级"），
 	#     看起来像筛选没生效。
@@ -368,6 +375,30 @@ func _make_card(s: Dictionary) -> PanelContainer:
 	art.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	art.inset = 4.0
 	art.set_ship_key(StringName(key))
+	if PREVIEW_CATALOG.PREVIEWS.has(key):
+		var badge := PanelContainer.new()
+		badge.name = "SkillReadyBadge"
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		badge.position = Vector2(-50, 3)
+		badge.offset_left = -46
+		badge.offset_right = -4
+		badge.offset_top = 3
+		badge.offset_bottom = 20
+		var bsb := StyleBoxFlat.new()
+		bsb.bg_color = Color(0.03, 0.09, 0.12, 0.88)
+		bsb.border_color = Color(0.36, 0.82, 0.90, 0.82)
+		bsb.set_border_width_all(1)
+		bsb.set_corner_radius_all(2)
+		bsb.content_margin_left = 4
+		bsb.content_margin_right = 4
+		bsb.content_margin_top = 1
+		bsb.content_margin_bottom = 1
+		badge.add_theme_stylebox_override("panel", bsb)
+		var bl := _label("已做", 9, Color(0.55, 0.92, 0.98), HORIZONTAL_ALIGNMENT_CENTER)
+		bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.add_child(bl)
+		art.add_child(badge)
 	box.add_child(art)
 
 	var nm := _label(String(s["name"]), 13, C_TEXT_HI, HORIZONTAL_ALIGNMENT_CENTER)
@@ -392,7 +423,16 @@ func _select(key: String) -> void:
 		_apply_card_style(prev, false)
 	if _cards.has(key):
 		_apply_card_style(key, true)
-	_render_detail(SHIP_DB.by_id(key))
+	var heading := _render_detail(SHIP_DB.by_id(key))
+	if heading:
+		var has_skill: bool = PREVIEW_CATALOG.PREVIEWS.has(key)
+		var preview := _btn("预览技能" if has_skill else "预览普攻", _open_preview.bind(key), 96)
+		preview.name = "PreviewButton"
+		preview.add_theme_stylebox_override("normal", _chip_box(has_skill))
+		if not has_skill:
+			preview.add_theme_color_override("font_color", C_DIM)
+		heading.add_child(preview)
+		heading.add_child(Control.new())
 
 
 func _apply_card_style(key: String, on: bool) -> void:
@@ -402,14 +442,14 @@ func _apply_card_style(key: String, on: bool) -> void:
 	p.add_theme_stylebox_override("panel", _card_box(on))
 
 
-func _render_detail(s: Dictionary) -> void:
+func _render_detail(s: Dictionary) -> HBoxContainer:
 	if _detail == null:
-		return
+		return null
 	for c in _detail.get_children():
 		_detail.remove_child(c)
 		c.queue_free()
 	if s.is_empty():
-		return
+		return null
 	var key := String(s["ship_key"])
 
 	# 详情大图：同一控件，给足高度让舰体轮廓可读
@@ -420,7 +460,12 @@ func _render_detail(s: Dictionary) -> void:
 	art.set_ship_key(StringName(key))
 	_detail.add_child(art)
 
-	_detail.add_child(_label(String(s["name"]), 20, C_TEXT_HI))
+	var heading := HBoxContainer.new()
+	heading.add_theme_constant_override("separation", 10)
+	var ship_name := _label(String(s["name"]), 20, C_TEXT_HI)
+	ship_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(ship_name)
+	_detail.add_child(heading)
 	_detail.add_child(_label(String(s["en"]), 11, C_DIM))
 	var cls := String(EveShipTable.CLASS_NAMES_BY_COST.get(int(s["cost"]), "?"))
 	_detail.add_child(_label("%s · 费用 %d · %s · %s · %s" % [
@@ -477,6 +522,14 @@ func _render_detail(s: Dictionary) -> void:
 	_detail.add_child(_label(T.t("CODEX_TRAITS", "羁绊归属"), 12, C_DIM))
 	var tr: PackedStringArray = s["traits"]
 	_detail.add_child(_label(" · ".join(tr), 14, C_GOLD))
+	return heading
+
+
+func _open_preview(key: String) -> void:
+	var overlay = load("res://scripts/ui/eve_skill_preview_overlay.gd").new()
+	overlay.name = "SkillPreview"
+	add_child(overlay)
+	overlay.open(key)
 
 
 # ────────────────────────────────────────────── 小控件

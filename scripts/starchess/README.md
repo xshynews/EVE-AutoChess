@@ -1,70 +1,29 @@
 # 星舰万象棋（Star Chess）
 
-> 主菜单第一层第一项的独立玩法。**复用** EVE 工程的舰船立绘 / 船表 / 按钮皮肤 / 字体，
-> 自身只携带玩法逻辑。详见本目录各文件头部注释。
+主菜单首项「星舰万象棋」展开「标准 6 人局」（进入 `scenes/starchess/sc_lobby.tscn`，选定指挥官后进入 `scenes/starchess/sc_battle.tscn`）与「万象棋图鉴」（独立 3D 图鉴浮层）。
 
-## 落位
+牌面上方显示帝国和吨位，底部显示舰名、能量消耗、触发时机和当前等级。手牌上的 0 表示上阵或合流不再消耗能量。悬停在商店、手牌区或拍品的舰船上可查看属性和技能。拍卖时，拍品下方显示起拍价或领先者的头像、呼号和报价。青色锁定框表示自己领先，此时其他拍品暂停出价。被超价时原拍品闪红，可立即加价或改拍。悬停在顶部徽章、计时器或分红图标上可查看对应规则。
 
+## 模块和规则
+
+- `sc_context.gd` 用静态字段在场景间传递选择、种子与胜负结果。保持按路径预载，避免热更依赖新的全局类注册。
+- `sc_ship_adapter.gd` 从 `EveShipTable` 读取 52 艘舰船，调用 `EveFleetFactory` 构建舰队。合流每加 3 级升 1 星，3 星后每次合流继续增加相当于首次升星的属性。指挥官表在 `sc_commanders.gd`，允许重复选择。
+- `sc_battle.gd` 管理 45 秒整备、对手轮换和结算。手动开战或整备到时，`EveBattleSimulator` 接管双方已部署的舰船。技能电容按原表充能，21 秒后才逐渐增强火力、降低修复。跳过时快进同一场模拟，关闭剩余演出。胜者保留生命，败者扣除 3 加胜方幸存舰数，再加回合数除以 4 向下取整。平局双方不扣血。
+- `sc_field.gd` 负责 `EveBattleArena` 的布阵、屏幕拾取和取景。拖动空白处旋转视角，滚轮缩放，双击复位。蓝圈为己方，红圈为敌方。交战时收起指挥台，战后还原原有阵位。`sc_instruments.gd` 从模拟器读出战斗统计，整备时可切回查看上轮数据。`sc_deck.gd` 与 `sc_shop_card.gd` 负责商店和分页手牌区。
+- 时机词条支持 9 种图标，优先显示同名合流提示，其余按卡牌元数据或定位展示。
+- 舰船上方的血条跟随本舰。等级徽章在 Lv.10、Lv.40、Lv.100 分别变为冰蓝、鎏金、绯红镶金。合流跨过门槛时，舰船和打出的手牌同步播放最高一级突破特效。撤回保留等级，再次上阵只提示当前等级。
+- 第 4、8、11 回合先发收入，再进入 `scripts/ui/panels/eve_auction_panel.gd`。点击返回整备后才开始整备倒计时。`scripts/core/eve_auction_system.gd` 维护整场共享的 24 秒倒计时、最高报价和 AI 策略。最后 3 秒的有效报价会把剩余时间恢复到 3 秒。
+- 仅最高出价者支付能量。所有存活者按生命倒数加权分红，按最大余数法分配整数尾差。星舰万象棋将模块折算为舰船基础攻击的 15%（向上取整），在拍品中提前标明。手牌区每页 8 艘，购买或撤回后，切换到手牌区即可看到最后一页。拍卖中标后返回整备直接显示新舰所在页。
+
+守卫边境使用独立场景、存档和战斗流程。星舰万象棋的测试应从本模式的场景或演示入口启动。
+
+## 音效
+
+[界面音效](../../assets/audio/ui/README.md) 记录操作反馈的触发条件。52 舰技能音轨清单位于 `assets/audio/skills/v4/cues.json`。
+
+## 验证
+
+```sh
+godot --headless --path . --quit-after 3000 res://tools/verify_starchess.tscn
+godot --headless --path . --quit-after 1800 res://tools/verify_menu.tscn
 ```
-scripts/starchess/
-  sc_context.gd      autoload：场景间传参（指挥官 / 种子）
-  sc_ship_adapter.gd 船表翻译层：EveShipTable.ROWS -> 自走棋卡池
-  sc_shop_card.gd    顶部商店大卡（复用 EveShipArtView 画真立绘）
-  sc_lobby.gd        选指挥官（6 人环 / 60s / 可重复选）
-  sc_battle.gd       对局主界面
-  sc_over.gd         结算
-scenes/starchess/   对应 .tscn
-data/starchess/     指挥官表等；舰船数据**不在这里**（走 adapter 读 EVE 表）
-```
-
-## 与 EVE 主玩法的边界
-
-- **共用的真源**：`scripts/data/eve_ship_table.gd`（52 艘）、`assets/ships/*.png`（立绘）、
-  `scripts/ui/eve_button_theme.gd`（按钮）、`scripts/ui/eve_font.gd`（字体）
-- **不复用的**：EVE 的战斗流程、存档（`EveRunStore`）、关卡难度表
-  —— 那些是「守卫边境」的语义，星舰万象棋有自己的回合与商店
-
-## 主菜单接入点（`scripts/eve_main_menu.gd`，共 3 处）
-
-1. 常量：`STAR_CHESS_MODE_ID` / `STAR_CHESS_SCENE`
-2. `_build_top_table()`：在 `EXTRA_MODES` 循环**之前** `out.append(...)`
-   —— 插在前面才是第一项，`_modes` 的顺序就是左列渲染顺序
-3. `target_scene_for_start()`：分支返回 `STAR_CHESS_SCENE`，放在 `tier_id` 之前
-
-## 已验证
-
-运行：`godot --headless --path . --quit-after 900 res://tools/verify_starchess.tscn`
-
-**28 / 28 通过**。走的是**真实点击链路**（`card_pressed` / `pressed` 信号），
-不是直接调 `_on_buy()` —— 后者只能证明函数能跑，证明不了信号接对了。
-
-| 环节 | 断言 |
-|---|---|
-| 大厅 | 场景可实例化 / 倒计时在跑 / 点选生效 / **指挥官允许重复选** |
-| 买卡 | 商店 4 张 / 扣 3 能量 / 进手牌 / **能量不足被拒绝** |
-| 上阵 | 点手牌进上阵区 / 手牌减少 / **满员时拒绝** |
-| 刷新 | 首次免费 / 免费次数扣减 / 第二次扣 1 |
-| 升级 | 等级 +1 / 上阵上限 +1 |
-| 合流 | 同名舰船 **+3 级** |
-| 开战 | 回合推进 / 能量回复到 6 / 免费刷新重置 |
-
-另：`tools/verify_menu.tscn` 主菜单自检 **63/63 通过**。
-
-## 踩过的坑（改代码前先看）
-
-1. **`get()` 拿到的 Array 是同一份引用**，不是副本。
-   测试里 `var hand: Array = scene.get("_hand")` 之后 `hand.size()` 会跟着
-   `_hand.remove_at()` 一起变 —— 比较前后数量必须**先存快照**。
-2. **`_ready()` 期间 `root.add_child()` 会被拒绝**
-   （`Parent node is busy setting up children`）。验收脚本必须先 `await process_frame`。
-3. **自检里不要用 `_on_mode_pressed()` 切模式再切回**：自走棋默认展开，
-   点它一次会折叠，后面的展开/收起断言会连锁失败。直接设 `_mode_idx` 再还原。
-4. **价格不能放名称行**：卡窄，会挤到属性行上。现在挂在流派条右侧。
-
-## 尚未实现
-
-- 六流派的真实效果（用户说「等下弄」）
-- 棋盘样式（占位，明确标注未实现）
-- 战斗表现（当前是战力数值结算，非逐舰演出）
-- 舰船技能文案（现按 role 生成，待独立技能表）
-- 玩家淘汰 / 名次结算（结算场景是静态的）

@@ -1,6 +1,6 @@
-extends RefCounted
+extends Node
 
-## EVE 自走棋 —— **字号缩放**（独立于「界面缩放」）
+## EVE 自走棋 —— 全局字体与字号缩放（独立于「界面缩放」）
 ##
 ## ══════════════════════════════════════════════════════════════════
 ##  和 `EveUiScale`（界面缩放）的分工，别混
@@ -49,36 +49,80 @@ const STEP := 0.05
 ## 节点上记「设计字号」的键名。`reapply()` 靠它反推，见顶注。
 const META := "_eve_font_base"
 
-
-
-## ★ 2026-10-19 安卓线：手机上试「黑体 / 加粗」。
-##
-## 为什么不往仓库塞字体文件：中文字体动辄十几 MB，且微软雅黑/思源黑体的分发授权要另说。
-## SystemFont 走**系统已装字体**（Windows 微软雅黑 / 安卓 Noto Sans CJK），权重 700 = 粗体，
-## 不增加包体、也不用管授权；代价是各机型字形略有差异（可接受，正文没变，只是更实）。
+## 思源黑体 SC：将下列同名 OTF 放入 assets/fonts/，导入后下次启动自动生效。
+## https://raw.githubusercontent.com/adobe-fonts/source-han-sans/release/OTF/SimplifiedChinese/
+## 分发字体时随包保留 Adobe 版权声明和完整的 SIL OFL 1.1：
+## https://raw.githubusercontent.com/adobe-fonts/source-han-sans/release/LICENSE.txt
+const HAN_REGULAR := "res://assets/fonts/SourceHanSansSC-Regular.otf"
+const HAN_MEDIUM := "res://assets/fonts/SourceHanSansSC-Medium.otf"
+const HAN_BOLD := "res://assets/fonts/SourceHanSansSC-Bold.otf"
+const NOTO_REGULAR := "res://assets/fonts/NotoSansSC-Regular.ttf"
+const NOTO_BOLD := "res://assets/fonts/NotoSansSC-Bold.ttf"
 static var _heavy: Font = null
+
+
+## 在 EveBoot 之后、首个场景之前执行。网页版的根窗口也有逐控件的字体覆盖。
+func _ready() -> void:
+	var regular := _face([HAN_REGULAR, HAN_MEDIUM, HAN_BOLD], NOTO_REGULAR, 400)
+	var medium := _face([HAN_MEDIUM, HAN_REGULAR, HAN_BOLD], NOTO_REGULAR, 500)
+	ThemeDB.fallback_font = regular
+	_apply_theme(ThemeDB.get_default_theme(), regular, medium)
+	_apply_theme(get_tree().root.theme, regular, medium)
+
+
+static func _apply_theme(theme: Theme, regular: Font, medium: Font) -> void:
+	if theme == null:
+		return
+	theme.default_font = regular
+	for type_name in theme.get_type_list():
+		if theme.has_font("font", type_name):
+			theme.set_font("font", type_name, regular)
+	for type_name in ["Button", "OptionButton", "MenuButton", "TabBar", "TabContainer"]:
+		theme.set_font("font", type_name, medium)
+	theme.set_font("normal_font", "RichTextLabel", regular)
+	theme.set_font("bold_font", "RichTextLabel", heavy())
+
+
+static func _load_font(path: String) -> Font:
+	if not ResourceLoader.exists(path):
+		return null
+	var face := load(path) as Font
+	return face if face != null and face.has_char(0x4E2D) else null
+
+
+## 允许只放部分字重。思源缺字时仍可使用随包的 Noto Sans SC 子集。
+static func _face(paths: Array[String], subset_path: String, weight: int) -> Font:
+	var subset := _load_font(subset_path)
+	if subset == null:
+		subset = _load_font(NOTO_REGULAR if subset_path == NOTO_BOLD else NOTO_BOLD)
+	for path in paths:
+		var face := _load_font(path)
+		if face == null:
+			continue
+		if subset == null:
+			return face
+		var font := FontVariation.new()
+		font.base_font = face
+		font.fallbacks = [subset]
+		return font
+	if subset != null:
+		return subset
+	var system := SystemFont.new()
+	system.font_names = PackedStringArray([
+		"Source Han Sans SC", "思源黑体", "Noto Sans CJK SC", "Noto Sans SC",
+		"Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "sans-serif",
+	])
+	system.font_weight = weight
+	return system
 
 
 static func heavy() -> Font:
 	if _heavy == null:
-		# [WHY] 网页版没有系统字体，必须用随包分发的子集字体（见 eve_boot.gd）
-		if OS.has_feature("web"):
-			var wf := load("res://assets/fonts/NotoSansSC-Bold.ttf")
-			if wf is Font:
-				_heavy = wf
-				return _heavy
-		var f := SystemFont.new()
-		f.font_names = PackedStringArray([
-			"Microsoft YaHei UI", "Microsoft YaHei", "SimHei",
-			"Noto Sans CJK SC", "Noto Sans SC", "sans-serif",
-		])
-		f.font_weight = 700
-		f.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
-		_heavy = f
+		_heavy = _face([HAN_BOLD, HAN_MEDIUM, HAN_REGULAR], NOTO_BOLD, 700)
 	return _heavy
 
 
-## 把节点字体换成「加粗黑体」（只在移动端调用；桌面保持原字体，避免动到既有出图基线）。
+## 给指定控件应用与自绘文字一致的粗体。
 static func heavy_on(node: CanvasItem) -> void:
 	if node != null:
 		node.add_theme_font_override("font", heavy())
