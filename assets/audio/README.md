@@ -1,8 +1,9 @@
 # assets/audio —— 音源来源与口径
 
-音源全部来自本机 EVE Online 客户端的 `SharedCache/ResFiles`（路径见 `tools/pipeline/_paths.py` 的 CLIENT），
+本节的 SoundBank 说明适用于早期 EVE 客户端素材。现行阶段配乐位于
+[`music/suite/`](music/suite/)，使用本地 Stable Audio Open 1.0 和 Sound 生成的原创器乐录音。
+早期客户端音源取自本机 `SharedCache/ResFiles`（路径见 `tools/pipeline/_paths.py` 的 CLIENT），
 经 vgmstream 从 Wwise SoundBank 解包后压成 Ogg Vorbis。
-**是玩家在 EVE 里听到的同一批音源，不是仿制品。**
 
 ## 一、可信度边界（重要）
 
@@ -40,7 +41,37 @@ EVE 的 SoundBank **不带「媒体 → 名字」映射**：
 `tick` / `tick_urgent` / `count_1~3` / `phase_prep` / `phase_battle` /
 `phase_resolve` / `phase_end` / `resolve` / `node` —— 全部来自 **interface**（界面反馈音）。
 
-### music/（BGM · 4 个 · 14.4 MB）
+### music/suite/ · 阶段配乐
+
+| 编号 | 场景 | 循环曲 | 速度与长度 | 叠加短句 |
+| --- | --- | --- | --- | --- |
+| 1 | 主菜单 | menu · 远星信标 | 96 BPM · 50 s | |
+| 2 | 联机大厅、等开赛、选秀后等推进 | staging · 静默航道 | 96 BPM · 40 s | |
+| 3 | 事件、选秀、选指挥官 | draft · 轨道市集 | 96 BPM · 30 s | |
+| 4 | 商店、布阵 | prep · 编队指令 | 96 BPM · 50 s | |
+| 5 | 进入交战 | 实战按进度选普通或决战，试听默认普通 | 120 BPM | engage · 跃迁点火 2.65 s |
+| 6 | 前中期 | border · 引力锋面 | 120 BPM · 64 s | |
+| 7 | 单机节点 11 起、多人最后阶段、演示预设 3 | border_final · 最后防线 | 120 BPM · 32 s | |
+| 8 | 回合结算、打捞 | salvage · 残骸之间 | 96 BPM · 50 s | resolved · 残响 2.85 s |
+| 9 | 胜利 | 延续 salvage | 96 BPM · 50 s | victory · 晨星升起 6.24 s |
+| 0 | 战败 | 延续 salvage | 96 BPM · 50 s | defeat · 信标熄灭 5.60 s |
+
+单机事件沿用 `EveNodeTable.is_event`。多人以 `round_kind()` 为准，PvE 配置优先于选秀模板。
+星舰万象棋目前在同一帧内开战、结算、刷新商店，因此保留准备循环并叠加回合短句。
+演示场景以蓝方视角播放终局短句，平局使用中性结算。
+
+Sound 的三段组曲提供菜单与舰队准备、市场与战后、交战与决战的主要编曲。
+本地 Stable Audio Open 1.0 两轮生成 22 条候选，选用弦乐、合成器长音、鼓组、
+铜管重击及钟音制作叠轨和短句。保留原有 9 个 OGG，优先加载新目录的同名曲目，
+旧调用 `battle` 映射到新 `border`。牌桌保留原曲。
+
+循环按 4/4 整小节剪辑，将起点之前的素材交叠到末尾，保留原小节长度。
+统一为 44.1 kHz 立体声 Vorbis。均衡、低频整理和前瞻峰值控制后，
+按整曲解码结果校正分界样本。导入时循环从 0 开始，短句不循环。
+常规交叉淡化 1.2 s，开战 0.95 s，结算 1.65 s。多次进入商店、战场、打捞时
+按八小节轮换起点。所有声部共用 Music 总线，技能压低不改玩家滑杆。
+
+### music/（早期客户端 BGM · 4 个 · 14.4 MB）
 来自 `essential_media` 里的独立 `.wem`（Custom Vorbis，2~23 分钟的真曲子）。
 `battle_*` = RMS 最高的两首（-21.1 / -23.7 dB），
 `prep_*` = 最接近 -28 dB 的两首。

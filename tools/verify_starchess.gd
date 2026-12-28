@@ -11,6 +11,7 @@ extends Node
 
 const BATTLE := "res://scenes/starchess/sc_battle.tscn"
 const LOBBY := "res://scenes/starchess/sc_lobby.tscn"
+const CARD := preload("res://scripts/starchess/sc_shop_card.gd")
 
 var _pass: int = 0
 var _fail: int = 0
@@ -42,7 +43,20 @@ func _run() -> void:
 	await _step_upgrade()
 	await _step_merge()
 	await _step_battle_round()
+	await _step_milestones()
+	await _step_combat_hand()
 	await _step_commanders()
+	# Release the looping score and persistent UI voices before closing the mixer.
+	if is_instance_valid(_scene):
+		_scene.queue_free()
+	await get_tree().process_frame
+	for player in EveUiAudio._players:
+		player.stop()
+	await _wait(.35)
+	var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	_ok(orphans == 0, "zero orphan nodes (%d)" % orphans)
+	if orphans:
+		Node.print_orphan_nodes()
 	print("RESULT passed=%d failed=%d" % [_pass, _fail])
 	get_tree().quit(1 if _fail > 0 else 0)
 
@@ -62,17 +76,6 @@ func _load(path: String) -> Node:
 	return _scene
 
 
-## 找对局场景里某个类型的节点（按名字找不到就用类型扫）
-func _find_node(root: Node, cls_name: String) -> Node:
-	for n in root.get_children():
-		if n.get_script() != null and n.get_script().get_global_name() == cls_name:
-			return n
-		var deep := _find_node(n, cls_name)
-		if deep != null:
-			return deep
-	return null
-
-
 ## ── 大厅：选指挥官 + 进对局
 func _step_lobby() -> void:
 	print("[1] 大厅：选指挥官 / 60 秒倒计时 / 可重复选")
@@ -81,13 +84,21 @@ func _step_lobby() -> void:
 	_ok(s.get("_picked") != null, "大厅有 _picked 状态")
 	_ok(s.get("_time_left") != null and float(s.get("_time_left")) > 0.0,
 			"倒计时在跑（剩余 %.1f）" % float(s.get("_time_left")))
-	# 真实点选第 2 个指挥官
-	s.call("_on_pick", 2)
+	_ok(s._choices.size() == 4 and s._picked.size() == 6,
+			"大厅展示四位指挥官和六个玩家席位")
+	var first: Rect2 = s._choices.front().get_rect()
+	var last: Rect2 = s._choices.back().get_rect()
+	_ok(first.position.x >= 0.0 and last.end.x <= s._go.position.x
+			and not last.intersects(s._go.get_rect()), "四个选择槽排布规整，避开进入对局按钮")
+	s._choices[2].pressed.emit()
 	var picked: Array = s.get("_picked")
 	_ok(int(picked[0]) == 2, "点选指挥官生效（picked[0]=%d）" % int(picked[0]))
 	# 重复选：再点同一个必须仍然合法（不排除已选）
-	s.call("_on_pick", 2)
+	s._choices[2].pressed.emit()
 	_ok(int((s.get("_picked") as Array)[0]) == 2, "指挥官允许重复选")
+	for i in range(1, 6):
+		s._ai_pick(i)
+	_ok(picked == [2,1,2,3,0,1], "五位 AI 轮转选用四位指挥官")
 
 
 ## ── 对局：买卡
@@ -95,12 +106,24 @@ func _step_battle_buy() -> void:
 	print("[2] 买卡：点商店卡 -> 能量 -3 -> 进手牌")
 	var s := await _load(BATTLE)
 	_ok(s != null, "对局场景可实例化")
-	var shop: Node = s.get("_shop_holder")
-	_ok(shop != null and shop.get_child_count() == 4,
-			"商店 4 张卡（实际 %d）" % (shop.get_child_count() if shop != null else -1))
+	var shop: Array = s.get("_deck").offers
+	var deck = s.get("_deck")
+	var hud = s._hud
+	_ok(s.commanders.size() == 6 and s.PLAYER_NAMES.size() == 6 and hud._pilots.size() == 6
+			and s.commanders[4] == s.commanders[0] and s.commanders[5] == s.commanders[1],
+			"六个战斗席位复用四位指挥官")
+	_ok(hud._hp_color(0) == hud.ACCENT and hud._hp_color(s.opponent) == hud._hp_color(5)
+			and hud._hp_color(5) != hud.ACCENT, "我方高亮，健康对手统一配色")
+	s._life[5] = 15
+	_ok(hud._hp_color(5) == hud.CRITICAL, "生命降至四分之一触发警示色")
+	s._life[5] = 60
+	_ok(deck.shop_open and deck.shop_layer.is_visible_in_tree() and deck.hand_layer.is_visible_in_tree(),
+			"整备默认展开上半屏商店，底部手牌常驻可见")
+	_ok(shop != null and shop.size() == 4,
+			"商店 4 张卡（实际 %d）" % (shop.size() if shop != null else -1))
 	var e0 := int(s.get("_energy"))
 	var hand0 := (s.get("_hand") as Array).size()
-	var card: Node = shop.get_child(0)
+	var card: Node = shop[0]
 	# ★ 真实链路：发卡片自己的信号（玩家点击走的就是这条路）
 	card.emit_signal("card_pressed", 0)
 	await _wait(0.1)
@@ -111,10 +134,14 @@ func _step_battle_buy() -> void:
 	# 能量不足时必须拒绝
 	s.set("_energy", 1)
 	var hand1 := (s.get("_hand") as Array).size()
-	if shop.get_child_count() > 1:
-		shop.get_child(1).emit_signal("card_pressed", 1)
+	if shop.size() > 1:
+		shop[1].emit_signal("card_pressed", 1)
 		await _wait(0.1)
 	_ok((s.get("_hand") as Array).size() == hand1, "能量不足时买卡被拒绝")
+	deck.toggle.pressed.emit()
+	await _wait(.55)
+	_ok(not deck.shop_open and not deck.shop_layer.is_visible_in_tree() and deck.hand[0].is_visible_in_tree()
+			and deck._received < 1., "收起商店，购买闪光抵达手牌")
 
 
 ## ── 对局：上阵
@@ -123,20 +150,21 @@ func _step_battle_deploy() -> void:
 	var s := _scene
 	var hand: Array = s.get("_hand")
 	_ok(hand.size() > 0, "手牌里有卡（%d 张）" % hand.size())
-	var holder: Node = s.get("_hand_holder")
+	var holder: Array = s.get("_deck").hand
 	var units0 := (s.get("_units") as Array).size()
 	# 注意：hand 与 _hand 是**同一个数组**（GDScript 的 Array 是引用类型），
 	# 所以上阵后 hand.size() 也会变 —— 必须在调用前记下快照值。
 	var hand_before := hand.size()
-	# 手牌 holder 里第一个是 ScShopCard
+	# 手牌区同时展示舰船与指挥官战术牌，挑选第一张常规舰船卡测试部署
 	var target: Node = null
-	for c in holder.get_children():
-		if c.get_script() != null and _is_card(c):
+	for c in holder:
+		if c.visible and c is CARD and str(c.ship.get("card_kind", "ship")) == "ship" \
+				and not bool(c.ship.get("summon", false)):
 			target = c
 			break
-	_ok(target != null, "手牌区存在可点击卡片")
+	_ok(target != null, "手牌区存在可点击舰船卡片")
 	if target != null:
-		target.emit_signal("card_pressed", 0)
+		s.play_hand_card(target.index)
 		await _wait(0.1)
 	_ok((s.get("_units") as Array).size() == units0 + 1,
 			"上阵生效（%d -> %d）" % [units0, (s.get("_units") as Array).size()])
@@ -151,7 +179,10 @@ func _step_reroll() -> void:
 	var s := _scene
 	s.set("_free_rerolls", 1)
 	s.set("_energy", 5)
-	var btn: Button = s.get("_reroll_btn")
+	s._deck.toggle.pressed.emit()
+	await _wait(.55)
+	_ok(s._deck.shop_open and s._deck.hand_layer.visible and s._deck.reroll.visible, "展开商店恢复刷新且手牌保持可见")
+	var btn: Button = s.get("_deck").reroll
 	_ok(btn != null, "刷新按钮存在")
 	btn.emit_signal("pressed")
 	await _wait(0.1)
@@ -166,15 +197,20 @@ func _step_reroll() -> void:
 func _step_upgrade() -> void:
 	print("[5] 升级：扣能量 -> 等级 +1 -> 上阵上限提高")
 	var s := _scene
+	s._energy = 28
+	_ok(s._deck._income() == 2, "接近能量上限时只显示下轮实际收入")
 	s.set("_energy", 20)
 	var lv0 := int(s.get("_level"))
 	var cap0 := int(s.call("_cap"))
-	var ubtn: Button = s.get("_upgrade_btn")
+	var ubtn: Button = s.get("_deck").upgrade
 	_ok(ubtn != null, "升级按钮存在")
 	ubtn.emit_signal("pressed")
 	await _wait(0.1)
 	_ok(int(s.get("_level")) == lv0 + 1, "升级生效（Lv%d -> Lv%d）" % [lv0, int(s.get("_level"))])
-	_ok(int(s.call("_cap")) == cap0 + 1, "上阵上限提高（%d -> %d）" % [cap0, int(s.call("_cap"))])
+	# BASE_BOARD_CAP = [5, 5, 6, 6, 7, 7]，升至 Lv3 时人口上限提高
+	ubtn.emit_signal("pressed")
+	await _wait(0.1)
+	_ok(int(s.call("_cap")) == cap0 + 1, "升至 Lv3 后上阵上限提高（%d -> %d）" % [cap0, int(s.call("_cap"))])
 
 
 ## ── 合流：同名再买一次 -> +3
@@ -187,97 +223,301 @@ func _step_merge() -> void:
 		return
 	var first: Dictionary = units[0]
 	var lv0 := int(first.get("level", 1))
-	# 直接塞一张同名进手牌，再点它
+	# 直接塞一张同名进手牌，再点它（跳过母巢，保证测试常规舰船合流）
+	for u in units:
+		if not bool(u.get("summon", false)):
+			first = u
+			lv0 = int(first.get("level", 1))
+			break
 	var hand: Array = s.get("_hand")
-	hand.append(first.duplicate())
-	s.call("_refresh_hand")
-	await _wait(0.1)
-	var holder: Node = s.get("_hand_holder")
+	var copy: Dictionary = first.duplicate()
+	copy.erase("_hand_seq")
+	copy.erase("_entry_settled")
+	hand.append(copy)
+	s.call("_refresh_all", true)
+	s._deck.toggle.pressed.emit()
+	await _wait(.55)
+	var holder: Array = s.get("_deck").hand
+	var idx_in_hand: int = s._ref_index(s.hand_cards(), copy)
 	var target: Node = null
-	for c in holder.get_children():
-		if c.get_script() != null and _is_card(c):
+	for c in holder:
+		if c.visible and c is CARD and c.index == idx_in_hand:
 			target = c
 			break
 	if target != null:
-		var idx_in_hand := hand.size() - 1
-		target.emit_signal("card_pressed", idx_in_hand)
+		s.play_hand_card(idx_in_hand)
 		await _wait(0.1)
-	var after: Dictionary = (s.get("_units") as Array)[0]
+	var after: Dictionary = first
+	for u in (s.get("_units") as Array):
+		if u.id == first.id and not bool(u.get("summon", false)):
+			after = u
+			break
 	_ok(int(after.get("level", 1)) == lv0 + 3,
 			"合流 +3 级（%d -> %d）" % [lv0, int(after.get("level", 1))])
+	var event: Dictionary = s._hud._toasts[0].back()
+	_ok(event.ship == first.id and EveShipArt.has_portrait(event.ship) and not event.has("text"),
+			"合流提示使用舰船立绘，不显示文字")
 
 
-## ── 开战：进下一回合
+func _step_milestones() -> void:
+	const ADAPTER := preload("res://scripts/starchess/sc_ship_adapter.gd")
+	const FX := preload("res://scripts/starchess/sc_level_fx.gd")
+	var game := await _load(BATTLE)
+	var deck = game._deck
+	deck.toggle.pressed.emit()
+	await _wait(.55)
+	for level in [4,10,40,100]:
+		game._seats[0].tactics.clear()
+		game._seats[0].armory.clear()
+		var base := ADAPTER.find_card("drake")
+		base.level = level-3
+		game._hand.assign([base,ADAPTER.find_card("drake")])
+		game._refresh_all()
+		game.play_hand_card(0)
+		var deploy = game._field.get_child(-1)
+		_ok(deploy is FX and deploy.level==base.level and deploy.gain==0 and deploy.milestone==0,
+				"deployment reports Lv.%d without replaying breakthroughs" % base.level)
+		game.play_hand_card(0)
+		var burst = game._field.get_child(-1)
+		await _wait(.1)
+		var expected: int = 0 if level==4 else level
+		_ok(burst is FX and burst.milestone==expected and burst.level==level and burst.gain==3
+				and burst.progress>0. and burst.ring is MeshInstance3D and burst.ring.visible,
+				"Lv.%d merge animates the correct tier and rising ring" % level)
+		game.recall(0)
+		var recalled_idx: int = game._ref_index(game.hand_cards(), game._hand.back())
+		var recalled_card = deck.hand[recalled_idx] if recalled_idx >= 0 and recalled_idx < deck.hand.size() else deck.hand[0]
+		_ok(recalled_card.ship.level==level and recalled_card.tooltip_text.contains("Lv.%d" % level),
+				"recalled Lv.%d hull retains its badge" % level)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_ok(not is_instance_valid(burst),"recall releases the Lv.%d effect" % level)
+	_ok(ADAPTER.LEVEL.breakthrough(7,13)==10 and ADAPTER.LEVEL.breakthrough(37,43)==40
+			and ADAPTER.LEVEL.breakthrough(97,103)==100 and ADAPTER.LEVEL.breakthrough(100,103)==0,
+			"crossed thresholds count once even when an upgraded copy skips the exact level")
+
+
+func _step_combat_hand() -> void:
+	var game = _scene
+	var deck = game._deck
+	game.set_process(false)
+	game._hud._toasts.clear()
+	game._round = 8
+	game._prepare_enemies()
+	var event: Dictionary = game._hud._toasts[game.opponent].back()
+	_ok(event.ship == game.enemies[0].id and EveShipArt.has_portrait(event.ship),
+			"AI 合流使用对应舰船立绘")
+	while game._hand.size() < deck.PAGE + 1:
+		game._hand.append(game.ADAPTER.find_card("osprey"))
+	game._refresh_all(true)
+	deck.start.pressed.emit()
+	await _wait(.45)
+	_ok(deck.page == 1 and deck.hand[0].index == deck.PAGE and deck.previous.is_visible_in_tree(),
+			"从手牌区开战保留当前页")
+	deck.previous.pressed.emit()
+	await _wait(.75)
+	var card = deck.hand[0]
+	var motion := InputEventMouseMotion.new()
+	motion.position = card.get_global_rect().get_center()
+	motion.global_position = motion.position
+	get_viewport().push_input(motion, true)
+	await _wait(.28)
+	_ok(card.read_only and card.lift > .9 and card.tooltip_text.contains("幼龙级"),
+			"战斗中可翻页并悬停查看手牌")
+	game._deck.show_result()
+	await _wait(.25)
+	_ok(card.get_global_rect().end.y < game._field.get_global_transform().origin.y
+			+ 975. * game._field.get_global_transform().get_scale().y, "手牌避开结算文字")
+	game.finish_battle()
+
+
+func _drag(field, idx: int, cell: Vector2i) -> void:
+	var start: Vector2 = field.get_global_transform() * field._bounds(idx, false).get_center() \
+			if idx >= 0 else _scene._deck.hand[0].get_global_rect().get_center()
+	var end: Vector2 = field.arena.world_to_screen(field.arena.board_cell_to_meters(cell.x, cell.y))
+	var button := InputEventMouseButton.new()
+	button.position = start
+	button.global_position = start
+	button.button_index = MOUSE_BUTTON_LEFT
+	button.pressed = true
+	get_viewport().push_input(button, true)
+	for point in [start.lerp(end, .3), end]:
+		var motion := InputEventMouseMotion.new()
+		motion.position = point
+		motion.global_position = point
+		motion.relative = point - start
+		motion.screen_relative = motion.relative
+		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+		get_viewport().push_input(motion, true)
+		start = point
+	button = button.duplicate()
+	button.position = end
+	button.global_position = end
+	button.pressed = false
+	get_viewport().push_input(button, true)
+
+
 func _step_battle_round() -> void:
-	print("[7] 开战：结算 -> 下一回合 -> 能量回复")
-	var s := _scene
-	var r0 := int(s.get("_round"))
-	s.set("_energy", 0)
-	s.set("_units", [])
-	# 找开战按钮（accent 那个）
-	var go: Button = null
-	for n in _all_buttons(s):
-		if "开战" in n.text:
-			go = n
-			break
-	_ok(go != null, "开战按钮存在")
-	if go == null:
-		return
-	go.emit_signal("pressed")
-	await _wait(0.3)
-	# 战力为 0 会掉血；回合要么推进要么进结算
-	var r1 := int(s.get("_round"))
-	var life0 := int((s.get("_life") as Array)[0])
-	_ok(r1 == r0 + 1 or life0 < 60,
-			"开战有结果（回合 %d -> %d，血量 %d）" % [r0, r1, life0])
-	# 回合推进时：能量必须回复、免费刷新必须重置（否则玩家第 2 回合会卡住）
-	if r1 == r0 + 1:
-		_ok(int(s.get("_energy")) == 6,
-				"下一回合能量回复到 6（实际 %d）" % int(s.get("_energy")))
-		_ok(int(s.get("_free_rerolls")) == 1,
-				"下一回合免费刷新重置（实际 %d）" % int(s.get("_free_rerolls")))
+	const ADAPTER := preload("res://scripts/starchess/sc_ship_adapter.gd")
+	var game = _scene
+	var arena: EveBattleArena = game.arena
+	var field = game._field
+	_ok(arena.board.visible and arena.background.composition != null and arena.camera.current
+			and game._score.stats().music_current == "prep", "3D deployment, seeded sky, camera and prep music")
+	_ok(int(field.allies[0].get_meta(ADAPTER.LEVEL.META, 1)) == 4 and field.hostiles.size() == game.enemies.size(),
+			"merged fleet and opponent staged")
+	var own := arena.get_ship_visual(field.allies[0].id) as EveShipVisual
+	var foe := arena.get_ship_visual(field.hostiles[0].id) as EveShipVisual
+	_ok(own.model_root and foe.model_root and own.team_ring != null and foe.team_ring != null
+			and own.team_ring.material_override.get_shader_parameter("tint") !=
+			foe.team_ring.material_override.get_shader_parameter("tint"), "real models and distinct team rings")
+	game._support_minimized = true
+	game._sync_rail()
+	await get_tree().process_frame
+	var target := Vector2i(8, 6)
+	if game._units[0].cell == target:
+		target = Vector2i(8, 5)
+	_drag(field, 0, target)
+	_ok(game._units[0].cell == target and own.position == arena.board.cell_center(target.x, target.y),
+			"pointer drag repositions hull")
+	_drag(field, 0, Vector2i(3, 5))
+	_ok(game._units[0].cell == target and own.position == arena.board.cell_center(target.x, target.y),
+			"cannot deploy into enemy ranks")
+	game._seats[0].tactics.clear()
+	game._seats[0].armory.clear()
+	game._hand.assign([ADAPTER.find_card("drake")])
+	game._refresh_all()
+	_drag(field, -1, Vector2i(8, 3))
+	_ok(game._hand.is_empty() and game._units.size() == 2 and game._units[1].cell == Vector2i(8, 3),
+			"hand drag deploys on selected 3D cell")
+	for key in ["osprey", "megathron", "typhoon", "raven", "rokh"]:
+		if game._units.size() < game._cap():
+			game._hand.append(ADAPTER.find_card(key))
+			game._on_deploy(0)
+	game._hand.append(ADAPTER.find_card("caracal"))
+	game._on_deploy(0)
+	_ok(field.allies.size() == game._cap() and game._hand.size() == 1, "full board rejects overflow")
+	var second: Vector2i = game._units[1].cell
+	_drag(field, 0, second)
+	_ok(game._units[0].cell == second and game._units[1].cell == target, "occupied cells swap")
+	game.set_process(false)
+	game._energy = 0
+	var seat: int = game.opponent
+	game._deck.toggle.pressed.emit()
+	game._deck.start.pressed.emit()
+	await _wait(.4)
+	var sim: EveBattleSimulator = game._sim
+	var deck = game._deck
+	_ok(game.fighting and not deck.shop_open and sim is EveBattleSimulator and arena.unit_hud.combat
+			and game._score.stats().music_current == "border", "开战 runs live simulator, HUD and combat score")
+	var reserve = deck.hand[0]
+	_ok(reserve.is_visible_in_tree() and not deck.shop_layer.visible and not deck.start.visible
+			and not deck.upgrade.visible and not deck.toggle.visible and not deck.fleet.visible
+			and reserve.get_mouse_filter_with_override() == Control.MOUSE_FILTER_STOP
+			and reserve.tooltip_text.contains(game._hand[0].name) and not reserve.tooltip_text.contains("拖入"),
+			"战斗中保留可查看的手牌，隐藏整备控件")
+	var held: Array = game._hand.duplicate(true)
+	_drag(field, -1, Vector2i(8, 4))
+	reserve.card_pressed.emit(0)
+	_ok(game._hand == held and reserve._press == Vector2.INF and not deck.sale_zone.visible
+			and field._preview == -1, "战斗中不可拖动、部署或拆解手牌")
+	var meters := arena.unit_hud.rows
+	var ally_lv := int(field.allies[0].get_meta(ADAPTER.LEVEL.META, 1))
+	var foe_lv := int(field.hostiles[0].get_meta(ADAPTER.LEVEL.META, 1))
+	_ok(ally_lv >= 4
+			and int(meters.get(field.allies[0].id,{}).get(&"state",{}).get("level", 0)) == ally_lv
+			and int(meters.get(field.hostiles[0].id,{}).get(&"state",{}).get("level", 0)) == foe_lv,
+			"combat carries both fleets' actual levels through the HUD reset")
+	_ok(sim.ships[0].body.position == arena.board_cell_to_meters(second.x, second.y),
+			"combat starts from the player's actual formation")
+	game._process(.1)
+	_ok(sim.tick == 0, "combat holds engagement while opening banner and pre-combat intro finish")
+	game._banner.age = game.BANNER.DURATION
+	game._process(game.COMBAT_INTRO_HOLD)
+	game._process(.1)
+	_ok(sim.tick == 3 and not field.speed.visible and is_equal_approx(game.speed, 1.0),
+			"1x fixed clock advances cleanly with retired 2x speed control hidden")
+	var saw_skill := false
+	var saw_death := false
+	var saw_healing := false
+	while not sim.finished and sim.elapsed < 50.:
+		game._process(.05)
+		saw_skill = saw_skill or not arena.battle_fx.live_skills.is_empty()
+		for ship in sim.ships:
+			if not ship.alive:
+				saw_death = true
+				var visual := arena.get_ship_visual(ship.id) as EveShipVisual
+				if visual.team_ring.is_visible_in_tree():
+					_ok(false, "dead ship has a ring")
+					return
+			if ship.team == 0 and ship.repaired_total > 0.:
+				saw_healing = game.damage[ship.id].healed == ship.repaired_total
+		if sim.tick % 30 == 0:
+			await get_tree().process_frame
+	_ok(saw_skill and game._score.skills.stats.requested > 0 and game._score.skills.stats.missing == 0,
+			"live casts spawn effects and request V4 audio")
+	_ok(game.damage.values().any(func(r): return r.total > 0 and r.taken > 0),
+			"live damage, tanking and repair telemetry")
+	var live := sim.ships.filter(func(s): return s.alive and s.team == 0).size()
+	_ok(sim.finished and live > 0 and game._life[seat] == 60
+			and (field._launches.is_empty() or field._destination == field.probe_screen_point(seat)
+				or field._destination == game._hud.portrait_point(seat)),
+			"each survivor fires at the matched target before HP changes")
+	game._process(field.CONTACT)
+	_ok(saw_death and sim.finished and sim.winner_team == 0 and game._life[0] == 60 and game._life[seat] == 60-3-live
+			and field._launches.is_empty() and game._hud._struck == seat,
+			"simulated win damages the matched commander and removes wreck rings")
+	game._process(game.RESULT_TIME)
+	_ok(game._life[seat] == 60-3-live and arena.unit_hud.kills.is_empty(), "damage committed once and kills reset")
+	_ok(game._round == 2 and game._energy == 6 and game._free_rerolls == 1 and game._sim == null
+			and arena.board.visible and game._units[0].cell == second, "next prep restores formation, energy and reroll")
+	_ok(deck.start.visible and not reserve.read_only and is_equal_approx(deck.hand_layer.scale.x, deck.HAND_SCALE),
+			"下一轮重新启用商店和手牌操作")
+	while not game._units.is_empty():
+		game.recall(0)
+	game._process(game.PREP_TIME)
+	game._banner.age = game.BANNER.DURATION
+	game._process(game.COMBAT_INTRO_HOLD)
+	game._process(.1)
+	var incoming: int = field._launches.size()
+	_ok(incoming > 0 and field._destination == game._hud.portrait_point(0) and game._life[0] == 60,
+			"enemy volley targets the player")
+	game.finish_battle()
+	_ok(game._round == 3 and game._life[0] == 60-3-incoming and field._launches.is_empty(),
+			"skip during incoming volley commits loss once")
+	game._on_deploy(0)
+	game._on_battle()
+	game.finish_battle()
+	var desk = game._desk
+	_ok(game._round == 4 and desk != null and arena.background.visible and not arena.unit_hud.visible,
+			"natural milestone over the same sky")
+	_ok(desk.book.seats.size() == 6 and not deck.visible, "六位玩家均进入拍卖，拍卖期间收起手牌")
+	desk.auto_tick = false
+	desk.book.seats[0].coin = 99
+	for s_i in range(1, desk.book.seats.size()):
+		desk.book.seats[s_i].coin = 0
+	desk.book.bid(0, 0)
+	desk.book.tick(30.)
+	var prize: Dictionary = game._hand.back()
+	await _wait(.35)
+	desk.resume.pressed.emit()
+	await _wait(.15)
+	game._on_deploy(game._hand.size() - 1)
+	game._on_battle()
+	var winner_ships: Array = field.allies.filter(func(ship): return ship.ship_key == prize.id)
+	var winner_ship: EveShip = winner_ships.front() if not winner_ships.is_empty() else null
+	_ok(prize.has("module_power") and int(prize.module_power) > 0 and winner_ship != null
+			and winner_ship.dmg_shield > float(prize.module_power) and game._sim.ships.has(winner_ship),
+			"auction hull and module enter the following simulator")
+	game.finish_battle()
 
-	# ★ 反向断言：上阵已满时必须拒绝，⛔ 不能静默吞掉
-	var s2 := await _load(BATTLE)
-	s2.set("_level", 1)
-	var cap := int(s2.call("_cap"))
-	var fill: Array = []
-	for i in range(cap):
-		fill.append({"id": "x%d" % i, "name": "占位%d" % i, "level": 1, "atk": 1})
-	s2.set("_units", fill)
-	var overflow: Dictionary = {"id": "y", "name": "溢出舰", "level": 1, "atk": 1}
-	(s2.get("_hand") as Array).append(overflow)
-	var units_before := (s2.get("_units") as Array).size()
-	s2.call("_on_deploy", (s2.get("_hand") as Array).size() - 1)
-	_ok((s2.get("_units") as Array).size() == units_before,
-			"上阵已满时拒绝上阵（上限 %d）" % cap)
-
-
-func _all_buttons(root: Node) -> Array:
-	var out: Array = []
-	for n in root.get_children():
-		if n is Button:
-			out.append(n)
-		out.append_array(_all_buttons(n))
-	return out
-## 判断是不是商店卡 —— ⚠️ 不要用 get_global_name()。
-## 星舰模块**刻意不写 class_name**（全局类表在引擎启动时读，会让老客户端解析失败），
-## 所以 get_global_name() 返回空串。改按脚本资源路径判断。
-const CARD_PATH := "res://scripts/starchess/sc_shop_card.gd"
-
-
-func _is_card(n: Node) -> bool:
-	var sc: Script = n.get_script()
-	if sc == null:
-		return false
-	return String(sc.resource_path) == CARD_PATH
 
 ## ── 指挥官表：必须在 scripts/ 下，不能依赖 data/（data 有 .gdignore 不进包）
 func _step_commanders() -> void:
-	print("[8] 指挥官表：6 条 / 字段齐全 / 不依赖 data/")
+	print("[8] 指挥官表：4 条 / 字段齐全 / 不依赖 data/")
 	const CMD := preload("res://scripts/starchess/sc_commanders.gd")
 	var rows: Array = CMD.all()
-	_ok(rows.size() == 6, "指挥官 6 条（实际 %d）" % rows.size())
+	_ok(rows.size() == 4, "指挥官 4 条（实际 %d）" % rows.size())
 	_ok(CMD.validate().is_empty(), "指挥官表自检通过（%s）" % str(CMD.validate()))
 	# ★ 锁死坑：这张表必须**不在** data/ 下
 	var path := String((CMD as Script).resource_path)

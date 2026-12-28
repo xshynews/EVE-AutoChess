@@ -19,11 +19,30 @@ class_name EveShipVisual
 ##   - _build_hull() 改为分流：有模型走 _build_hull_model()，否则 _build_hull_boxes()
 ##   - 新增 _build_hull_model()：按 max_dim_m 归一化缩放 + 长轴对齐到 +Z
 ##   - 新增常量 HULL_REF_LENGTH / MODEL_YAW_FIX
-##   - 血条 / 标签 / 姿态 / 朝向跟随 等外层逻辑一行未动
 
 var ship: EveShip = null
 var hull_root: Node3D = null
 var label_root: Node3D = null
+var team_ring: MeshInstance3D
+var ring_radius := 0.
+var contact_offset := Vector3.ZERO
+var contact_velocity := Vector3.ZERO
+const TEAM_RING := preload("res://scripts/visual/space/team_ring.gdshader")
+const LEVEL := preload("res://scripts/ui/eve_level_badge.gd")
+const HULL_RING_PATHS := [
+	"res://assets/ui/hull_rings/ring_0.png",
+	"res://assets/ui/hull_rings/ring_1.png",
+	"res://assets/ui/hull_rings/ring_2.png",
+	"res://assets/ui/hull_rings/ring_3.png",
+	"res://assets/ui/hull_rings/ring_4.png",
+]
+static var _hull_ring_textures: Array[Texture2D] = []
+const EMPIRE_INK := {
+	EveShip.Faction.CALDARI: Color("bfd8ec"),
+	EveShip.Faction.AMARR: Color("ebdcb8"),
+	EveShip.Faction.GALLENTE: Color("b8dfd0"),
+	EveShip.Faction.MINMATAR: Color("e4bfb0"),
+}
 ## 舰体模型根（`Model_<key>`）—— 只给 `hull_world_aabb()` 用。
 ## ⚠️ 别拿 `hull_root` 代替它：`hull_root` 下还挂着护盾特效与喷口，
 ##    量出来的包围盒会把护盾椭球算进去（比船体大一圈，见 2026-11-07 实测）。
@@ -42,39 +61,9 @@ func apply_skin(skin: Variant) -> bool:
 		return true
 	return ctrl.apply_skin_id(String(skin))
 
-var _shield_bar: MeshInstance3D = null
-var _armor_bar: MeshInstance3D = null
-var _hull_bar: MeshInstance3D = null
-var _name_label: Label3D = null
-var _stance_label: Label3D = null
-const HEALTH_BAR_SHADER := preload("res://scripts/visual/fx_health_bar.gdshader")
-const ELECTRONIC_STATUS_SHADER := preload("res://scripts/visual/fx_electronic_status.gdshader")
-var _electronic_badges: Array[MeshInstance3D] = []
-var _electronic_active := false
 var feedback_managed := false
-var _bar_feedback: Dictionary = {}
-## 敌我识别（2026-10-27）
-##   方案 D：血条外框染阵营色 + 名字前 ▲/◆ 徽标
-##   方案 B：名牌底板（半透明深色托住名字）+ 左侧阵营色条
-## 两个方案都实装了，用 team_id_mode 切换对比。
-var _team_frame: MeshInstance3D = null
-var _team_frame_mat: ShaderMaterial = null
-var _name_plate: MeshInstance3D = null
-var _name_stripe: MeshInstance3D = null
-## 敌我识别模式：0 = 关 · 1 = 方案D · 2 = 方案B
-var team_id_mode := 1
-
-## ── 敌我识别配色（方案 D）─────────────────────────────────
-## ★ 2026-10-27 用户：「颜色不是很喜欢，去掉荧光色」。
-##   原来那组是 (0.35,0.95,1.00) 青 / (1.00,0.32,0.26) 红 ——
-##   饱和度和明度都顶到格，在暗星空上像霓虹灯，久看刺眼。
-##   现在换成**低饱和金属色**：钢蓝 / 砖红，压暗但保留足够对比度。
-##
-## 双编码仍然保留：色相 + 明度都错开。红蓝在色盲视角下可能同亮度，
-## 所以敌方的红更暗、我方的蓝更亮，不靠单一通道判断。
-const TEAM_OWN := Color(0.44, 0.64, 0.80)      ## 我方：钢蓝
-const TEAM_FOE := Color(0.78, 0.40, 0.33)      ## 敌方：砖红
-
+var ew_suppression := 0.0
+var ew_jam_remaining := 0.0
 var _last_pos: Vector3 = Vector3.ZERO
 var _visual_scale: float = 1.0
 
@@ -100,6 +89,20 @@ var _has_align := false
 ##
 ## 由 EveBattleArena.set_ships_board_mode() 统一驱动（别在别处直接改）。
 var board_mode := false
+var _rest_rotation := Quaternion.IDENTITY
+var _engine: MeshInstance3D
+var _stern := Vector3.ZERO
+var _breath := 0.
+var _lift := 0.
+var _attention := 0.
+var _landing_age := 1.
+var _drop_height := 0.
+var _travel := Vector3.ZERO
+var _travel_time := 0.
+var live_combat := false:
+	set(value):
+		live_combat = value
+		if not board_mode: _apply_scale()
 
 ## 米 → 世界单位 的换算系数。
 ## ⚠️ 仿真层(body.position)用的是【米】，Node3D 用的是【世界单位】。
@@ -151,13 +154,6 @@ const MODEL_YAW_FIX := -PI / 2.0
 ##     2.0   -> 又偏大，船体互相遮挡并溢出画幅边缘
 const VISUAL_EXAGGERATION := 1.20
 
-## 血条 / 文字 的独立缩放系数
-##
-## 与 VISUAL_EXAGGERATION 解耦的理由：血条和文字是「信息层」，
-## 它的尺寸要跟着「船在屏幕上的大小」走，而不是跟着船体放大倍数走。
-## 取 1.0 时，血条宽度 ≈ 1.3 x 吨位系数，约为巡洋舰船长的 1/4 —— 恰到好处。
-const BAR_SCALE := 1.0
-
 ## ── 布阵态放大倍率（用户 2026-09-20 要求）────────────────────────
 ##
 ## 原话：「现在舰船在棋盘上太小了，给我放大三倍看看，最小也要放大两倍」。
@@ -190,13 +186,6 @@ const BAR_SCALE := 1.0
 ##    若要「绝不跨格」，上限是 2.0（0.77 格）。改这一个数即可；
 ##    ⛔ 但别改成「按船大小钳制倍率」—— 那会破坏吨位可比性（2026-09-28 定案）。
 const BOARD_EXAGGERATION := 3.0
-
-## 血条与标签悬浮在船体上方的基准高度（本地空间，会再乘 label_root.scale）
-const LABEL_HEIGHT := 0.95
-
-## 血条基准宽度（本地空间，会再乘 label_root.scale）
-## ⚠️ 修改后必须同步 _set_bar() 里的左对齐补偿 —— 两处用的是同一个常量。
-const BAR_WIDTH := 1.60
 
 ## ── 朝向跟随（红线 46 → 45 轮改为「朝目标优先」）─────────────────
 ##
@@ -265,19 +254,8 @@ func setup(p_ship: EveShip) -> void:
 	label_root = Node3D.new()
 	label_root.name = "Labels"
 	add_child(label_root)
-	# ★ 2026-10-27（用户：「血条堆叠」）：标签层**脱离船体旋转**。
-	#   理由见 `_sync_label_transform()`；不设 top_level 的话，
-	#   屏幕空间的垂直避让偏移会跟着船体的俯仰/滚转一起歪。
+	# Keep an empty, unrotated anchor for preview visibility and inspection.
 	label_root.top_level = true
-	_build_bars()
-	_build_labels()
-	# 敌我识别（必须在 _build_labels 之后：要改它刚建好的标签颜色）
-	_build_team_id()
-	# 指挥层标记（2026-10-27）：谁领头 / 谁被集火
-	_build_command_badges()
-
-	# 船体与信息层的缩放。两种态的差异见 BOARD_EXAGGERATION 的说明，
-	# 实现在 _apply_scale() 里（切换布阵态时也要走同一条路径，别抄第二份）。
 	_apply_scale()
 	_prepare_fx_surfaces()
 	_prepare_authored_fx_sites()
@@ -291,48 +269,187 @@ func setup(p_ship: EveShip) -> void:
 	_fx_hull_bounds()
 	_ensure_shield_fx()
 
-	# ★ 2026-10-27：先跑一次血量/标签判定 —— 否则布阵态的满血船会带着
-	#   「默认可见」的三条满血条出场（血条现在只在关键船 / 受伤船显示）。
-	_update_bars()
-
 
 ## 切换「布阵态」—— 棋盘显形/隐藏时由 arena 广播下来。
 ##
 ## 幂等：重复设同值不会重复乘（这里每次都是**按基准重算**，不是累乘）。
-func set_board_mode(on: bool) -> void:
+func set_board_mode(on: bool, length_limit := INF, launch := false) -> void:
 	if board_mode == on:
 		return
+	var before := hull_root.transform if launch else Transform3D.IDENTITY
+	var radius := ring_radius
 	board_mode = on
-	_apply_scale()
-	# ★ 2026-10-27：布阵态不做屏幕避让（格子布局本来就分得开），
-	#   ⇒ 进布阵时把避让偏移与降透明度归零，避免残留上一场的位置。
+	_apply_scale(length_limit)
+	if team_ring and ship.has_meta(LEVEL.META):
+		if on and not _engine:
+			_stage_engine()
+		elif not on and _engine:
+			_leave_formation(before, radius, launch)
+	# 进入布阵时重置预览锚点。实战标签由屏幕空间 HUD 排版。
 	if on:
 		_label_offset = 0.0
 		_label_offset_want = 0.0
-		_label_dim = 1.0
-		_label_dim_want = 1.0
-		_apply_label_dim()
 		_sync_label_transform()
 
 
-## 把基准缩放写进 hull_root / label_root。
+## Keep the idle light on the actual stern, including asymmetric hulls.
+func _stage_engine() -> void:
+	_rest_rotation = hull_root.quaternion
+	_breath = fposmod(ship.id * 2.4, TAU)
+	if _hud_points.is_empty():
+		_prepare_hud_points()
+	var aft := -(hull_root.global_basis.inverse() * fx_basis_world().x).normalized()
+	var stern := _hud_points[0]
+	for sample in _hud_points:
+		if sample.dot(aft) > stern.dot(aft):
+			stern = sample
+	var light := ShaderMaterial.new()
+	light.shader = preload("res://scripts/visual/fx_combat_burst.gdshader")
+	light.set_shader_parameter("tint", Color("53cbff"))
+	_engine = MeshInstance3D.new()
+	_engine.mesh = QuadMesh.new()
+	_engine.material_override = light
+	_engine.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_stern = stern + aft * .025
+	# Only actual hull meshes belong in the destruction and skill snapshots.
+	add_child(_engine)
+	_sync_engine(.65)
+
+
+func _sync_engine(energy: float) -> void:
+	_engine.position = hull_root.transform * _stern
+	_engine.scale = Vector3.ONE * .68 * hull_root.scale.x
+	_engine.material_override.set_shader_parameter("energy", energy)
+
+
+func settle_formation(from_hand: bool, offset_cells: Vector3) -> float:
+	_travel = offset_cells
+	_travel_time = 0. if _travel.is_zero_approx() else .14 + .024 * _travel.length()
+	_landing_age = -_travel_time / .47
+	_drop_height = .23 if from_hand else _lift * .25
+	_lift = 0.
+	return _travel_time + .12
+
+
+## Star Chess only. The body, picking anchor and emblem stay on the deck.
+func advance_formation(delta: float, cell: float, picked: bool, focused: bool) -> void:
+	if not board_mode or not _engine:
+		return
+	_breath = fposmod(_breath + delta * (1.18 + .06 * (ship.id % 7)), TAU)
+	if picked:
+		_landing_age = 1.
+	_lift = lerpf(_lift, float(picked), 1. - exp(-delta * 17.))
+	_landing_age = minf(1., _landing_age + delta / .47)
+	var glide := smoothstep(0., maxf(.001, _travel_time), -_landing_age * .47)
+	var descent := 1. - smoothstep(0., .33, _landing_age)
+	var contact := maxf(0., _landing_age - .33)
+	var cushion := -.056 * sin(contact * 18.) * exp(-contact * 5.6) * (1. - _landing_age)
+	var altitude := .013 * sin(_breath) + .25 * _lift + _drop_height * descent + cushion
+	altitude += .52 * sin(PI * glide)
+	var pitch := .009 * cos(_breath) + .094 * (_lift + _drop_height * 4. * descent) + .72 * cushion
+	var local_right := basis.inverse() * ship.body.aim_dir.cross(Vector3.UP)
+	hull_root.position = basis.inverse() * (Vector3.UP * altitude + _travel * glide) * cell
+	hull_root.quaternion = Quaternion(local_right.normalized(), pitch) * _rest_rotation
+	_sync_engine(.73 + .21 * sin(_breath) + .48 * _lift)
+	_attention = move_toward(_attention, float(focused or picked), delta * 7.)
+	var pulse := exp(-pow((_landing_age - .36) / .14, 2.))
+	team_ring.material_override.set_shader_parameter("attention", maxf(pulse, _attention))
+
+
+func _leave_formation(before: Transform3D, radius: float, launch: bool) -> void:
+	var end_scale := hull_root.scale.x
+	var end_radius := ring_radius
+	var rest := Transform3D(Basis(_rest_rotation).scaled(Vector3.ONE * end_scale), Vector3.ZERO)
+	var engine_light: ShaderMaterial = _engine.material_override
+	var energy: float = engine_light.get_shader_parameter("energy")
+	var blend := func(t: float):
+		if is_queued_for_deletion():
+			return
+		hull_root.transform = before.interpolate_with(rest, t)
+		ring_radius = lerpf(radius, end_radius, t)
+		team_ring.material_override.set_shader_parameter("expansion", ring_radius / end_radius)
+		team_ring.material_override.set_shader_parameter("attention", _attention * (1. - t))
+		_sync_engine(energy * (1. - t))
+	if launch:
+		blend.call(0.)
+		var flight := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		flight.tween_method(blend, 0., 1., .68)
+		flight.tween_callback(_engine.hide)
+	else:
+		blend.call(1.)
+		_engine.hide()
+
+
+func add_team_ring() -> void:
+	# Only arena ships get a marker. Keep it outside the hull's hit tests and wreck snapshot.
+	team_ring = MeshInstance3D.new()
+	team_ring.name = "TeamRing"
+	team_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	team_ring.mesh = PlaneMesh.new()
+	var material := ShaderMaterial.new()
+	material.shader = TEAM_RING
+	material.render_priority = -48
+	if ship.has_meta(LEVEL.META):
+		team_ring.visible = false
+		# EveBoard._process only paints passive hover and occupancy brackets.
+		# Drag targeting uses highlight() independently and remains active.
+		var board := get_node_or_null("../../Board") as EveBoard
+		if board:
+			board.set_process(false)
+		_set_empire_ring(material)
+	else:
+		material.set_shader_parameter("tint", Color("42b6ed") if ship.team == 0 else Color("ed5264"))
+	team_ring.material_override = material
+	add_child(team_ring)
+	_apply_scale()
+
+
+func _set_empire_ring(material: ShaderMaterial) -> void:
+	var ink: Color = EMPIRE_INK.get(ship.faction, ship.faction_color())
+	# Merges lift the value slightly without changing the empire hue.
+	material.set_shader_parameter("tint", ink.darkened(.055 * (3 - ship.star)))
+	material.set_shader_parameter("hull_class", ship.ship_class)
+	var tex := _hull_ring_texture(ship.ship_class)
+	if tex:
+		material.set_shader_parameter("emblem_tex", tex)
+		material.set_shader_parameter("use_emblem", true)
+
+
+static func _hull_ring_texture(cls: int) -> Texture2D:
+	if _hull_ring_textures.is_empty():
+		for path in HULL_RING_PATHS:
+			var img := Image.load_from_file(ProjectSettings.globalize_path(path))
+			_hull_ring_textures.append(ImageTexture.create_from_image(img) if img else null)
+	var idx := clampi(cls, 0, _hull_ring_textures.size() - 1)
+	return _hull_ring_textures[idx] if idx >= 0 else null
+
+
+## 把基准缩放写进 hull_root。
 ##
 ## ⚠️ 一律「按基准重算」而不是「乘一个增量」——
 ##    累乘的写法在「连续开关两次」后就会漂到 9 倍，
 ##    而且不会报错，只会表现为「船莫名其妙变巨了」。
-func _apply_scale() -> void:
+func _apply_scale(length_limit := INF) -> void:
 	if hull_root == null:
 		return
-	var mul := BOARD_EXAGGERATION if board_mode else 1.0
-	hull_root.scale = Vector3.ONE * (_visual_scale * VISUAL_EXAGGERATION * mul)
-	# ⚠️ label_root 用独立的 BAR_SCALE，不与船体共用系数。
-	#    原因：船体被放大了 VISUAL_EXAGGERATION 倍，
-	#    如果血条只乘 _visual_scale，血条相对船体就会显得越来越短、
-	#    最后缩成船肚子上的一条小杠（实测过：船变大后血条反而看不懂）。
-	#    但也不能乘满 VISUAL_EXAGGERATION，否则标签会盖住半个战场。
-	#    布阵态跟着乘 mul：那时玩家在「看清这一艘」，信息层放大是收益。
-	if label_root != null:
-		label_root.scale = Vector3.ONE * (_visual_scale * BAR_SCALE * mul)
+	# Keep simulation distances and attachment sockets fixed. Reserve a
+	# little extra room inside the cell for the ring and contact effects.
+	var mul := BOARD_EXAGGERATION if board_mode else (.84 if live_combat else 1.)
+	hull_root.scale = Vector3.ONE * minf(_visual_scale * VISUAL_EXAGGERATION * mul, length_limit / HULL_REF_LENGTH)
+	if team_ring:
+		var length := HULL_REF_LENGTH * hull_root.scale.x
+		var limit := (4.2 + .32 * ship.cost) if board_mode else (3.1 + .26 * ship.cost)
+		if board_mode and ship.has_meta(LEVEL.META):
+			limit = minf(limit, .90 * EveShipDatabase.CELL_METERS / METERS_PER_UNIT)
+		var diameter := clampf(length * .95 + .85, 2.0, limit)
+		ring_radius = diameter * .5
+		var mat := team_ring.material_override as ShaderMaterial
+		if mat and mat.get_shader_parameter("use_emblem") == true:
+			(team_ring.mesh as PlaneMesh).size = Vector2.ONE * (diameter * 0.92)
+			mat.set_shader_parameter("combat_fade", 1.0 if board_mode else 0.0)
+			team_ring.visible = false
+		else:
+			(team_ring.mesh as PlaneMesh).size = Vector2.ONE * diameter / .78
 
 
 ## 船体在**世界空间**的包围盒 —— 「玩家眼睛看到的那个轮廓」。
@@ -1188,121 +1305,6 @@ func _build_engines() -> void:
 	hull_root.add_child(omni)
 
 
-# ------------------------------------------------------------------ 敌我识别
-
-## 敌我识别 · 方案 D：血条外框染色 + 名字前阵营徽标。
-##
-## 为什么不用船底环（方案 A，用户否了）：多一层地面元素会让混战画面变忙，
-## 而且船体翻滚时还要额外处理环的水平保持。方案 D 全部挂在 label_root 上，
-## 跟随已有的 billboard 逻辑，一行同步代码都不用加。
-func _build_team_id() -> void:
-	if team_id_mode <= 0:
-		return
-	var mine := ship == null or ship.team == 0
-	var col: Color = TEAM_OWN if mine else TEAM_FOE
-
-	# ② 名字前加阵营徽标：▲ 我方 / ◆ 敌方
-	#    ⚠️ 字形已核实：msyh / msyhbd / simsun 都有 U+25B2 与 U+25C6。
-	#    ⚠️ 用「前缀 + 同色」而不是单独一个 Label3D：多一个节点就要多管一份
-	#       位置同步，而 Label3D 的 billboard 是自带的，拆开反而容易错位。
-	if _name_label != null:
-		var mark := "\u25B2 " if mine else "\u25C6 "
-		if not _name_label.text.begins_with(mark):
-			_name_label.text = mark + _name_label.text
-		_name_label.modulate = col
-		_name_label.outline_modulate = Color(0.10, 0.02, 0.02, 0.92) if not mine \
-				else Color(0.01, 0.06, 0.09, 0.92)
-
-	if team_id_mode >= 2:
-		_build_name_plate(col)
-
-	# ① 血条外框：一个略大的空心矩形，染阵营色
-	#    ⚠️ 用 QuadMesh 画「边框」而不是四个细长条：一个节点、一次绘制，
-	#       且能跟着 label_root 一起 billboard / 缩放。
-	var fm := ShaderMaterial.new()
-	fm.shader=HEALTH_BAR_SHADER
-	fm.set_shader_parameter("tint",col)
-	fm.set_shader_parameter("frame_only",true)
-	fm.set_shader_parameter("opacity",0.85)
-	fm.render_priority=-1
-	_team_frame_mat = fm
-	var fq := QuadMesh.new()
-	fq.size = Vector2(BAR_WIDTH + 0.12, 0.51)
-	_team_frame = MeshInstance3D.new()
-	_team_frame.name = "TeamFrame"
-	_team_frame.mesh = fq
-	_team_frame.material_override = fm
-	_team_frame.position = Vector3(0, LABEL_HEIGHT + 0.05, -0.001)
-	label_root.add_child(_team_frame)
-
-
-## 方案 B：名牌底板 + 左侧阵营色条。
-##
-## ══════════════════════════════════════════════════════════════════
-##  三个必须处理的坑
-## ══════════════════════════════════════════════════════════════════
-##  ① **绘制顺序**：底板必须画在文字下面。文字 Label3D 的 `no_depth_test`
-##     是 true（永远不被船体挡住），所以不能靠深度分层 —— 改用
-##     `render_priority`：透明物体验完 priority 再比距离，
-##     给底板 -1 就保证它先画、文字后画覆盖上去。
-##  ② **底板宽度**：Label3D 不报告文字像素宽，只能估算。
-##     口径 = 字符数 x 字号 x pixel_size（中文近似方块字，1 字 ≈ 1 字号宽），
-##     再加固定余量给描边和徽标。估窄了会露馅，所以往宽给。
-##  ③ **别让底板吃输入**：它是 MeshInstance3D，本来就不参与 GUI 命中，
-##     但 `no_depth_test = true` 会让它画到船前面去 —— 看着像一层雾。
-func _build_name_plate(col: Color) -> void:
-	if _name_label == null:
-		return
-	# ② 估算文字宽：字符数 x 字号(32) x pixel_size(0.010) = 0.32/字
-	var chars := _name_label.text.length()
-	var tw := float(chars) * 0.32 + 0.34
-	var th := 0.46
-	var cy := 1.65
-
-	# 底板
-	var pm := StandardMaterial3D.new()
-	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	pm.albedo_color = Color(0.055, 0.075, 0.105, 0.72)
-	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	pm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	pm.billboard_keep_scale = true
-	pm.disable_fog = true
-	pm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	pm.render_priority = -1        ## ① 先画，好让文字盖上来
-	pm.no_depth_test = false
-	var pq := QuadMesh.new()
-	pq.size = Vector2(tw, th)
-	_name_plate = MeshInstance3D.new()
-	_name_plate.name = "NamePlate"
-	_name_plate.mesh = pq
-	_name_plate.material_override = pm
-	_name_plate.position = Vector3(0, cy, 0)
-	label_root.add_child(_name_plate)
-
-	# 左侧色条
-	var sm := StandardMaterial3D.new()
-	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sm.albedo_color = Color(col.r, col.g, col.b, 0.95)
-	sm.emission_enabled = true
-	sm.emission = col
-	sm.emission_energy_multiplier = 0.35
-	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	sm.billboard_keep_scale = true
-	sm.disable_fog = true
-	sm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	sm.render_priority = -1
-	sm.no_depth_test = false
-	var sq := QuadMesh.new()
-	sq.size = Vector2(0.055, th)
-	_name_stripe = MeshInstance3D.new()
-	_name_stripe.name = "NameStripe"
-	_name_stripe.mesh = sq
-	_name_stripe.material_override = sm
-	_name_stripe.position = Vector3(-tw * 0.5 + 0.028, cy, 0)
-	label_root.add_child(_name_stripe)
-
-
 func _add_box(pos: Vector3, size: Vector3, mat: Material) -> void:
 	var mi := MeshInstance3D.new()
 	var box := BoxMesh.new()
@@ -1338,7 +1340,6 @@ func _add_box(pos: Vector3, size: Vector3, mat: Material) -> void:
 ##
 ## ⚠️ 本类原本**没有** `_process` —— 这是唯一的自持计时器，
 ##    新增别的东西请不要再开第二个，直接复用它。
-## ⚠️ 血条挂在 `label_root`、不在 `hull_root` ⇒ 只叠船体，血条不会被刷白。
 const FLASH_LIFE := 0.18
 ## 护盾 / 装甲的峰值不透明度
 ##
@@ -1375,6 +1376,7 @@ func flash_hit(layer: StringName = &"hull") -> void:
 	elif layer == &"armor":
 		col = Color(0.95, 0.78, 0.34)           # 装甲：琥珀
 	_flash_peak = FLASH_PEAK_HULL if layer == &"hull" else FLASH_PEAK
+	if live_combat: _flash_peak *= .30
 	_flash_mat.albedo_color = Color(col.r, col.g, col.b, _flash_peak)
 	_flash_t = 0.0
 	_flash_life = FLASH_LIFE
@@ -1411,7 +1413,7 @@ func _collect_hull_meshes(n: Node, out: Array[MeshInstance3D]) -> void:
 		_collect_hull_meshes(c, out)
 
 
-## 实战由 arena 的战斗时钟推进；独立模型也可自行推进受击和血条。
+## 实战由 arena 的战斗时钟推进；独立模型也可自行推进受击。
 func _process(delta: float) -> void:
 	if feedback_managed:
 		return
@@ -1421,15 +1423,6 @@ func _process(delta: float) -> void:
 func advance_hit_feedback(delta: float) -> void:
 	if _shield_fx != null and feedback_managed:
 		_shield_fx.advance(delta)
-	for state in _bar_feedback.values():
-		if state.hit_age>=1.0 and state.break_age>=1.0 and is_equal_approx(state.trail,state.fill):
-			continue
-		state.hit_age = minf(10.0,state.hit_age+delta)
-		state.break_age = minf(10.0,state.break_age+delta)
-		state.hold = maxf(0.0,state.hold-delta)
-		if state.hold<=0.0:
-			state.trail = move_toward(state.trail,state.fill,delta*maxf(0.4,(state.trail-state.fill)*4.5))
-		_update_bar_material(state)
 	if _flash_life <= 0.0:
 		return
 	_flash_t += delta
@@ -1459,94 +1452,10 @@ func flash_count() -> int:
 	return _flash_count
 
 
-# ------------------------------------------------------------------ 血条
-
-## 三层血条：护盾（青）/ 装甲（琥珀）/ 结构（红），上下堆叠
-##
-## ⚠️ 这里的坐标是「夸张缩放前」的本地空间（单位 = 基准船长 2.6 的倍数）。
-##    因为 label_root 会整体乘 VISUAL_EXAGGERATION，所以这些值要按小尺度给。
-func _build_bars() -> void:
-	var top := LABEL_HEIGHT
-	_shield_bar = _make_bar(Vector3(0, top + 0.21, 0), Color(0.35, 0.70, 0.90))
-	_armor_bar = _make_bar(Vector3(0, top + 0.05, 0), Color(0.85, 0.68, 0.28))
-	_hull_bar = _make_bar(Vector3(0, top - 0.11, 0), Color(0.82, 0.32, 0.28))
-	for bar in [_shield_bar, _armor_bar, _hull_bar]:
-		label_root.add_child(bar)
-
-
-func _make_bar(pos: Vector3, color: Color) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	# The quad includes transparent breathing room for the local glow.
-	quad.size = Vector2(BAR_WIDTH+0.08, 0.24)
-	mi.mesh = quad
-	var mat := ShaderMaterial.new()
-	mat.shader = HEALTH_BAR_SHADER
-	mat.set_shader_parameter("tint",color)
-	mi.material_override = mat
-	mi.position = pos
-	_bar_feedback[mi] = {"node":mi,"material":mat,"fill":1.0,"trail":1.0,
-		"hold":0.0,"hit_age":10.0,"break_age":10.0,"strength":1.0,"allow":true,"last_values":Vector4(-1,-1,-1,-1)}
-	return mi
-
-
-## Auxiliary, text-free state icons. Persistent 3D fields remain the main cue.
+## BattleFx also calls this on standalone preview ships with no arena.
 func set_electronic_status(suppression: float, jam_remaining: float) -> void:
-	var active := suppression > 0.0 or jam_remaining > 0.0
-	if active and _electronic_badges.is_empty():
-		for index in range(2):
-			var icon := MeshInstance3D.new()
-			icon.name = "SuppressionStatus" if index == 0 else "ECMStatus"
-			var quad := QuadMesh.new()
-			quad.size = Vector2.ONE * 0.32
-			icon.mesh = quad
-			icon.position = Vector3(0.0, LABEL_HEIGHT + 0.18, 0.0)
-			icon.custom_aabb = AABB(Vector3(-3.0, -1.0, -1.0), Vector3(6.0, 2.0, 2.0))
-			var mat := ShaderMaterial.new()
-			mat.shader = ELECTRONIC_STATUS_SHADER
-			mat.render_priority = 3
-			mat.set_shader_parameter("kind", float(index))
-			mat.set_shader_parameter("offset", Vector2(BAR_WIDTH * 0.5 + 0.23 + float(index) * 0.38, 0.0))
-			mat.set_shader_parameter("screen_min_px", 14.0)
-			mat.set_shader_parameter("screen_max_scale", 4.0)
-			mat.set_shader_parameter("opacity", _label_dim)
-			icon.material_override = mat
-			label_root.add_child(icon)
-			_electronic_badges.append(icon)
-	for index in range(_electronic_badges.size()):
-		var remaining := suppression if index == 0 else jam_remaining
-		_electronic_badges[index].visible = remaining > 0.0 and ship.alive
-		_electronic_badges[index].material_override.set_shader_parameter("remaining",
-			1.0 if index == 0 else clampf(jam_remaining / EveShip.JAM_DURATION, 0.0, 1.0))
-	if _electronic_active != active:
-		_electronic_active = active
-		_update_bars()
-
-
-# ------------------------------------------------------------------ 标签
-
-func _build_labels() -> void:
-	_name_label = Label3D.new()
-	_name_label.text = ship.ship_name
-	_name_label.font_size = 32
-	_name_label.pixel_size = 0.010
-	_name_label.modulate = Color(0.82, 0.90, 0.94)
-	_name_label.outline_size = 6
-	_name_label.outline_modulate = Color(0.02, 0.03, 0.04, 0.9)
-	_name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_name_label.position = Vector3(0, 1.65, 0)
-	_name_label.no_depth_test = true
-	label_root.add_child(_name_label)
-
-	_stance_label = Label3D.new()
-	_stance_label.text = EveDestinyMotion.stance_label(ship.stance)
-	_stance_label.font_size = 24
-	_stance_label.pixel_size = 0.009
-	_stance_label.modulate = Color(0.55, 0.68, 0.74)
-	_stance_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_stance_label.position = Vector3(0, 1.42, 0)
-	_stance_label.no_depth_test = true
-	label_root.add_child(_stance_label)
+	ew_suppression = suppression
+	ew_jam_remaining = jam_remaining
 
 
 # ------------------------------------------------------------------ 同步
@@ -1709,15 +1618,8 @@ func sync_from_body(body: EveDestinyMotion.Body, alive: bool, delta: float = 1.0
 	if not alive:
 		return
 
-	# 标签避让：偏移/透明度都走平滑（arena 每帧给的是「目标值」）。
-	# ⚠️ 不平滑会在两艘船交错的瞬间看到名字「跳层」。
-	var k := clampf(delta / 0.10, 0.0, 1.0)
-	_label_offset = lerpf(_label_offset, _label_offset_want, k)
-	_label_dim = lerpf(_label_dim, _label_dim_want, k)
+	_label_offset = lerpf(_label_offset, _label_offset_want, clampf(delta / 0.10, 0.0, 1.0))
 	_sync_label_transform()
-
-	_update_bars()
-	_update_command_badges()
 
 
 ## ★ 53 轮：**瞬时**把舰艏摆到 `aim_dir`，不走 slerp 平滑。
@@ -1743,6 +1645,10 @@ func sync_from_body(body: EveDestinyMotion.Body, alive: bool, delta: float = 1.0
 ##  只许在**需要一个确定初始姿态**的场合调（布阵 / 复位 / 验收脚本）。
 ##  ⚠️ **战斗循环里不要调它** —— 那等于把转弯的惯性去掉了，船头会"啪"地瞬移。
 func snap_facing(body: EveDestinyMotion.Body, alive: bool = true) -> void:
+	if team_ring and ship.has_meta(LEVEL.META):
+		contact_offset = Vector3.ZERO
+		contact_velocity = Vector3.ZERO
+		_set_empire_ring(team_ring.material_override)
 	position = body.position / METERS_PER_UNIT
 	var v := body.velocity
 	var aim := body.aim_dir
@@ -1768,185 +1674,15 @@ func snap_facing(body: EveDestinyMotion.Body, alive: bool = true) -> void:
 	_sync_label_transform()
 
 
-func _update_bars() -> void:
-	var s_max: float = maxf(0.001, ship.max_hp[&"shield"])
-	var a_max: float = maxf(0.001, ship.max_hp[&"armor"])
-	var h_max: float = maxf(0.001, ship.max_hp[&"hull"])
-
-	# ★ 2026-10-27（用户：「血条堆叠」）：血条不再是常驻元素。
-	#   显示条件 = **关键船** 或 **已经掉过血**（受伤本身就是玩家要看的信息）。
-	#   ⇒ 开局满血的普通船只剩名字，屏幕上少掉大量横向长条。
-	var key := _is_key_ship()
-	# ⚠️ hp 是 Dictionary 取值（Variant）⇒ 这里必须显式标 bool，否则推断失败。
-	var hurt: bool = float(ship.hp[&"shield"]) < s_max - 0.5 \
-			or float(ship.hp[&"armor"]) < a_max - 0.5 \
-			or float(ship.hp[&"hull"]) < h_max - 0.5
-	var show_bars: bool = key or hurt or _electronic_active
-
-	_set_bar(_shield_bar, ship.hp[&"shield"] / s_max, show_bars)
-	_set_bar(_armor_bar, ship.hp[&"armor"] / a_max, show_bars)
-	_set_bar(_hull_bar, ship.hp[&"hull"] / h_max, show_bars)
-	if _team_frame != null:
-		_team_frame.visible = show_bars
-
-	_stance_label.text = EveDestinyMotion.stance_label(ship.stance)
-	# 「保持距离」这类姿态每艘船基本一样 ⇒ 只给关键船显示，其余留名字就够。
-	_stance_label.visible = key
-	_apply_label_dim()
-
-
-func _set_bar(bar: MeshInstance3D, fraction: float, allow: bool = true) -> void:
-	if bar == null:
-		return
-	var f := clampf(fraction, 0.0, 1.0)
-	var state:Dictionary = _bar_feedback[bar]
-	if f < state.fill-0.00001:
-		if is_equal_approx(state.trail,state.fill):
-			state.hold=0.12
-		state.trail=maxf(state.trail,state.fill)
-		state.strength=clampf((state.fill-f)*5.0,0.85,1.8)
-		state.hit_age=0.0
-	elif f>state.fill:
-		state.trail=f
-	state.fill=f
-	state.allow=allow
-	_update_bar_material(state)
-
-
-func _update_bar_material(state: Dictionary) -> void:
-	state.node.visible = state.allow and (state.fill>0.001 or state.trail>0.001)
-	var values:=Vector4(state.fill,state.trail,
-		exp(-state.hit_age*12.0) if state.hit_age<1.0 else 0.0,
-		exp(-state.break_age*9.0) if state.break_age<1.0 else 0.0)
-	if values==state.last_values:
-		return
-	var parameters:=[&"fill",&"trail",&"hit_pulse",&"break_pulse"]
-	for i in range(4):
-		if values[i]!=state.last_values[i]:
-			state.material.set_shader_parameter(parameters[i],values[i])
-	state.last_values=values
-	state.material.set_shader_parameter("hit_age",state.hit_age)
-	state.material.set_shader_parameter("break_age",state.break_age)
-	state.material.set_shader_parameter("hit_strength",state.strength)
-
-
-## ══════════════════════════════════════════════════════════════════
-##  指挥层标记（2026-10-27 用户定案：「两个都标」）
-## ══════════════════════════════════════════════════════════════════
-##
-##  ① **旗舰环**（`_flag_badge`）：本队吨位最高的那艘，跟着它走的那一圈。
-##  ② **集火环**（`_focus_badge`）：敌方全队正在集火的目标。
-##
-## ── 为什么用 TorusMesh 而不是 Label3D 字形 ────────────────────────
-##   字形依赖字体：项目只保证 msyh/msyhbd/simsun，几何符号（⌖ ✛ ◎）在
-##   这些字体里**未必存在**，缺字会静默画成豆腐块。环是纯几何，零风险。
-##   ⚠️ 已核实过的只有 U+25B2 / U+25C6（见 `_build_team_id` 的注释），
-##      连它们都靠人工核过 —— 不要再赌第三个字形。
-##
-## ── 两个环怎么区分（否则玩家以为是同一个东西的两态）────────────────
-##   位置 + 大小 + 颜色**三重错开**：
-##     旗舰：**船体上方**（y=2.35）、半径小（0.22）、暖金
-##     集火：**名字上方**（y=2.00）、半径大（0.34）、砖红
-##   三重都不同 ⇒ 即便色觉异常也分得开（不靠单一通道）。
-##
-## ── 与 `EveShip.is_flagship / is_focused` 的关系（红线 40）──────────
-##   本层**只读**那两个字段（每帧 `sync_from_body` 里刷可见性），
-##   ⛔ 不自己判断"谁吨位最高" —— 那必然与模拟器漂移。
-const FLAG_BADGE_COLOR := Color(0.95, 0.78, 0.32)   ## 暖金（指挥）
-const FOCUS_BADGE_COLOR := Color(0.92, 0.36, 0.30)  ## 砖红（被集火）
-const FLAG_BADGE_Y := 2.35
-const FOCUS_BADGE_Y := 2.00
-const FLAG_BADGE_R := 0.22
-const FOCUS_BADGE_R := 0.34
-
-var _flag_badge: MeshInstance3D = null
-var _focus_badge: MeshInstance3D = null
-
-
-# ------------------------------------------------------------------ 标签精简 / 避让
-##
-## ══════════════════════════════════════════════════════════════════
-##  用户 2026-10-27：「血条堆叠，看看怎么解决」
-## ══════════════════════════════════════════════════════════════════
-##
-##  两件事一起做（用户选定「两者都做」）：
-##    ① **精简**：常驻的只有**舰船名字**。血条与「保持距离」只在
-##       **关键船**上显示 —— 关键船 = 本队旗舰 / 被集火目标 / 玩家镜头锁定；
-##       另外**掉过血**的船自动补血条（受伤本身就是玩家要看的信息）。
-##       ⇒ 满血的普通船只剩一行名字，重叠概率从源头上大降。
-##    ② **避让**：竞技场每帧把所有标签组投影到屏幕上，重叠的按重要性
-##       从上往下排成阶梯（实现在 `eve_battle_arena.gd::declutter_offsets`）。
-##       本文件只负责「报告自己的屏幕包围盒」和「接受世界 Y 偏移」。
-##
-##  ⚠️ 偏移的单位是**世界单位**（arena 已经按相机投影换算过），
-##     不是像素 —— 因为这里只能改 3D 节点的位置。
-
-## 玩家镜头锁定本舰（由 arena 每帧写入；视觉层不自己判「谁被锁定」）。
-var _cam_lock := false
-## 避让偏移：当前值（每帧向目标平滑）与目标值（arena 写）。
 var _label_offset := 0.0
 var _label_offset_want := 0.0
-## 降透明度：标签挤到层数上限之外时压暗，避免「一堆名字糊成一团」。
-var _label_dim := 1.0
-var _label_dim_want := 1.0
-## 上一次真正写进材质的透明度（见 `_apply_label_dim` 的缓存说明）。
-var _label_dim_applied := -1.0
-
-## 标签组在世界空间的包围盒（x 以标签轴心为 0；单位 = 世界单位，已乘 label_root.scale）。
-##
-## arena 用它做屏幕空间重叠检测。宽度取「名字估算宽」与「血条宽」的较大者。
-##
-## ⚠️ 高度**按当前实际可见的元素**算，不是固定给满：
-##    精简后大多数普通船只剩一行名字（1.49~1.81），若仍按满高（0.87~1.90）
-##    报给避让算法，两艘船明明隔得开也会被判重叠、白白推开。
-func label_block_world() -> Rect2:
-	if label_root == null:
-		return Rect2()
-	var s: float = label_root.scale.y
-	var chars := 0
-	if _name_label != null:
-		chars = _name_label.text.length()
-	var half_w := maxf(BAR_WIDTH+0.14, float(chars) * 0.32) * 0.5 * s
-	if _electronic_active: half_w = maxf(half_w, (BAR_WIDTH * 0.5 + 0.80) * s)
-	# 名字常驻：font_size 32 × pixel_size 0.010 = 0.32 世界高，中心 y=1.65
-	var bottom := 1.49
-	var top := 1.81
-	if _stance_label != null and _stance_label.visible:
-		bottom = minf(bottom, 1.31)         # 姿态：24×0.009=0.216，中心 1.42
-	if _hull_bar != null and _hull_bar.visible:
-		bottom = minf(bottom, 0.72)         # 新槽底、三层间隔与受击辉光留白
-	# 指挥环比名字更高（旗舰 y=2.35 r=0.22 ⇒ 上沿 2.57）
-	if (_flag_badge != null and _flag_badge.visible) \
-			or (_focus_badge != null and _focus_badge.visible):
-		top = maxf(top, FLAG_BADGE_Y + FLAG_BADGE_R)
-	return Rect2(Vector2(-half_w, bottom * s), Vector2(half_w * 2.0, (top - bottom) * s))
 
 
-## 镜头锁定标记（arena 每帧写；只影响标签是否常驻显示血条/姿态）。
-func set_label_camera_lock(on: bool) -> void:
-	_cam_lock = on
-
-
-## 避让结果（世界 Y 偏移，正 = 向上）。arena 每帧写。
-## ⚠️ 只在战斗态生效 —— 布阵态在 `set_board_mode()` 里归零。
 func set_label_offset_world(y: float) -> void:
 	_label_offset_want = y
 
 
-## 标签不透明度（1 = 正常；挤到层数外时 arena 会给 < 1 的值压暗）。
-func set_label_dim(a: float) -> void:
-	_label_dim_want = clampf(a, 0.0, 1.0)
-
-
-## 「关键船」= 需要常驻完整标签的船。只读盘面字段（红线 40：不复刻判定）。
-func _is_key_ship() -> bool:
-	return ship != null and (_cam_lock or ship.is_flagship or ship.is_focused)
-
-
-## 把标签层摆到「船位置 + 世界 Y 偏移」，并**清零旋转**。
-##
-## ⚠️ 为什么要清零旋转：label_root 是 top_level（见 setup），它不再继承船体的
-##    俯仰/滚转。否则避让的垂直偏移会跟着船体歪，且船俯冲时名字会与血条错开。
+## Preview/inspection tools still use this non-rendering transform.
 func _sync_label_transform() -> void:
 	if label_root == null or not is_inside_tree():
 		return
@@ -1954,89 +1690,9 @@ func _sync_label_transform() -> void:
 	label_root.global_rotation = Vector3.ZERO
 
 
-## 把「当前透明度」写进名字与血条材质（两者是各船独立的实例，不会串色）。
-##
-## ⚠️ 带缓存（`_label_dim_applied`）：稳态下 `_label_dim` 恒为 1，逐帧重写
-##    材质纯属浪费（20 艘 × 60 帧 = 每秒上千次无意义写入）。
-func _apply_label_dim() -> void:
-	if is_equal_approx(_label_dim_applied, _label_dim):
-		return
-	_label_dim_applied = _label_dim
-	if _name_label != null:
-		var c: Color = _name_label.modulate
-		c.a = _label_dim
-		_name_label.modulate = c
-	for bar in [_shield_bar, _armor_bar, _hull_bar]:
-		if bar == null:
-			continue
-		var mat := bar.material_override as ShaderMaterial
-		if mat != null:
-			mat.set_shader_parameter("opacity",_label_dim)
-	if _team_frame_mat != null:
-		_team_frame_mat.set_shader_parameter("opacity",0.85*_label_dim)
-	for icon in _electronic_badges:
-		icon.material_override.set_shader_parameter("opacity", _label_dim)
-
-
-func _build_command_badges() -> void:
-	_flag_badge = _make_badge(FLAG_BADGE_COLOR, FLAG_BADGE_R, FLAG_BADGE_Y, "FlagBadge")
-	_focus_badge = _make_badge(FOCUS_BADGE_COLOR, FOCUS_BADGE_R, FOCUS_BADGE_Y, "FocusBadge")
-
-
-## 一个「朝天平躺的细环」——billboard 后正对相机，读作十字准星式的圈。
-##
-## ⚠️ `billboard_mode` 与 `billboard_keep_scale` 必须同时开：
-##    只开 billboard 会让环跟着 `label_root` 的非等比缩放飞尺寸。
-func _make_badge(col: Color, radius: float, y: float, nm: String) -> MeshInstance3D:
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(col.r, col.g, col.b, 0.92)
-	mat.emission_enabled = true
-	mat.emission = col
-	# ⚠️ 压到 0.5：与血条外框同一个理由（`_build_team_id` 里那段）——
-	#    满自发光在暗星空上会变成霓虹灯，用户明确否掉了荧光感。
-	mat.emission_energy_multiplier = 0.5
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	mat.billboard_keep_scale = true
-	mat.disable_fog = true
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-
-	var tm := TorusMesh.new()
-	tm.inner_radius = radius * 0.78
-	tm.outer_radius = radius
-	# ⚠️ Godot 的 TorusMesh 环体躺在 **XZ 平面**（轴 = +Y）。
-	#    billboard 会把网格的 **+Z** 转向相机 ⇒ 环会**侧对**相机（看成一条线）。
-	#    ⇒ 先绕 X 转 90° 把环立到 XY 平面，billboard 后才是正圆。
-	tm.rings = 12
-	tm.ring_segments = 6
-
-	var mi := MeshInstance3D.new()
-	mi.name = nm
-	mi.mesh = tm
-	mi.material_override = mat
-	mi.position = Vector3(0.0, y, 0.0)
-	mi.rotation.x = PI * 0.5
-	mi.visible = false          # 由 sync_from_body 每帧按 ship 的字段点亮
-	label_root.add_child(mi)
-	return mi
-
-
-## 每帧刷新两个标记的可见性（唯一入口，别在别处直接动 `visible`）。
-##
-## ⚠️ 必须在**存活检查之后**调（船沉了就不该有指挥环）；
-##    调用点在 `sync_from_body` 的 `if not alive: return` 之后。
-func _update_command_badges() -> void:
-	if _flag_badge != null and ship != null:
-		_flag_badge.visible = ship.is_flagship
-	if _focus_badge != null and ship != null:
-		_focus_badge.visible = ship.is_focused
-
-
-## 外部改姿态时刷新标签
+## Retained for deploy controls. The 2D label reads the current stance directly.
 func refresh_stance() -> void:
-	if _stance_label:
-		_stance_label.text = EveDestinyMotion.stance_label(ship.stance)
+	pass
 
 # ------------------------------------------------------------------ 护盾受击
 
@@ -2058,6 +1714,7 @@ func _fx_hull_bounds() -> AABB:
 # model normalization, yaw/roll correction and board/battle scale.
 static var _fx_surface_cache: Dictionary = {}
 var _fx_surfaces: Array[Dictionary] = []
+var _skill_gains := {}
 static var _authored_fx_data: Dictionary = {}
 var _fx_mount_sites: Array[Dictionary] = []
 var _fx_damage_sites: Array[Vector3] = []
@@ -2152,6 +1809,29 @@ func _prepare_fx_surfaces() -> void:
 					samples.append((faces[i] + faces[i + 1] + faces[i + 2]) / 3.0)
 			_fx_surface_cache[mesh] = {"triangles": triangles, "samples": samples}
 		_fx_surfaces.append({"node": mi, "data": _fx_surface_cache[mesh]})
+
+
+## Cormorant's blackout is per receiver. Overlapping casts release independently,
+## without changing a shared hull material or the normal hit-flash overlay.
+func fx_set_skill_gain(serial: int, gain: float) -> void:
+	if is_equal_approx(gain,1.):
+		if not _skill_gains.erase(serial): return
+	else:
+		_skill_gains[serial] = gain
+	var level := 1.
+	for value in _skill_gains.values(): level = minf(level,value)
+	for entry in _fx_surfaces:
+		if is_instance_valid(entry.node):
+			entry.node.set_instance_shader_parameter(&"skill_albedo_gain",level)
+
+
+## World axes for effects authored along +X. Include the GLB import rotation
+## and the hull's current bank. SOF models carry their own canonical axes.
+func fx_basis_world() -> Basis:
+	var model := model_root if is_instance_valid(model_root) else hull_root
+	var bow := (model.global_basis * _bow_local).normalized()
+	var up := (model.global_basis * _up_local).normalized()
+	return Basis(bow,up,bow.cross(up)).orthonormalized()
 
 
 func fx_center_world() -> Vector3:
@@ -2429,29 +2109,58 @@ func receive_impact(event: Dictionary, contact_world: Vector3, _source_world: Ve
 		# This is a certified damage event: an angular debug cutoff cannot send
 		# a valid shield hit through to the hull or suppress the receiving patch.
 		_ensure_shield_fx()
-		_shield_fx.fire_slot(_shield_fx.nearest_slot(hull_root.to_local(contact_world)))
-	_update_bars()
-	var bars := {&"shield":_shield_bar,&"armor":_armor_bar,&"hull":_hull_bar}
-	for broken in event.get("breaks",[]):
-		if bars.has(broken):
-			_bar_feedback[bars[broken]].break_age=0.0
-	for hit_layer in bars:
-		if float(layers.get(hit_layer,0.0))>0.0:
-			var state:Dictionary=_bar_feedback[bars[hit_layer]]
-			if int(event.get("quality",3))>=5:
-				state.strength=maxf(state.strength,1.5)
-			_update_bar_material(state)
+		_shield_fx.fire_slot(_shield_fx.nearest_slot(hull_root.to_local(contact_world)), live_combat)
+
+
+var _hud_points := PackedVector3Array()
+
+
+## Rotating a long hull's bounding box projects empty corners far above
+## its silhouette at close zoom. Keep only the extreme hull samples along
+## the faces, edges and diagonals of the local box. No mesh reads per frame.
+func _prepare_hud_points() -> void:
+	var samples := PackedVector3Array()
+	var inv := hull_root.global_transform.affine_inverse()
+	for entry in _fx_surfaces:
+		var mesh: MeshInstance3D = entry.node
+		if is_instance_valid(model_root) and mesh != model_root and not model_root.is_ancestor_of(mesh):
+			continue
+		var transform_to_hull := inv * mesh.global_transform
+		samples.append_array(transform_to_hull * (entry.data.samples as PackedVector3Array))
+	if samples.is_empty():
+		for i in 8:
+			_hud_points.append(_fx_hull_bounds().get_endpoint(i))
+		return
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			for z in range(-1, 2):
+				var dir := Vector3(x, y, z)
+				if dir == Vector3.ZERO: continue
+				var best := samples[0]
+				for point in samples:
+					if point.dot(dir) > best.dot(dir):
+						best = point
+				if not _hud_points.has(best):
+					_hud_points.append(best)
+
+
+func hud_screen_bounds(camera: Camera3D) -> Rect2:
+	if _hud_points.is_empty():
+		_prepare_hud_points()
+	var low := Vector2(INF, INF)
+	var high := Vector2(-INF, -INF)
+	for point in _hud_points:
+		var p := camera.unproject_position(hull_root.to_global(point))
+		low = low.min(p)
+		high = high.max(p)
+	# The sparse samples can miss small protrusions.
+	return Rect2(low, high - low).grow((high - low).length() * 0.035)
 
 
 func feedback_screen_position(camera: Camera3D) -> Vector2:
-	var box:=_fx_hull_bounds()
-	var low:=Vector2(INF,INF)
-	var high:=Vector2(-INF,-INF)
-	for i in range(8):
-		var p:=camera.unproject_position(hull_root.to_global(box.get_endpoint(i)))
-		low=low.min(p)
-		high=high.max(p)
-	return Vector2((low.x+high.x)*0.5,low.y-14.0)
+	# Damage numerals float up from the ship, clear of its overhead HUD.
+	var bounds := hud_screen_bounds(camera)
+	return Vector2(bounds.get_center().x, bounds.position.y + 64.0)
 
 ## 火力引导：把攻击者位置换算成护盾壳面上的一点（世界米）。
 ## 曳光线与命中点都用它，于是火炮看起来打在壳上，而不是打在船体中心。

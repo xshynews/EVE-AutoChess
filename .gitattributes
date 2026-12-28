@@ -11,3 +11,7 @@ assets/sof_ships/**/*.json linguist-generated=true
 assets/sof_ships/**/*.import linguist-generated=true
 assets/paperdoll/**/*.json linguist-generated=true
 assets/paperdoll/**/*.import linguist-generated=true
+assets/audio/skills/**/*.import linguist-generated=true
+assets/audio/skills/manifest.json linguist-generated=true
+assets/audio/skills/v4/cues.json linguist-generated=true
+assets/audio/ui/**/*.import linguist-generated=true

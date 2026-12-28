@@ -266,7 +266,7 @@ func _build_anchors() -> void:
 		mat.set_shader_parameter("color_core", decal_core_color)
 		mi.material_override = mat
 		add_child(mi)
-		_slots.append({"dir": dir, "node": mi, "mat": mat, "t": lifetime,
+		_slots.append({"dir": dir, "node": mi, "mat": mat, "t": lifetime, "intensity":60.,
 			"vertices":mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]})
 		if debug_markers:
 			_spawn_marker(dir, i)
@@ -283,20 +283,22 @@ func fire(local_pos: Vector3) -> void:
 	_activate_slot(best)
 
 
-func fire_slot(index:int) -> void:
+func fire_slot(index:int, live_combat := false) -> void:
 	if index<0 or index>=_slots.size(): return
 	total_hits+=1
-	_activate_slot(_slots[index])
+	_activate_slot(_slots[index], live_combat)
 
 
-func _activate_slot(best:Dictionary) -> void:
+func _activate_slot(best:Dictionary, live_combat := false) -> void:
 	if best.t < lifetime:
 		snap_reuse += 1
 	best.t = 0.0
 	best.node.visible = true
+	# Independent patches overlap during volleys. Reset on every pool reuse.
+	best.intensity = 14. if live_combat else 60.
 	best["collapse_age"]=-1.0
 	best.mat.set_shader_parameter("frame",0)
-	best.mat.set_shader_parameter("intensity",75.0)
+	best.mat.set_shader_parameter("intensity", best.intensity * 1.25)
 
 
 func nearest_slot(local_pos:Vector3) -> int:
@@ -462,4 +464,4 @@ func advance(delta: float) -> void:
 		else:
 			env = pow(1.0 - (k - 0.12) / 0.88, 1.6)
 		var release:float=1.0-smoothstep(0.04,0.28,collapse_age) if collapse_age>=0.0 else 1.0
-		s.mat.set_shader_parameter("intensity", 60.0 * clampf(env, 0.0, 1.4)*release)
+		s.mat.set_shader_parameter("intensity", s.intensity * clampf(env, 0.0, 1.4)*release)

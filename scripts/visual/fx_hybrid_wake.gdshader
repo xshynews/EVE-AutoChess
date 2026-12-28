@@ -9,6 +9,7 @@ uniform vec3 point_a;
 uniform vec3 point_b;
 uniform float width = 1.0;
 uniform float effect_scale = 1.0;
+uniform float focus_distance = 44.0;
 uniform float age = 0.0;
 uniform float propagation_time = 0.0;
 uniform bool accelerating_front = false;
@@ -20,6 +21,7 @@ uniform float seed = 0.0;
 uniform float energy = 1.2;
 uniform vec4 tint : source_color = vec4(0.14, 1.0, 0.68, 1.0);
 varying float path_length;
+varying float near_weight;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7)) + seed * 17.3) * 43758.5453);
@@ -56,10 +58,12 @@ void vertex() {
 	path_length = length(point_b - point_a);
 	vec3 axis = normalize(point_b - point_a + vec3(0.00001));
 	vec3 pos = mix(point_a, point_b, UV.y);
+	near_weight = smoothstep(0.80, 1.24, focus_distance / max(distance(INV_VIEW_MATRIX[3].xyz, pos), 0.01));
 	vec3 side = cross(axis, normalize(INV_VIEW_MATRIX[3].xyz - pos));
 	if (dot(side, side) < 0.00001) { side = INV_VIEW_MATRIX[0].xyz; }
 	float pixel_scale = fx_pixel_scale(pos, width, VIEW_MATRIX, PROJECTION_MATRIX, VIEWPORT_SIZE);
-	pos += normalize(side) * (UV.x - 0.5) * width * pixel_scale;
+	float cooling = smoothstep(0.0, lifetime, age - delay - UV.y * propagation_time);
+	pos += normalize(side) * (UV.x - 0.5) * width * pixel_scale * mix(0.42, 1.0, near_weight) * (0.65 + cooling);
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(pos, 1.0);
 }
 void fragment() {
@@ -81,9 +85,14 @@ void fragment() {
 	vec2 carried = p - vec2(travel, 0.0);
 	float strands = fragment_field(carried, 0.0, t) + fragment_field(carried + vec2(0.19, 0.08), 1.0, t) * 0.30;
 	strands *= smoothstep(0.0, 0.06, carried.x);
-	float radial = exp(-pow(p.y / 0.24, 2.0) * 1.5) * (1.0 - smoothstep(0.32, 0.50, abs(p.y)));
+	float radial = exp(-p.y * p.y * 26.0) * (1.0 - smoothstep(0.32, 0.50, abs(p.y)));
 	float ends = smoothstep(0.0, 0.025, UV.y) * (1.0 - smoothstep(0.975, 1.0, UV.y));
 	float ignite = smoothstep(0.0, 0.015, t);
-	ALBEDO = mix(tint.rgb, vec3(0.85, 1.0, 0.96), 0.50) * strands * radial * ends * ignite * energy * 3.0 * alive;
+	float lag = max(0.0, t) / lifetime;
+	float shimmer = p.y + lag * 0.055 * sin(carried.x * 5.1 + seed);
+	float vapor = exp(-shimmer * shimmer * 105.0) * (0.18 + 0.11 * sin(carried.x * 4.4 + seed));
+	float cooling = 1.0 - smoothstep(0.0, mix(0.32, 1.0, near_weight), lag);
+	vec3 residue = mix(tint.rgb, vec3(0.72, 1.0, 0.92), 0.26) * strands * radial * 2.7;
+	ALBEDO = (residue + tint.rgb * vapor) * ends * ignite * cooling * energy * alive * mix(0.60, 1.15, near_weight);
 	ALPHA = 1.0;
 }

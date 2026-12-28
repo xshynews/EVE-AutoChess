@@ -3,10 +3,10 @@ class_name EveShip
 
 ## EVE 自走棋 —— 舰船实体
 ##
-## 一艘船 = 物理状态（Body）+ 战斗状态（三层血量/电容）+ 静态属性（吨位/派系/武器）
+## 一艘船 = 物理状态（Body）+ 战斗状态（两层血量/电容）+ 静态属性（吨位/派系/武器）
 ##
 ## 变更清单（初版）：
-##   - 三层血量 shield/armor/hull
+##   - 两层血量 shield/armor
 ##   - 四类伤害抗性
 ##   - 电容（开火耗电，干涸后无法主动修理）
 ##   - 武器循环（advance_cycle 累积开火次数）
@@ -92,16 +92,20 @@ var is_logistics: bool = false       ## 权威表「后勤」列
 var weapon_id: StringName = &""      ## laser / hybrid / proj / missile
 var defense_id: StringName = &""     ## shield / armor
 var role_id: StringName = &""        ## attack / defense / logi
+var dmg_shield := 0.0
+var dmg_armor := 0.0
+var base_crit_rate := 0.0
+var base_crit_effect := 1.5
 var attack: float = 0.0              ## 权威表「攻击」原值
 var range_cells: int = 2             ## 权威表「射程」，单位【格】
 var speed_cells: float = 0.1         ## 权威表「移速」，单位【格/秒】
 var armor_struct: float = 0.0        ## 权威表「装甲/结构」合并值（未拆分）
-var attack_interval: float = 0.0     ## 权威表「攻击间隔」原值（全表恒为 10，疑为占位）
+var attack_interval: float = 0.0     ## 基础开火间隔（秒），不含攻速加成
 
 # --- 物理 ---
 var body: EveDestinyMotion.Body = null
 
-# --- 三层血量 ---
+# 旧版 HUD 直接下标访问 hull，保留零值兼容键；战斗只遍历 EveCombatCore.LAYERS。
 var hp: Dictionary = {&"shield": 0.0, &"armor": 0.0, &"hull": 0.0}
 var max_hp: Dictionary = {&"shield": 0.0, &"armor": 0.0, &"hull": 0.0}
 ## ⚠️ 这里的**兜底值也必须是全 0**。
@@ -120,7 +124,6 @@ var max_hp: Dictionary = {&"shield": 0.0, &"armor": 0.0, &"hull": 0.0}
 var resists: Dictionary = {
 	&"shield": PackedFloat32Array([0.0, 0.0, 0.0, 0.0]),
 	&"armor": PackedFloat32Array([0.0, 0.0, 0.0, 0.0]),
-	&"hull": PackedFloat32Array([0.0, 0.0, 0.0, 0.0]),
 }
 
 # --- 电容 ---
@@ -130,11 +133,35 @@ var cap_regen: float = 0.0
 var cap_use: float = 0.0
 var cap_dry: bool = false
 
+## Separate skill reserve. The ship capacitor still powers guns and repairs.
+var skill_cap := 0.0
+var skill_cap_max := 0.0
+var skill_casts := 0
+var skill_effects := {}
+var skill_memory := {}
+var skill_barriers: Array[Dictionary] = []
+
+
+# Sustained pressure limits repeated refills while preserving repair bonuses.
+var recovery_scale := 1.0
+
+
+func recovery_factor(layer: StringName) -> float:
+	var penalty := float(skill_effects.get("recovery_down", {}).get("value", 0.0))
+	penalty = maxf(penalty, skill_effects.get("layer_recovery_down", {}).get("value", 0.0))
+	if layer == &"shield":
+		penalty = maxf(penalty, skill_effects.get("shield_down", {}).get("value", 0.0))
+	return (1.0 - penalty) * recovery_scale
+
+
+func skill_disabled() -> bool:
+	return jam_disabled > 0.0 or skill_effects.has("stun")
+
+
 # --- 修理 ---
 var passive_shield: float = 0.0
 var active_shield: float = 0.0
 var active_armor: float = 0.0
-var active_hull: float = 0.0
 
 # --- ★ 后勤（2026-10-01 用户定案：「后勤舰是维修其他舰船的」）---
 #
@@ -184,15 +211,14 @@ var alive: bool = true
 ##    放在 `EveShip` 而不是让视觉层反查模拟器，是为了让视觉层**不需要**
 ##    持有模拟器引用（现在它只认识 `EveShip`）。
 var is_flagship: bool = false        ## 本舰是当前本队旗舰（吨位最高）
-var is_focused: bool = false         ## 本舰是敌方全队正在集火的目标
+var is_focused: bool = false         ## 本舰是敌方旗舰点名的目标
 
 # --- 统计 ---
 var damage_dealt: float = 0.0
 var damage_taken: float = 0.0
 var kills: int = 0
 
-## 最近一次开火时刻（模拟器时间，秒）。用于「沉默多久 = 该压上去了」这条闸。
-## 初值 -999 ⇒ 开局不算沉默（否则第一 tick 全队就脱队）。
+## 最近一次实际开火时刻，负值代表还未开火。
 var last_fire_at: float = -999.0
 
 ## ★ 2026-10-30：**最近一发**是否掷中了「穿盾」（`shot_fired` 里没有这个信息）。
@@ -209,9 +235,9 @@ var last_hit_pierced: bool = false
 ##
 ## `JAM_CYCLE` = 每 5 秒掷一次（不是每发都掷：开火间隔 0.6~1.5 秒，
 ##   逐发掷会让 6 艘电子船的目标几乎永久哑火，见 `_ew_step` 的说明）。
-## `JAM_DURATION` = 命中后 10 秒不能开火（用户定案）。
+## `JAM_DURATION` 小于干扰周期，给换锁和反击留下时间。
 const JAM_CYCLE := 5.0
-const JAM_DURATION := 10.0
+const JAM_DURATION := 3.0
 
 ## 电子船的干扰命中率（用户定案：护卫 5% / 巡洋 10%）。
 ##
@@ -286,7 +312,7 @@ var incoming_mult: float = 1.0
 ## 模拟器在 `apply_damage()` 时传给战斗核心（只影响 armor 层）。
 var armor_pierce: float = 0.0
 
-## 穿盾：每一发**掷一次**，命中概率就直接越过护盾落到装甲（装甲空则落结构）。
+## 穿盾：每一发**掷一次**，命中概率就直接越过护盾落到装甲（溢出再扣护盾）。
 ##
 ## ★ 2026-10-29（用户定案，Sins 式）：12 艘战列舰各自带一个 0~1 的穿盾率
 ## （见 `EveShipDatabase.BATTLESHIP_SHIELD_PIERCE`），其余 40 艘为 0 ⇒ 行为完全不变。
@@ -314,22 +340,15 @@ static func create(p_id: int, p_name: String, p_faction: int, p_class: int,
 ## 应用一套数值（方便从数据表批量构建）
 func apply_stats(stats: Dictionary) -> void:
 	max_hp[&"shield"] = float(stats.get("shield", 0.0))
-	max_hp[&"armor"] = float(stats.get("armor", 0.0))
-	max_hp[&"hull"] = float(stats.get("hull", 1.0))
-	hp[&"shield"] = max_hp[&"shield"]
-	hp[&"armor"] = max_hp[&"armor"]
-	hp[&"hull"] = max_hp[&"hull"]
-
-	# ⚠️ `.get()` 的默认值同样必须是全 0 —— 原因见 `resists` 声明处的注释：
-	#    缺字段时回退到 EVE 原生抗性会让「打盾高打甲低」悄悄复活。
+	# 数据库仍按旧表拆分（战列舰另有覆盖），只在入场时合并一次。
+	max_hp[&"armor"] = float(stats.get("armor", 0.0)) + float(stats.get("hull", 0.0))
+	max_hp[&"hull"] = 0.0
+	hp = max_hp.duplicate()
 	resists[&"shield"] = stats.get("shield_resists", PackedFloat32Array([0.0, 0.0, 0.0, 0.0]))
 	resists[&"armor"] = stats.get("armor_resists", PackedFloat32Array([0.0, 0.0, 0.0, 0.0]))
-	resists[&"hull"] = stats.get("hull_resists", PackedFloat32Array([0.0, 0.0, 0.0, 0.0]))
-
 	passive_shield = float(stats.get("passive_shield", 0.0))
 	active_shield = float(stats.get("active_shield", 0.0))
 	active_armor = float(stats.get("active_armor", 0.0))
-	active_hull = float(stats.get("active_hull", 0.0))
 
 	# ★ 后勤：修友军的量 / 层 / 周期。非后勤船三项分别是 0 / 空 / 2 秒，
 	#   在 `EveBattleSimulator` 里用 `logistics_repair > 0.0` 一刀拦掉。
@@ -372,7 +391,7 @@ func apply_stats(stats: Dictionary) -> void:
 	attack = float(stats.get("attack", weapon_damage))
 	range_cells = int(stats.get("range_cells", 2))
 	speed_cells = float(stats.get("speed_cells", 0.1))
-	armor_struct = float(stats.get("armor_struct", max_hp[&"armor"] + max_hp[&"hull"]))
+	armor_struct = max_hp[&"armor"]
 	attack_interval = float(stats.get("attack_interval", 0.0))
 
 	body.max_speed = float(stats.get("max_speed", 300.0))
@@ -474,9 +493,9 @@ func default_engage_ratio(cls: int) -> float:
 		_:
 			return 0.80
 
-## 当前总血量（三层之和，用于胜负判定与 HUD）
+## 当前总血量（护盾与装甲之和，用于胜负判定与 HUD）
 func total_hp() -> float:
-	return hp[&"shield"] + hp[&"armor"] + hp[&"hull"]
+	return hp[&"shield"] + hp[&"armor"] + float(hp.get(&"hull", 0.0))
 
 
 ## 火力放大（星级 / power_scale）。
@@ -491,35 +510,28 @@ func total_hp() -> float:
 func warhead_scale(m: float) -> void:
 	weapon_damage *= m
 	attack *= m
+	dmg_shield *= m
+	dmg_armor *= m
 
 
-## 防御放大。这里的「armor」是权威表的合并列（装甲/结构），
-## 所以 armor 与 hull 两层一起放大 —— 它们本来就是那一列的拆分结果。
+## 星级和关卡倍率同时作用于盾、甲。
 func armor_scale(m: float) -> void:
-	for layer in [&"shield", &"armor", &"hull"]:
+	for layer in [&"shield", &"armor"]:
 		max_hp[layer] = float(max_hp[layer]) * m
 		hp[layer] = float(max_hp[layer])
 
 
 func total_max_hp() -> float:
-	return max_hp[&"shield"] + max_hp[&"armor"] + max_hp[&"hull"]
+	return max_hp[&"shield"] + max_hp[&"armor"] + float(max_hp.get(&"hull", 0.0))
 
 
-## 羁绊用的【分层血量】调整：scale 是乘数、add 是加值，两者可同时给。
-##
-## ⚠️ 为什么要单独一个方法，而不复用 armor_scale：
-##    armor_scale 会把三层一起乘（那是「星级 / 关卡缩放」的口径：整船变强）；
-##    而羁绊表里的加成是【指名到层】的 ——
-##      「装甲 +20%」只动装甲（权威表的「装甲/结构」合并列 ⇒ 装甲 + 结构两层）；
-##      「护盾 +20%」只动护盾；
-##      「结构 +150」「护盾 +150」是**固定值**，乘数表达不了。
-##    混用会让「艾玛 +20% 装甲」变成「艾玛全船 +20%」，那不是表里写的。
-##
-## 调整后把 current 拉满 —— 羁绊只在准备阶段生效，开打前全员满血。
+## 旧羁绊同时发 armor_pct 与同值的 hull 倍率，只乘一次。hull_flat 归入装甲。
 func layer_hp_adjust(scale: Dictionary, add: Dictionary) -> void:
-	for layer in [&"shield", &"armor", &"hull"]:
+	for layer in [&"shield", &"armor"]:
 		var m := float(scale.get(layer, 1.0))
 		var a := float(add.get(layer, 0.0))
+		if layer == &"armor":
+			a += float(add.get(&"hull", 0.0))
 		if is_equal_approx(m, 1.0) and is_zero_approx(a):
 			continue
 		max_hp[layer] = float(max_hp[layer]) * m + a
@@ -540,20 +552,7 @@ func is_logistics_unit() -> bool:
 	return logistics_repair > 0.0 and not logistics_layer.is_empty()
 
 
-## 给**友军**（或自己）修一层血。返回实际修进去的点数（0 = 没修到）。
-##
-## ⚠️ 三条口径，改之前先想清楚：
-##   ① **只修 `logistics_layer` 那一层**（盾抗船修盾 / 甲抗船修甲）。
-##      不修结构 —— 结构在 EVE 里是「最后一道血」，能修结构就等于
-##      给了第二条命，战斗会打不完（同 `REPAIR_ACTIVE_SCALE` 的教训）。
-##   ② **不超上限**：到顶就 0，不会把溢出的量挪给别的层。
-##   ③ ★ **可以修自己**（2026-10-01 改口径，原先是"不修自己"）。
-##      旧口径导致后勤全程空转：敌方总是先打最近的单位，而后勤就站在前排
-##      ⇒ 队友没伤、自己又不能修 ⇒ 实测可修窗口 0/724 帧。
-##      详见 `EveBattleSimulator._pick_repair_target` 的完整说明。
-##
-## ⚠️ 参数名叫 `target` 而不是 `ally`：它现在**可以是自己**。
-##    名字留在调用点上会被读成"只对友军"，所以这里只说 target。
+## 给友军或自己修一层血，最多修到该层上限。返回实际修复量。
 func repair_ally(target: EveShip) -> float:
 	return _repair_layer(target, logistics_layer, logistics_repair)
 
@@ -567,17 +566,17 @@ func repair_ally_secondary(target: EveShip) -> float:
 	return _repair_layer(target, logistics_layer_secondary, logistics_repair_secondary)
 
 
-## 修一层的共用实现。三条口径见 `repair_ally` 的注释（只修这一层 / 不超上限 / 可修自己）。
+## 主修、次修共用同一套恢复倍率与上限。
 func _repair_layer(target: EveShip, layer: StringName, amount: float) -> float:
 	if target == null or not target.alive:
 		return 0.0
-	if layer.is_empty() or amount <= 0.0:
+	if layer not in [&"shield", &"armor"] or amount <= 0.0:
 		return 0.0
 	var cap := float(target.max_hp.get(layer, 0.0))
 	if cap <= 0.0:
 		return 0.0
 	var before := float(target.hp.get(layer, 0.0))
-	target.hp[layer] = minf(cap, before + amount)
+	target.hp[layer] = minf(cap, before + amount * target.recovery_factor(layer))
 	var gained := float(target.hp[layer]) - before
 	repaired_total += gained
 	return gained

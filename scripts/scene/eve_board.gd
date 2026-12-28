@@ -1,36 +1,12 @@
 extends Node3D
 class_name EveBoard
 
-## EVE 自走棋 —— 11 × 11 棋盘
-##
-## ══════════════════════════════════════════════════════════════════
-##  用户定稿的分区（v2 指令原文）
-## ══════════════════════════════════════════════════════════════════
-##    上 4 行  = 敌方出现区
-##    中 3 行  = 隔离区（橙虚线，不可放置）
-##    下 4 行  = 我方部署区
-##
-##  「格子只在拖动舰船时显形」—— 默认 completamente 隐藏，
-##  这是用户明确要求的第一条视觉规则（视觉重点必须是棋盘本身，
-##  但格子本身在非交互时不该抢戏）。
-##
-## ── 为什么画在 3D 世界空间而不是 HUD 上 ──────────────────────────
-##    V3 设计稿里棋盘是用 2D 投影画死的（固定机位下的闭式解）。
-##    实装到 Godot 后相机是自由轨道相机（玩家可绕圈），
-##    2D 贴图式的棋盘一转视角就穿帮。所以棋盘必须是世界空间里的真几何体。
-##    代价是格子的屏幕投影会随视角变化 —— 这正是「真 3D」应有的行为。
-##
-## ── 尺度 ────────────────────────────────────────────────────────
-##    格边长取 EveShipDatabase.CELL_METERS（6000 m）—— 与射程/移速的换算
-##    同源，保证「表里说射程 2 格」和「场上隔 2 格」是同一个距离。
-##    11 格 = 66 世界单位，落在 arena_radius（120）以内。
-##
-## 变更清单（实装版）：
-##   - 三区色底（三角面）+ 网格线 + 边界线（PRIMITIVE_LINES）
-##   - 隔离区上下边界画成橙虚线
-##   - 落点高亮格（半透明面 + 亮边）
-##   - configure_unit_scale() 接竞技场的世界单位换算
-
+## 11 × 11 tactical plane. All picking and placement stay in board-local
+## world units. Allow a little overscan for the antialiased border.
+const GRID := preload("res://scripts/visual/space/holo_grid.gdshader")
+const FIELD := preload("res://scripts/visual/space/combat_field.gdshader")
+const MARGIN := .06
+const FADE_SECONDS := .55
 const COLS := 11
 const ROWS := 11
 const ENEMY_ROWS := 4
@@ -43,24 +19,84 @@ var cell := 6.0
 var half := 33.0
 
 var _mesh: MeshInstance3D
-var _highlight: MeshInstance3D
-var _hl_row := -1
-var _hl_col := -1
+var _material := ShaderMaterial.new()
+var _occupied := PackedInt32Array()
+var _target := Vector2i(-1, -1)
+var _hover := Vector2i(-1, -1)
+var _ships: Node3D
+var _field: MeshInstance3D
+var _fade: Tween
+var _projection: Tween
+var _magnet := Vector2(-1, -1)
+var _placing := false
+var _lock_age := 1.0
+var _lock_cell := Vector2i(-1, -1)
 
 
 func _ready() -> void:
-	visible = false          # ⚠️ 默认不显示（用户定稿）
-	_build_static()
-	_build_highlight()
+	visible = false
+	_material.shader = GRID
+	_material.render_priority = -64
+	_mesh = MeshInstance3D.new()
+	_mesh.name = "BoardMesh"
+	_mesh.material_override = _material
+	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_mesh)
+	_ships = get_parent().get_node_or_null("Ships") as Node3D
+	_resize()
 
 
-## 由竞技场调用：把「米」的口径带进来
 func configure(cell_meters: float, meters_per_unit: float) -> void:
 	cell = cell_meters / maxf(1.0, meters_per_unit)
-	half = 5.5 * cell
+	half = .5 * COLS * cell
 	if is_inside_tree():
-		_build_static()
-		_build_highlight()
+		_resize()
+
+
+func _resize() -> void:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE * (COLS + MARGIN * 2.0) * cell
+	plane.subdivide_width = 96
+	plane.subdivide_depth = 96
+	_mesh.mesh = plane
+	_material.set_shader_parameter("span", COLS + MARGIN * 2.0)
+	_material.set_shader_parameter("grav_cell_size", cell)
+	if is_instance_valid(_field):
+		_field.mesh = plane
+
+
+## Battle takes place around the arena origin. Its dim depth cues live in the
+## environment, independent of the shifted (and then hidden) deployment grid.
+func bind_battle_field(environment: Node3D) -> void:
+	var material := ShaderMaterial.new()
+	material.shader = FIELD
+	material.render_priority = _material.render_priority
+	material.set_shader_parameter("span", COLS + MARGIN * 2.0)
+	_field = MeshInstance3D.new()
+	_field.name = "CombatField"
+	_field.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_field.mesh = _mesh.mesh
+	_field.material_override = material
+	_field.position.y = -.2
+	environment.add_child(_field)
+	visibility_changed.connect(_sync_field)
+	_sync_field()
+
+
+func _sync_field() -> void:
+	if _fade:
+		_fade.kill()
+	_field.visible = not visible
+	var material := _field.material_override as ShaderMaterial
+	if _projection:
+		# Projection shutter already transitioned the chart; avoid flashing the wash back.
+		material.set_shader_parameter("transition", 0.)
+		return
+	if visible:
+		material.set_shader_parameter("transition", 1.)
+	elif material.get_shader_parameter("transition") == 1.:
+		_fade = create_tween().set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+		_fade.tween_property(material, "shader_parameter/transition", 0., FADE_SECONDS)
 
 
 # ------------------------------------------------------------------ 坐标
@@ -125,192 +161,135 @@ func world_to_cell(p: Vector3) -> Vector2i:
 	return Vector2i(r, c)
 
 
-# ------------------------------------------------------------------ 构建
-
-const ZONE_FILL := [
-	Color(0.82, 0.32, 0.28, 0.17),    # 敌方：红
-	Color(0.88, 0.52, 0.30, 0.13),    # 隔离：橙
-	Color(0.55, 0.78, 0.82, 0.16),    # 我方：青
-]
-## 网格线：底衬一条近黑，上面再压一条浅青 —— 在亮星云上才读得出来。
-##
-## ⚠️ 三层高度必须错开，否则透明面与线会在同一平面上打架（z-fighting）：
-##      面     y = 0
-##      底衬线 y = 0.010
-##      主线   y = 0.020
-##    0.01 世界单位 = 10 米，在当前相机距离（~150 单位）下深度精度绰绰有余。
-const Y_FILL := 0.0
-const Y_DARK := 0.010
-const Y_LINE := 0.020
-const LINE_DARK := Color(0.008, 0.024, 0.039, 0.72)
-const LINE_LIGHT := Color(0.745, 0.933, 0.973, 0.46)
-const LINE_EDGE := Color(0.745, 0.933, 0.973, 0.80)
-const LINE_MINE := Color(0.745, 0.933, 0.973, 0.95)
-const LINE_ENEMY := Color(1.0, 0.588, 0.541, 0.95)
-const LINE_ISO := Color(1.0, 0.718, 0.471, 1.0)
-
-
-func _build_static() -> void:
-	if _mesh == null:
-		_mesh = MeshInstance3D.new()
-		_mesh.name = "BoardMesh"
-		add_child(_mesh)
-	_mesh.mesh = _make_mesh()
+func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
+	if _lock_age < 1.0:
+		_lock_age = minf(1.0, _lock_age + delta / 0.22)
+		_material.set_shader_parameter("lock_age", _lock_age)
+	# Passive cursor brackets never imply that a drag can be dropped here.
+	var arena := get_parent()
+	if arena.has_method("screen_to_cell"):
+		var hover: Vector2i = arena.screen_to_cell(get_viewport().get_mouse_position())
+		if hover != _hover:
+			_hover = hover
+			_material.set_shader_parameter("hover", Vector2(hover.y, hover.x))
+	if not is_instance_valid(_ships):
+		return
+	var rows := PackedInt32Array()
+	rows.resize(ROWS)
+	for ship in _ships.get_children():
+		if ship is Node3D and ship.is_visible_in_tree() and not ship.is_queued_for_deletion():
+			var rc := world_to_cell(to_local(ship.global_position))
+			if rc.x >= 0:
+				rows[rc.x] |= 1 << rc.y
+	if rows != _occupied:
+		_occupied = rows
+		_material.set_shader_parameter("occupied", rows)
 
 
-func _make_mesh() -> ArrayMesh:
-	var am := ArrayMesh.new()
-
-	# ── surface 0：三个区的半透明底色 ──
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for r in ROWS:
-		var zz0 := row_z0(r)
-		var zz1 := row_z1(r)
-		var fc: Color = ZONE_FILL[zone_of_row(r)]
-		_add_quad(st, Vector3(-half, Y_FILL, zz0), Vector3(half, Y_FILL, zz0),
-				Vector3(half, Y_FILL, zz1), Vector3(-half, Y_FILL, zz1), fc)
-	st.commit(am)
-
-	# ── surface 1：网格线（每条线两遍：近黑底衬 + 浅青主线）──
-	var sl := SurfaceTool.new()
-	sl.begin(Mesh.PRIMITIVE_LINES)
-
-	# 纵向 12 条（沿 z）
-	for i in COLS + 1:
-		var x := -half + float(i) * cell
-		var edge := (i == 0) or (i == COLS)
-		_line(sl, Vector3(x, Y_DARK, -half), Vector3(x, Y_DARK, half), LINE_DARK)
-		_line(sl, Vector3(x, Y_LINE, -half), Vector3(x, Y_LINE, half),
-				LINE_EDGE if edge else LINE_LIGHT)
-
-	# 横向 12 条（沿 x）
-	for j in ROWS + 1:
-		var z := -half + float(j) * cell
-		if j == 0:
-			_line(sl, Vector3(-half, Y_DARK, z), Vector3(half, Y_DARK, z), LINE_DARK)
-			_line(sl, Vector3(-half, Y_LINE, z), Vector3(half, Y_LINE, z), LINE_ENEMY)
-		elif j == ROWS:
-			_line(sl, Vector3(-half, Y_DARK, z), Vector3(half, Y_DARK, z), LINE_DARK)
-			_line(sl, Vector3(-half, Y_LINE, z), Vector3(half, Y_LINE, z), LINE_MINE)
-		elif j == ENEMY_ROWS or j == ENEMY_ROWS + ISOLATION_ROWS:
-			# 隔离区上下界 —— 橙虚线（用户：中 3 行不可放置，要看得出来）
-			_line(sl, Vector3(-half, Y_DARK, z), Vector3(half, Y_DARK, z), LINE_DARK)
-			_dashed(sl, Vector3(-half, Y_LINE, z), Vector3(half, Y_LINE, z),
-					LINE_ISO, 2.0, 1.3)
-		else:
-			_line(sl, Vector3(-half, Y_DARK, z), Vector3(half, Y_DARK, z), LINE_DARK)
-			_line(sl, Vector3(-half, Y_LINE, z), Vector3(half, Y_LINE, z), LINE_LIGHT)
-
-	# 外框（四面都描一遍，压在所有线之上）
-	for seg in [
-		[Vector3(-half, 0, -half), Vector3(half, 0, -half)],
-		[Vector3(-half, 0, half), Vector3(half, 0, half)],
-		[Vector3(-half, 0, -half), Vector3(-half, 0, half)],
-		[Vector3(half, 0, -half), Vector3(half, 0, half)],
-	]:
-		var a: Vector3 = seg[0]
-		var b: Vector3 = seg[1]
-		a.y = Y_DARK
-		b.y = Y_DARK
-		_line(sl, a, b, LINE_DARK)
-		a.y = Y_LINE + 0.008
-		b.y = Y_LINE + 0.008
-		_line(sl, a, b, LINE_MINE)
-
-	sl.commit(am)
-
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo = true
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	am.surface_set_material(0, mat)
-	am.surface_set_material(1, mat)
-	return am
-
-
-func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3,
-		col: Color) -> void:
-	for v in [a, b, c, a, c, d]:
-		st.set_color(col)
-		st.add_vertex(v)
-
-
-func _line(st: SurfaceTool, a: Vector3, b: Vector3, col: Color) -> void:
-	st.set_color(col)
-	st.add_vertex(a)
-	st.set_color(col)
-	st.add_vertex(b)
-
-
-func _dashed(st: SurfaceTool, a: Vector3, b: Vector3, col: Color,
-		dash: float, gap: float) -> void:
-	var total := a.distance_to(b)
-	var dir := (b - a).normalized()
-	var t := 0.0
-	while t < total:
-		var t2 := minf(t + dash, total)
-		st.set_color(col)
-		st.add_vertex(a + dir * t)
-		st.set_color(col)
-		st.add_vertex(a + dir * t2)
-		t = t2 + gap
-
-
-# ------------------------------------------------------------------ 落点高亮
-
-func _build_highlight() -> void:
-	if _highlight == null:
-		_highlight = MeshInstance3D.new()
-		_highlight.name = "BoardHighlight"
-		_highlight.visible = false
-		add_child(_highlight)
-	_highlight.mesh = _make_highlight_mesh()
-
-
-func _make_highlight_mesh() -> ArrayMesh:
-	var am := ArrayMesh.new()
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_add_quad(st, Vector3(-cell * 0.5, 0, -cell * 0.5),
-			Vector3(cell * 0.5, 0, -cell * 0.5),
-			Vector3(cell * 0.5, 0, cell * 0.5),
-			Vector3(-cell * 0.5, 0, cell * 0.5),
-			Color(0.745, 0.933, 0.973, 0.34))
-	st.commit(am)
-
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo = true
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	am.surface_set_material(0, mat)
-	return am
-
-
-## 高亮某一格（row/col 传 -1 取消）
+## The deployment controller is authoritative for affordability, swaps and
+## legal cells. Only it (or an explicit showcase call) lights the target.
 func highlight(row: int, col: int) -> void:
-	if row < 0 or col < 0 or row >= ROWS or col >= COLS:
-		clear_highlight()
-		return
-	if _hl_row == row and _hl_col == col and _highlight.visible:
-		return
-	_hl_row = row
-	_hl_col = col
-	_highlight.position = cell_center(row, col)
-	_highlight.visible = true
+	var rc := Vector2i(row, col) if is_mine_zone(row) and col >= 0 and col < COLS else Vector2i(-1, -1)
+	if rc != _target:
+		_target = rc
+		_material.set_shader_parameter("target", Vector2(rc.y, rc.x))
+		if rc.x >= 0:
+			_lock_age = 0.0
+			_material.set_shader_parameter("lock_age", 0.0)
 
 
 func clear_highlight() -> void:
-	_hl_row = -1
-	_hl_col = -1
-	if _highlight:
-		_highlight.visible = false
+	highlight(-1, -1)
+	_lock_cell = Vector2i(-1, -1)
+	_lock_age = 1.0
+	_material.set_shader_parameter("lock_age", 1.0)
+	if _placing:
+		_placing = false
+		_magnet = Vector2(-1, -1)
+		_material.set_shader_parameter("placing", false)
 
 
-## 显隐。⚠️ 这是外部唯一需要的入口（用户：格子只在拖动时显形）
+## Star Chess drives placement from committed cells, independent of in-flight hulls.
+func set_formation(rows: PackedInt32Array) -> void:
+	_occupied = rows.duplicate()
+	_material.set_shader_parameter("occupied", _occupied)
+
+
+func preview_placement(rc: Vector2i, vacancies_only: bool, full: bool, legal: bool) -> void:
+	_placing = true
+	_material.set_shader_parameter("placing", true)
+	_material.set_shader_parameter("vacancies_only", vacancies_only)
+	_material.set_shader_parameter("at_capacity", full)
+	_material.set_shader_parameter("legal", legal)
+	if rc != _lock_cell:
+		_lock_cell = rc
+		if rc.x >= 0:
+			_lock_age = 0.0
+			_material.set_shader_parameter("lock_age", 0.0)
+	if rc.x < 0 or _magnet.x < 0:
+		_magnet = Vector2(rc.y, rc.x)
+		_material.set_shader_parameter("magnet", _magnet)
+	_target = rc
+
+
+func advance_magnet(delta: float) -> Vector3:
+	if _lock_age < 1.0:
+		_lock_age = minf(1.0, _lock_age + delta / 0.22)
+		_material.set_shader_parameter("lock_age", _lock_age)
+	var goal := Vector2(_target.y, _target.x)
+	if _magnet != goal:
+		_magnet = _magnet.lerp(goal, 1. - exp(-26. * delta))
+		if _magnet.distance_squared_to(goal) < .00001:
+			_magnet = goal
+		_material.set_shader_parameter("magnet", _magnet)
+	return cell_center(0, 0) + Vector3(_magnet.x, 0., _magnet.y) * cell
+
+
+## Silky exponential cross-dissolve for the sheer silver-ice survey grid (zero radial wave).
+func project_grid(on: bool, immediate := false) -> void:
+	if _projection:
+		_projection.kill()
+	clear_highlight()
+	if immediate:
+		_projection = null
+		if not on and is_instance_valid(_field):
+			(_field.material_override as ShaderMaterial).set_shader_parameter("transition", 0.)
+		_material.set_shader_parameter("dissolve", 0. if on else 1.)
+		_material.set_shader_parameter("reveal", 1. if on else 0.)
+		visible = on
+		return
+	_projection = create_tween().set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+	if on:
+		_material.set_shader_parameter("dissolve", 0.)
+		_material.set_shader_parameter("reveal", 0.)
+		show()
+		_projection.tween_property(_material, "shader_parameter/reveal", 1., .26)
+	else:
+		_projection.tween_property(_material, "shader_parameter/dissolve", 1., .22)
+		_projection.tween_callback(hide)
+
+
 func set_board_visible(on: bool) -> void:
+	if on:
+		_material.set_shader_parameter("dissolve", 0.)
+		_material.set_shader_parameter("reveal", 1.)
 	visible = on
 	if not on:
 		clear_highlight()
+
+
+func set_gravity_distortion(active: bool, origin_cells := Vector2.ZERO,
+		well_depth := 0.0, well_r0 := 1.85, wave_r := 0.0, wave_w := 1.80, wave_amp := 0.0) -> void:
+	if not active:
+		_material.set_shader_parameter("grav_well_depth", 0.0)
+		_material.set_shader_parameter("grav_wave_amp", 0.0)
+		return
+	_material.set_shader_parameter("grav_cell_size", cell)
+	_material.set_shader_parameter("grav_origin", origin_cells)
+	_material.set_shader_parameter("grav_well_depth", well_depth)
+	_material.set_shader_parameter("grav_well_r0", well_r0)
+	_material.set_shader_parameter("grav_wave_r", wave_r)
+	_material.set_shader_parameter("grav_wave_w", wave_w)
+	_material.set_shader_parameter("grav_wave_amp", wave_amp)

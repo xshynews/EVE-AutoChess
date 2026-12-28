@@ -212,6 +212,7 @@ static func rows_as_dicts() -> Array[Dictionary]:
 
 ## 按 id 取原始行（未派生）。找不到返回 {}
 static func find_row(ship_id: String) -> Dictionary:
+	if ship_id == "merlin": ship_id = "condor"
 	for row in ROWS:
 		if row[0] == ship_id:
 			return row_to_dict(row)

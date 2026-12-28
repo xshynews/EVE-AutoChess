@@ -74,6 +74,7 @@ var _relay_mode := false
 
 
 func _ready() -> void:
+	EveAudio.for_music(self, "staging")
 	net = NET.new()
 	tr = TR.new()
 	add_child(tr)

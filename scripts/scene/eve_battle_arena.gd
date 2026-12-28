@@ -71,6 +71,7 @@ signal attack_presented(event: Dictionary)
 ## 与 HUD 的青蓝强调色协调这一点没变。
 var background_id: String = "caldari_c07"
 
+@export var camera_focus_near_bias := CAMERA_FOCUS_NEAR_BIAS
 ## 背景亮度倍率（覆盖库里的默认值；-1 表示用库里的值）
 @export var background_intensity_override: float = -1.0
 
@@ -84,6 +85,9 @@ var range_layer: Node3D          ## 射程环容器（可开关）
 var camera: Camera3D
 ## 相机头灯（挂在 camera 下）—— 见 _build_camera 里的说明
 var camera_headlight: DirectionalLight3D = null
+var _fleet_rim: DirectionalLight3D
+var _prep_contact: ShaderMaterial
+var _fleet_grazing: ShaderMaterial
 var background: EveBackground    ## 可替换背景渲染器
 ## 11 × 11 棋盘（默认隐藏 —— 用户定稿：格子只在拖动舰船时显形）
 var board: EveBoard = null
@@ -108,6 +112,10 @@ var bench_stage: Node = null
 ##    访问成员一律走下面的常量里的具体方法，语义不受影响。
 var orion_cam: Node = null
 var _ship_nodes: Dictionary = {}
+const UnitHud := preload("res://scripts/ui/eve_combat_unit_hud.gd")
+var unit_hud: UnitHud
+const DamageNumbers := preload("res://scripts/ui/eve_combat_damage_numbers.gd")
+var damage_numbers: DamageNumbers
 
 const SHIP_SCENE_SCRIPT := preload("res://scripts/visual/eve_ship_visual.gd")
 const BACKGROUND_SCRIPT := preload("res://scripts/visual/eve_background.gd")
@@ -128,6 +136,20 @@ func _ready() -> void:
 	# 背景需要相机才能做「背景板跟随」和「far 校验」，所以放在相机之后绑定
 	background.bind_camera(camera)
 	set_background(background_id)
+
+	var overlay := CanvasLayer.new()
+	overlay.name = "UnitOverlay"
+	overlay.layer = 0 # Below HudLayer, above the 3D pass.
+	add_child(overlay)
+	unit_hud = UnitHud.new()
+	unit_hud.name = "Units"
+	unit_hud.camera = camera
+	unit_hud.visuals = _ship_nodes
+	unit_hud.selected_ship = _selected_ship
+	overlay.add_child(unit_hud)
+	damage_numbers = DamageNumbers.new()
+	damage_numbers.name = "DamageNumbers"
+	unit_hud.add_child(damage_numbers)
 
 	ships_layer = Node3D.new()
 	ships_layer.name = "Ships"
@@ -208,11 +230,7 @@ var _board_focus_init := false
 var _board_frame_mode := 0
 
 func _process(delta: float) -> void:
-	# ★ 2026-10-27（用户：「血条堆叠」）：屏幕空间标签避让。
-	# ⚠️ 放在布阵分支**之前**：布阵态要跳过，但战斗态的标签必须在
-	#    下面任何 `return` 之前更新完（否则画面上会残留上一帧的偏移）。
-	if board == null or not board.visible:
-		_declutter_labels()
+	unit_hud.locked_id = _cam_lock_id
 	# ── 棋盘可见时（= 布阵阶段）：取景交给棋盘，不做舰队跟随 ──────────
 	# 理由：玩家此刻关心的是「格子在哪」，跟着舰队包围盒走会让 66 单位宽的
 	# 棋盘被裁掉一半 —— 而看不到全盘的棋盘等于没有。
@@ -248,7 +266,7 @@ func _process(delta: float) -> void:
 
 	var center: Vector3 = fleet["center"]
 	# ★ 焦点朝近排偏一点 ⇒ 整支舰队在画面上抬（见 CAMERA_FOCUS_NEAR_BIAS）
-	center.z += (max_v.z - min_v.z) * CAMERA_FOCUS_NEAR_BIAS
+	center.z += (max_v.z - min_v.z) * camera_focus_near_bias
 	# 取景半宽：含边距，并【强制一个最小取景范围】。
 	#
 	# ⚠️ 为什么要强制下限（踩坑记录）：
@@ -405,13 +423,13 @@ const FOG_DENSITY_CALM := 0.000004
 ##   ⚠️ 真正把船从「一团没有细节的剪影」里救出来的是**材质侧的船壳提亮**
 ##     （`EveShipMaterial.ALBEDO_LIFT`）—— 纯灯光最多只能把 p50 从 32 抬到 47。
 ##     根因是金属的镜面 F0 = ALBEDO，深色 albedo 就是深色镜子，见那边注释。
-const IBL_AMBIENT_ENERGY := 0.50     ## Sky 作环境光时的能量（**对船几乎无效**，见上）
-const AMBIENT_FALLBACK := Color(0.28, 0.34, 0.40)
-const AMBIENT_FALLBACK_ENERGY := 0.55
-## 主光能量。0.55 → 0.95：配合 IBL 一起提，但**不**单独承担提亮
-const SUN_ENERGY := 0.95
-## 相机头灯能量（见 _build_camera 里那段说明）
-const HEADLIGHT_ENERGY := 0.40
+const IBL_AMBIENT_ENERGY := 0.46     ## Sky 作环境光时的能量
+const AMBIENT_FALLBACK := Color(0.24, 0.30, 0.36)
+const AMBIENT_FALLBACK_ENERGY := 0.45
+## 主光能量：还原自走棋清晰冷冽恒星主光，确保 3D 金属舰体亮于深空背景
+const SUN_ENERGY := 1.08
+## 相机头灯能量：还原自走棋舰船轮廓补光（0.34），消除俯视角黑剪影
+const HEADLIGHT_ENERGY := 0.34
 
 ## 是否启用「太空尘雾」。默认 false —— 对齐参考程序。
 ## 想要一点大气纵深时置 true，并确保密度在 0.000004 量级。
@@ -424,42 +442,33 @@ var render_mood: int = 0
 func _build_environment() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.012, 0.020, 0.028)   # 近黑深空底
-	# 环境光 / 反射的**真源是天空盒**，由 _update_ibl_sky() 在 set_background
-	# 里按当前背景设好（见 IBL_AMBIENT_ENERGY 那一整段说明）。
-	# 这里给的只是「还没有背景时」的兜底值。
+	env.background_color = Color(0.004, 0.007, 0.011)   # 深渊级近黑深空底
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = AMBIENT_FALLBACK
 	env.ambient_light_energy = AMBIENT_FALLBACK_ENERGY
-	# ⚠️ tonemap 关不掉，但 LINEAR 是最接近「直出」的一档
-	#    FILMIC/AGX 都会主动压对比度，是「朦」的主要来源之一
+	# 还原原版自走棋 LINEAR 直出色调映射：全景天空盒贴图已离线做过 ACES+γ2.2，
+	# 叠一层 AGX 会二次压平对比度导致星空发白发灰（「朦」的根源）。
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.tonemap_exposure = 1.0
 
 	# 雾：默认关闭（对齐参考程序）。太空里本来就没有大气散射。
 	if enable_space_fog:
 		env.fog_enabled = true
-		env.fog_light_color = Color(0.10, 0.15, 0.18)
+		env.fog_light_color = Color(0.08, 0.12, 0.15)
 		env.fog_density = FOG_DENSITY_CALM
-		env.fog_sun_scatter = 0.15
+		env.fog_sun_scatter = 0.10
 	else:
 		env.fog_enabled = false
 
-	# 2026-11-05: deliberate exaggerated combat glow, supported by explicit
-	# material halos as well as HDR glow. Dark backgrounds remain below threshold.
+	# 克制 3D 泛光，杜绝战舰与 UI 泛出卡通霓虹光晕
 	env.glow_enabled = true
-	env.glow_intensity = 0.95
-	env.glow_bloom = 0.08
-	env.glow_hdr_threshold = 1.25
+	_set_battle_glow(env, false)
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 
-	# 拉一点对比度和饱和度回来，补偿 LINEAR 下的平淡。
-	#
-	# ⚠️ 这两个值要克制：
-	#    contrast 太高会把星云的暗部压死（本来就接近黑，再压就丢结构），
-	#    1.05 是「肉眼能看出更立体、但暗部仍在」的临界。
+	# 保持深空冷蓝层次与清晰对比度，不洗白星云色彩
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.05
-	env.adjustment_saturation = 1.08
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.02
 	env.adjustment_brightness = 1.0
 
 	# 参考程序完全没有这些 —— 保持关闭，别手贱打开
@@ -485,10 +494,10 @@ func _build_environment() -> void:
 	sun.shadow_enabled = false
 	add_child(sun)
 
-	# 补光：暖色（引擎余辉方向）
+	# 补光：克制冷灰钢色背光轮廓（不染暖塑料色，也不把背光面压死成纯黑）
 	var fill := DirectionalLight3D.new()
-	fill.light_color = Color(0.55, 0.40, 0.28)
-	fill.light_energy = 0.18
+	fill.light_color = Color(0.46, 0.52, 0.58)
+	fill.light_energy = 0.14
 	fill.rotation_degrees = Vector3(35, -140, 0)
 	fill.shadow_enabled = false
 	add_child(fill)
@@ -506,6 +515,7 @@ func _build_background() -> void:
 	background = BACKGROUND_SCRIPT.new()
 	background.name = "Background"
 	add_child(background)
+	background.background_applied.connect(_grade_fleet_sky)
 
 
 ## 换背景 —— 运行时唯一入口
@@ -558,6 +568,13 @@ func current_background_id() -> String:
 func set_background_intensity(v: float) -> void:
 	if background != null:
 		background.set_intensity(v)
+		_grade_fleet_sky()
+
+
+# Grade only the visible panorama. Retain its full radiance for metallic reflections.
+func _grade_fleet_sky(_id := "", _mode := 0) -> void:
+	if _fleet_rim and background._sky_material and background._entry:
+		background._sky_material.set_shader_parameter("intensity", background._entry.intensity * .58)
 
 
 func _apply_plain_background_color() -> void:
@@ -608,7 +625,7 @@ func _update_ibl_sky() -> void:
 
 	var pm := PanoramaSkyMaterial.new()
 	pm.panorama = tex
-	# 与背景库一致的 0.86 —— 让 IBL 的「亮度口径」和看得见的星云对齐
+	# 还原原版自走棋 0.86 天球镜面反射乘数，让金属舰壳具备清晰高光反射而非黑剪影
 	pm.energy_multiplier = 0.86
 	var sky := Sky.new()
 	sky.sky_material = pm
@@ -714,7 +731,7 @@ func frame_battlefield(fit_ships: bool = false) -> void:
 			frame_battlefield(false)
 			return
 		center = (min_v + max_v) * 0.5
-		center.z += (max_v.z - min_v.z) * CAMERA_FOCUS_NEAR_BIAS
+		center.z += (max_v.z - min_v.z) * camera_focus_near_bias
 		half_x = maxf((max_v.x - min_v.x) * 0.5, CAMERA_MIN_HALF_X) * CAMERA_FIT_MARGIN
 		half_z = maxf((max_v.z - min_v.z) * 0.5, CAMERA_MIN_HALF_Z) * CAMERA_FIT_MARGIN
 	else:
@@ -785,11 +802,181 @@ func reset_camera() -> void:
 
 # ------------------------------------------------------------------ 打击特效（阶段 D）
 
+func _selected_ship() -> EveShip:
+	var hud := get_node_or_null("../HudLayer/Hud")
+	return hud.get_selected_ship() if hud != null and hud.has_method("get_selected_ship") else null
+
+
+## Weapon halos are already authored into the materials. Reserve the
+## environment's extra glow for the hottest highlights in a live fight.
+func _set_battle_glow(env: Environment, live: bool) -> void:
+	env.glow_intensity = .11 if live else .22
+	env.glow_bloom = .0015 if live else .006
+	env.glow_hdr_threshold = 3.2 if live else 2.2
+
+
+## Shared by campaign, PvP and direct fleet battles.
+func bind_combat(sim: EveBattleSimulator, audio: EveAudio, teamfight := false) -> void:
+	_set_battle_glow($WorldEnvironment.environment, true)
+	battle_fx.live_combat = true
+	_sync_fleet_lights()
+	for visual: EveShipVisual in _ship_nodes.values():
+		visual.live_combat = true
+	audio.enable_skill_audio()
+	if teamfight and sim.ships.size() > 2:
+		audio.begin_teamfight(sim.ships, battle_fx.ensure_weapon_audio())
+		sim.attack_resolved.connect(audio.on_basic_contact)
+		sim.battle_reset.connect(audio.end_teamfight)
+	else:
+		audio.end_teamfight()
+	audio.skills.project_ship = _skill_position
+	if not audio.skills.duck_changed.is_connected(battle_fx.set_skill_focus):
+		audio.skills.duck_changed.connect(battle_fx.set_skill_focus)
+		battle_fx.skills_cleared.connect(audio.skills.stop_all)
+	unit_hud.begin()
+	damage_numbers.bind_combat(sim)
+	# The campaign still consumes attack_presented for its log and audio.
+	var legacy_feed := get_node_or_null("../HudLayer/Hud/DamageFeed") as Control
+	if legacy_feed:
+		legacy_feed.hide()
+	sim.skill_event.connect(unit_hud.on_skill)
+	sim.unit_destroyed.connect(unit_hud.destroyed)
+	sim.battle_finished.connect(unit_hud.finish)
+	sim.battle_reset.connect(unit_hud.begin)
+	sim.attack_resolved.connect(fx_attack)
+	sim.electronic_state_changed.connect(fx_electronic_state)
+	sim.electronic_attempted.connect(fx_electronic_attempt)
+	fx_electronic_state(sim.electronic_snapshot())
+	sim.missile_launched.connect(fx_launch_missile)
+	sim.missile_cancelled.connect(battle_fx.cancel_missile)
+	sim.skill_event.connect(battle_fx.present_skill.bind(sim.ships,_ship_nodes,camera))
+	sim.skill_event.connect(audio.skills.on_battle_event)
+	sim.unit_destroyed.connect(battle_fx.remove_skill_source)
+	sim.battle_finished.connect(battle_fx.clear_skills)
+	sim.battle_reset.connect(battle_fx.clear)
+
+
+func _skill_position(id: int) -> float:
+	var visual := get_ship_visual(id)
+	if not is_instance_valid(visual): return .5
+	return EveAudio.SkillAudio.screen_u(camera,visual.fx_center_world())
+
+
+func sync_combat(sim: EveBattleSimulator, delta: float, alpha: float) -> void:
+	unit_hud.elapsed = sim.elapsed
+	sync_ships(sim.ships, delta, alpha)
+	if not sim.ships.is_empty() and sim.ships[0].has_meta(EveShipVisual.LEVEL.META):
+		_space_contacts(delta)
+	elif sim.ships.size() > 2:
+		_space_teamfight_contacts(delta)
+	damage_numbers.sync_combat(sim)
+	battle_fx.sync_skills(sim.elapsed)
+	battle_fx.sync_weapon_audio(sim.ships,not sim.finished)
+	if sim.finished: battle_fx.clear_flights()
+
+
+## Star Chess. Start from the interpolated anchors, retaining the previous
+## passing side even if two simulation positions cross between ticks.
+func _space_contacts(delta: float) -> void:
+	var fleet: Array[EveShipVisual] = []
+	var offsets := PackedVector3Array()
+	for visual: EveShipVisual in _ship_nodes.values():
+		if visual.ship.alive and visual.visible:
+			fleet.append(visual)
+			offsets.append(visual.contact_offset * .8)
+	var limit := EveShipDatabase.CELL_METERS / METERS_PER_UNIT * .33
+	# Accumulate all pairs before moving any target. In a tight group a
+	# third ship cannot immediately undo the first pair's entire correction.
+	var corrections := PackedVector3Array()
+	corrections.resize(fleet.size())
+	var proximity := PackedFloat32Array()
+	proximity.resize(fleet.size())
+	for pass_index in 3:
+		corrections.fill(Vector3.ZERO)
+		for i in fleet.size():
+			var a := fleet[i]
+			for j in i:
+				var b := fleet[j]
+				var gap := a.position - b.position + offsets[i] - offsets[j]
+				gap.y = 0.
+				var clearance := (a.ring_radius + b.ring_radius) * 1.09
+				var distance := gap.length()
+				# Fade out the previous offset through a small buffer instead
+				# of toggling the spring target at the edge of contact.
+				var weight := 1. - smoothstep(clearance, clearance * 1.2, distance)
+				proximity[i] = maxf(proximity[i], weight)
+				proximity[j] = maxf(proximity[j], weight)
+				if distance >= clearance: continue
+				var axis := gap.normalized()
+				if distance < clearance * .06:
+					# Stable per-pair bearing for stacked spawns and dash landings.
+					axis = (a.contact_offset - b.contact_offset).normalized()
+					if axis.is_zero_approx():
+						var angle := mini(a.ship.id, b.ship.id) * 2.4 + maxi(a.ship.id, b.ship.id) * 1.3
+						axis = Vector3(cos(angle), 0., sin(angle)) * signi(a.ship.id - b.ship.id)
+				# Start sliding past an oncoming hull before the centers meet.
+				# The existing lateral offset selects the same side on later frames.
+				var drift := (a.ship.body.velocity - b.ship.body.velocity) / METERS_PER_UNIT
+				var closing := smoothstep(.1, 1.5, -drift.dot(axis))
+				if closing > 0.:
+					var side := drift.cross(Vector3.UP).normalized()
+					if gap.dot(side) < -.01: side = -side
+					axis = (axis + side * closing).normalized()
+				var correction := axis * (clearance - distance) * .42
+				corrections[i] += correction
+				corrections[j] -= correction
+		for i in fleet.size():
+			offsets[i] = (offsets[i] + corrections[i]).limit_length(limit)
+
+	# Exact critically damped spring for a fixed target. Ease back more
+	# slowly after contact and bound travel on a stalled render frame.
+	var dt := clampf(delta, 0., .08)
+	for i in fleet.size():
+		var visual := fleet[i]
+		var target := offsets[i] * proximity[i]
+		var omega := 14. if target.length_squared() > visual.contact_offset.length_squared() else 9.
+		var decay := exp(-omega * dt)
+		var error := visual.contact_offset - target
+		var tangent := visual.contact_velocity + error * omega
+		visual.contact_velocity = (visual.contact_velocity - tangent * omega * dt) * decay
+		visual.contact_offset = (target + (error + tangent * dt) * decay).limit_length(limit)
+		visual.position += visual.contact_offset
+
+
+func _space_teamfight_contacts(delta: float) -> void:
+	var fleet: Array[EveShipVisual] = []
+	for visual: EveShipVisual in _ship_nodes.values():
+		if visual.ship.alive and visual.visible:
+			fleet.append(visual)
+	var shifts := PackedVector3Array()
+	shifts.resize(fleet.size())
+	var limit := EveShipDatabase.CELL_METERS / EveShipVisual.METERS_PER_UNIT * .33
+	# Revisit a pair once if a third hull has crowded it back together.
+	for pass_index in 2:
+		for i in fleet.size():
+			var a := fleet[i]
+			for j in i:
+				var b := fleet[j]
+				var gap := a.position + shifts[i] - b.position - shifts[j]
+				gap.y = 0.
+				var overlap := (a.ring_radius + b.ring_radius) * 1.08 - gap.length()
+				if overlap <= 0.: continue
+				var axis := Vector3.RIGHT if gap.is_zero_approx() else gap.normalized()
+				shifts[i] = (shifts[i] + axis * overlap * .5).limit_length(limit)
+				shifts[j] = (shifts[j] - axis * overlap * .5).limit_length(limit)
+	var blend := 1. - exp(-24. * delta)
+	for i in fleet.size():
+		var visual := fleet[i]
+		visual.contact_offset = visual.contact_offset.lerp(shifts[i], blend)
+		visual.position += visual.contact_offset
+
+
 func fx_ship_nodes() -> Dictionary:
 	return _ship_nodes
 
 
 func fx_electronic_state(snapshot: Dictionary) -> void:
+	unit_hud.status.electronic(snapshot)
 	if battle_fx != null:
 		battle_fx.sync_electronic_state(snapshot, _ship_nodes)
 
@@ -800,6 +987,7 @@ func fx_electronic_attempt(event: Dictionary) -> void:
 
 
 func fx_attack(event: Dictionary) -> void:
+	unit_hud.on_attack(event)
 	if battle_fx == null:
 		return
 	var from_meters: Vector3 = event["from"]
@@ -816,23 +1004,31 @@ func fx_attack(event: Dictionary) -> void:
 			shield_slot=target.fx_shield_slot(from_meters/METERS_PER_UNIT)
 		to_meters = target.fx_contact_world(from_meters / METERS_PER_UNIT,
 			event["layer"] == &"shield",Vector2.ZERO,shield_slot) * METERS_PER_UNIT
-	if event["weapon"] == &"missile" and int(event.get("flight_id", 0)) > 0:
+	if event.get("skill_serial",0) != 0:
+		pass # Skill field owns the projectile. Share receiver/HUD feedback below.
+	elif event["weapon"] == &"missile" and int(event.get("flight_id", 0)) > 0:
 		battle_fx.resolve_missile(int(event.flight_id), to_meters, bool(event.hit),
 			int(event.quality), StringName(event.layer),shield_slot)
 	else:
 		battle_fx.spawn_weapon(event["weapon"], from_meters, to_meters,
 			event["hit"], event["quality"], event["tier"], event["star"],
 			event["logistics"], event["layer"], event["visual_seed"],
-			{"source_visual": source, "target_visual": target,"shield_slot":shield_slot})
+			{"source_visual": source, "source_id": event.source_id, "target_visual": target,"shield_slot":shield_slot})
 	var feedback:=event.duplicate()
 	if is_instance_valid(target):
 		battle_fx.present_impact(event,target,from_meters/METERS_PER_UNIT,to_meters/METERS_PER_UNIT)
+		# The first hit installs its own per-ship overlay. Keep the grazing
+		# pass after it without touching the shared ship materials.
+		if _fleet_grazing and target is EveShipVisual and target._flash_mat and not target._flash_mat.next_pass:
+			target._flash_mat.next_pass = _fleet_grazing
 		feedback["target_visual"]=weakref(target)
 		feedback["screen_position"]=target.feedback_screen_position(get_viewport().get_camera_3d())
 	attack_presented.emit(feedback)
 
 
 func advance_hit_feedback(delta: float) -> void:
+	unit_hud.advance(delta)
+	damage_numbers.advance(delta)
 	for visual in _ship_nodes.values():
 		if is_instance_valid(visual):
 			visual.advance_hit_feedback(delta)
@@ -932,7 +1128,7 @@ func fx_clear() -> void:
 ##        三拍会糊成一段连续运动，"对峙"就读不出来 —— 停顿才是重点。
 ##
 ##   拍 ③ 1.20 → 2.00s  俯冲切入   smoothstep（慢起→加速→稳收）
-##        pitch → 0.64，yaw → BATTLE_VIEW_YAW(-0.34)，zoom → ×1.55。
+##        pitch → SHOT_PITCH_PUSH，yaw → BATTLE_VIEW_YAW，zoom → BATTLE_VIEW_ZOOM。
 ##        作用：从高空斜切进接触线，正好在双方开火的那几秒落到近景。
 ##
 ## ── 为什么运镜期间 sim 照跑（不暂停）──────────────────────────────
@@ -957,8 +1153,8 @@ const SHOT_PULLBACK_ZOOM := 0.90
 ## 视线更垂直 ⇒ 两军在**纵深方向**的分布被摊开在画面上（而不是叠在一起），
 ## "各站一边"这件事才读得出来。再往上抬（1.05 试过）船会变成顶视图、像棋子。
 const SHOT_PITCH_WIDE := 0.95
-## 拍 ③ 的收尾俯角 —— 比默认 0.72 **更低**（更贴地平视），压迫感来自这里
-const SHOT_PITCH_PUSH := 0.64
+## 收尾保留纵深，让交战双方的船体和血条在屏幕上分开。
+const SHOT_PITCH_PUSH := 0.87
 
 ## 玩家输入可以打断运镜的最早时刻（秒）。
 ##
@@ -979,13 +1175,12 @@ const SHOT_SKIP_AFTER := 0.15
 ##  准备阶段视距基准走 `frame_battlefield()`：按部署带算，半跨约 40~60 世界单位。
 ##  而实测接敌后双方包围盒只剩 24 × 14 单位（见 `_process` 里
 ##  `CAMERA_MIN_HALF_X/Z` 那段踩坑记录）。
-##  1.55 倍是「明显推近、但不至于让船飞出画幅」的档位 ——
-##  它同时保证了 `_process` 的舰队跟随仍有意义（跟随会在此基础上再收一点）。
+##  接敌后保留侧翼和技能范围的余量，跟随还会在此基础上再收一点。
 ##
 ##  ⚠️ 单独改这个数不好用：它和 `_process` 里的跟随取景是叠加的。
 ##     想看「推近多少才够」时，看最终 `orion_cam.get_distance()`，
 ##     不要看这里的倍率。
-const BATTLE_VIEW_ZOOM := 1.55
+const BATTLE_VIEW_ZOOM := 1.35
 
 ## 开战时的偏航角（弧度）—— 一个比默认 -0.58 更有「斜着切进去」动感的方位。
 ##
@@ -1035,7 +1230,7 @@ func begin_battle_shot() -> void:
 		var min_v: Vector3 = fleet["min"]
 		var max_v: Vector3 = fleet["max"]
 		# 对峙焦点 = 两军包围盒中心 + 近排偏置（与 _process 跟随同口径）
-		c.z += (max_v.z - min_v.z) * CAMERA_FOCUS_NEAR_BIAS
+		c.z += (max_v.z - min_v.z) * camera_focus_near_bias
 		_shot_focus_end = c
 		# 拍③ 的推近距离**不能超过「按包围盒算出的合适距离」**。
 		#
@@ -1792,11 +1987,14 @@ func spawn_ship_visual(ship: EveShip) -> Node3D:
 	ships_layer.add_child(visual)
 	visual.feedback_managed=true
 	visual.setup(ship)
+	visual.add_team_ring()
+	if battle_fx.live_combat: visual.live_combat = true
 	visual.set_process(false)
 	# 布阵途中重建舰队时，新船必须继承当前的布阵态 ——
 	# 否则「放大 3 倍」只对拖动前就存在的船生效，刚放下的那艘还是原尺寸。
 	if ships_board_mode and visual.has_method("set_board_mode"):
-		visual.set_board_mode(true)
+		visual.set_board_mode(true, board_ship_length_limit)
+	_light_fleet_ship(visual)
 	_ship_nodes[ship.id] = visual
 	ship_visual_ready.emit(ship.id, visual)
 	return visual
@@ -1810,13 +2008,101 @@ func spawn_ship_visual(ship: EveShip) -> Node3D:
 ## ⚠️ 状态存在这里而不是只存各 visual 里：布阵途中会重建我方舰队，
 ##    新节点出生时要知道「现在是不是布阵态」（见 spawn_ship_visual）。
 var ships_board_mode := false
+var board_ship_length_limit := INF
 
 
-func set_ships_board_mode(on: bool) -> void:
+func _sync_fleet_lights() -> void:
+	if not _fleet_rim:
+		return
+	# Combat can bind before the board retracts. Never carry prep exposure across that boundary.
+	var gain := 1.28 if ships_board_mode and not battle_fx.live_combat else 1.
+	_fleet_rim.light_energy = 2.15 * gain
+	camera_headlight.light_energy = (.54 if ships_board_mode else .46) * gain
+	_fleet_grazing.set_shader_parameter("prep_gain", gain)
+
+
+func _light_fleet_ship(visual: EveShipVisual) -> void:
+	if not visual.ship.has_meta(EveShipVisual.LEVEL.META):
+		return
+	if not _fleet_rim:
+		# Camera-relative ice key grazes the upper left even during orbit.
+		_fleet_rim = DirectionalLight3D.new()
+		_fleet_rim.name = "FleetRim"
+		_fleet_rim.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+		_fleet_rim.rotation_degrees = Vector3(-33., -118., 0.)
+		_fleet_rim.light_color = Color(.62, .84, 1.)
+		_fleet_rim.light_specular = 1.08
+		camera.add_child(_fleet_rim)
+		_grade_fleet_sky()
+
+		# The darkest alloys reflect little of the key. Use view-space
+		# normals to catch the spine and narrow bevels on the same flank.
+		_fleet_grazing = ShaderMaterial.new()
+		_fleet_grazing.shader = Shader.new()
+		_fleet_grazing.shader.code = """
+shader_type spatial;
+render_mode unshaded, fog_disabled, blend_add, depth_draw_never;
+uniform float prep_gain = 1.0;
+void fragment() {
+	vec3 n = normalize(NORMAL);
+	float grazing = 1.0 - clamp(dot(n, VIEW), 0.0, 1.0);
+	float side = smoothstep(-0.12, 0.86, dot(n.xy, vec2(-0.80, 0.60)));
+	float edge = pow(grazing, 3.6);
+	float shoulder = smoothstep(0.28, 0.81, grazing) * side;
+	ALBEDO = vec3(0.38, 0.71, 1.0) * prep_gain;
+	ALPHA = edge * (0.15 + 0.48 * side) + 0.24 * shoulder;
+}
+"""
+		# Share the board marker's footprint and drag pose. Bias it behind the
+		# hull at the same depth as the marker, just above the projected grid.
+		var shader := Shader.new()
+		shader.code = """
+shader_type spatial;
+render_mode unshaded, fog_disabled, cull_disabled, depth_draw_never;
+void vertex() {
+	vec3 ground = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	ground.y = 0.0;
+	ground.xz += vec2(0.08, 0.11);
+	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(ground, 1.0);
+	POSITION.z = mix(CLIP_SPACE_FAR * POSITION.w, POSITION.z, 0.12);
+}
+void fragment() {
+	vec2 d = (UV - vec2(0.5)) * vec2(2.45, 2.0);
+	ALBEDO = vec3(0.002, 0.005, 0.011);
+	ALPHA = 0.55 * (1.0 - smoothstep(0.08, 1.0, dot(d, d)));
+}
+"""
+		_prep_contact = ShaderMaterial.new()
+		_prep_contact.shader = shader
+		_prep_contact.render_priority = -56
+	_sync_fleet_lights()
+	for surface in visual._fx_surfaces:
+		var mesh: MeshInstance3D = surface.node
+		if not mesh.material_overlay:
+			mesh.material_overlay = _fleet_grazing
+	if not ships_board_mode:
+		return
+	var ring := visual.team_ring
+	if not ring.has_node("PrepContact"):
+		var contact := MeshInstance3D.new()
+		contact.name = "PrepContact"
+		contact.mesh = ring.mesh
+		contact.material_override = _prep_contact
+		contact.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring.add_child(contact)
+
+
+func set_ships_board_mode(on: bool, launch := false) -> void:
 	ships_board_mode = on
+	_sync_fleet_lights()
 	for node in _ship_nodes.values():
 		if is_instance_valid(node) and node.has_method("set_board_mode"):
-			node.set_board_mode(on)
+			if launch and node is EveShipVisual and node.ship.has_meta(EveShipVisual.LEVEL.META):
+				node.set_board_mode(on, board_ship_length_limit if on else INF, true)
+			else:
+				node.set_board_mode(on, board_ship_length_limit if on else INF)
+			if on:
+				_light_fleet_ship(node)
 
 
 func get_ship_visual(ship_id: int) -> Node3D:
@@ -1830,6 +2116,8 @@ func get_ship_visual(ship_id: int) -> Node3D:
 func remove_ship_visual(ship_id: int) -> void:
 	var n = _ship_nodes.get(ship_id)
 	if n != null and is_instance_valid(n):
+		if unit_hud.combat:
+			unit_hud.depart(ship_id, n.global_position)
 		n.queue_free()
 	_ship_nodes.erase(ship_id)
 
@@ -1847,10 +2135,16 @@ func remove_ship_visual(ship_id: int) -> void:
 func sync_ships(ships: Array[EveShip], delta: float = 1.0 / 60.0,
 		alpha: float = 1.0) -> void:
 	for ship in ships:
-		var visual: Node3D = _ship_nodes.get(ship.id)
+		var visual: EveShipVisual = _ship_nodes.get(ship.id)
 		if visual == null:
 			continue
+		var anchor := visual.position - visual.contact_offset
 		visual.sync_from_body(ship.body, ship.alive, delta, alpha)
+		if visual.live_combat and ship.alive and ship.has_meta(EveShipVisual.LEVEL.META):
+			# Filter only planar motion. Jump height and aim stay in sync with
+			# the body, and last frame's contact correction never feeds back.
+			anchor.y = visual.position.y
+			visual.position = anchor.lerp(visual.position, 1. - exp(-22. * delta))
 
 
 ## ★ 53 轮：**瞬时**把舰队姿态摆到 `body.aim_dir`（不走 slerp 平滑）。
@@ -1880,6 +2174,11 @@ func free_ship_visual(ship_id: int) -> void:
 
 
 func clear_ships() -> void:
+	if battle_fx.live_combat:
+		_set_battle_glow($WorldEnvironment.environment, false)
+		battle_fx.live_combat = false
+	unit_hud.reset()
+	damage_numbers.clear()
 	for node in _ship_nodes.values():
 		if is_instance_valid(node):
 			node.queue_free()
@@ -1888,11 +2187,8 @@ func clear_ships() -> void:
 
 # ------------------------------------------------------------------ 标签避让
 
-## 屏幕空间标签避让参数（2026-10-27 用户：「血条堆叠」）。
-##
-## ⚠️ 这是「治」不是「藏」：名字常驻（用户定案），重叠靠**推开**解决。
-##    层数上限 5 = 同一处最多排 5 行；再多的压暗 —— 继续往上推会顶出画面，
-##    比堆叠更难读。
+## Legacy fixed-height layout API for external probes. The live HUD places
+## its variable-height rows directly in screen space.
 const LABEL_DECLUTTER_STEP_PX := 15.0
 const LABEL_DECLUTTER_MAX_LAYERS := 5
 const LABEL_DECLUTTER_DIM := 0.35
@@ -1954,58 +2250,6 @@ static func _rect_hits(r: Rect2, placed: Array) -> bool:
 		if r.intersects(q as Rect2):
 			return true
 	return false
-
-
-## 每帧一次：屏幕投影 → 重叠检测 → 世界 Y 偏移（交给各船的标签层平滑）。
-##
-## ⚠️ 只在**非布阵态**调用：布阵按格子排列本来就分得开，而且布阵期不跑
-##    `sync_from_body` ⇒ 偏移不会生效，算了也是空转。
-func _declutter_labels() -> void:
-	if camera == null:
-		return
-	var rects: Array = []
-	var prios: Array = []
-	var refs: Array = []       ## 与 rects 同序：[{node, wpp}]
-	for node in _ship_nodes.values():
-		if not is_instance_valid(node) or not node.visible:
-			continue
-		if not node.has_method("label_block_world"):
-			continue
-		var block: Rect2 = node.label_block_world()
-		if block.size.x <= 0.0 or block.size.y <= 0.0:
-			continue
-		var base: Vector3 = node.label_root.global_position
-		var center := base + Vector3(0.0, block.position.y + block.size.y * 0.5, 0.0)
-		# 相机背后的点 unproject 会给出无意义值 ⇒ 跳过（本来也看不见）
-		if camera.is_position_behind(center):
-			continue
-		var p := camera.unproject_position(center)
-		# 用「世界 +1 单位」投影出的像素差算 px/世界单位 —— 把相机朝向也算进去。
-		var px_per_world := p.distance_to(
-				camera.unproject_position(center + camera.global_transform.basis.y))
-		if px_per_world < 1e-4:
-			continue
-		var size_px: Vector2 = block.size * px_per_world
-		rects.append(Rect2(p - Vector2(size_px.x * 0.5, size_px.y * 0.5), size_px))
-		var locked: bool = node.ship != null and node.ship.id == _cam_lock_id
-		node.set_label_camera_lock(locked)
-		var pri := 0
-		if node.ship != null:
-			if node.ship.is_focused:
-				pri += 4
-			if node.ship.is_flagship:
-				pri += 2
-		if locked:
-			pri += 2
-		prios.append(pri)
-		refs.append({"node": node, "wpp": 1.0 / px_per_world})
-	if refs.is_empty():
-		return
-	var res: Array = declutter_offsets(rects, prios)
-	for i in range(refs.size()):
-		var d: Dictionary = res[i]
-		refs[i].node.set_label_offset_world(float(d.shift) * float(refs[i].wpp))
-		refs[i].node.set_label_dim(float(d.dim))
 
 
 # ------------------------------------------------------------------ 坐标转换

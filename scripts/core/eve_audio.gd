@@ -11,14 +11,12 @@ class_name EveAudio
 ##  副作用：玩家感知不到「打得多狠」—— 7 档命中品质（MISS→WRECKING）在
 ##  视觉上只差别在爆点大小，而声音是**瞬间**传达量级的通道。
 ##
-##  音源全部来自本机 EVE Online 客户端解包（客户端路径见 `tools/pipeline/_paths.py` 的 CLIENT），
-##  用 vgmstream 从 Wwise SoundBank 导出 —— 也就是**玩家在 EVE 里听到的
-##  同一个音源**，不是仿制品。
+##  阶段配乐在 music/suite/，与武器、技能、UI 音库独立。
 ##
 ## ── 三条总线的分工 ──────────────────────────────────────────────
 ##     SFX       打击反馈：开火 / 命中（按品质分档）/ 击毁爆炸
 ##     Ambience  阶段环境：准备倒计时 / 开战读秒 / 结算
-##     Music     背景音乐：准备段 / 战斗段
+##     Music     阶段循环与一次性转场，五费技能命中时一起压低
 ##
 ##  分开的理由不是「看着整齐」：玩家在准备阶段会反复进出商店、翻看舰船
 ##  详情，那时打击音早停了而 BGM 还在响；如果只有一条总线，调音量就变成
@@ -57,6 +55,11 @@ const BUS_MUSIC := &"Music"
 ## 所以它是「一处调、三条一起变」的真实总闸，不必在三条上各乘一次系数
 ## （各乘一次会导致 master 与分档互相污染：调完总音量，音效/音乐的**比例**也变了）。
 const BUS_MASTER := &"Master"
+const SkillAudio := preload("res://scripts/core/eve_skill_audio.gd")
+var skills: SkillAudio
+var _combat_weapons: SkillAudio.Weapons
+var _weapon_gain_fx: AudioEffectAmplify
+var _music_duck_db := 0.0
 
 ## 短音（开火 / 命中）同时可播的条数。
 ##
@@ -83,8 +86,12 @@ const AMB_POOL := 4
 ## 6 是牌桌实测够用的档位（最密的是连点选牌，人手上限就在这附近）。
 const CUE_POOL := 6
 
-## 音乐用两个 player 做交叉淡入（A 响 B 备），不是池
+## 正常两轨交叉。连续切换时允许未淡完的尾声继续衰减。
 const MUSIC_FADE := 1.2
+const MUSIC_EXIT_FADE := 0.65
+const STINGERS := ["engage", "resolved", "victory", "defeat"]
+## 下一轮从另一个乐句进入，避免短局永远只听到相同的前奏。间隔为八小节。
+const PHRASE_SECONDS := {"prep": 20.0, "border": 16.0, "border_final": 16.0, "salvage": 20.0}
 
 ## BGM **额外增益**（鸭音）的默认淡化时长（秒）。
 ##
@@ -152,9 +159,17 @@ var _music_b: AudioStreamPlayer
 ##    同一个种子跑出来的战斗结果就变了，验收会变成玄学。
 ##    这条由 tools/verify_audio.gd 的「随机隔离」用例守着。
 var _rng := RandomNumberGenerator.new()
-var _music_active: AudioStreamPlayer
 var _music_idle: AudioStreamPlayer
 var _music_current := ""
+var _music_host: Node
+var _layers: Array[AudioStreamPlayer] = []
+var _from_power: Dictionary = {}
+var _music_fading := false
+var _music_fade_t := 0.0
+var _fade_seconds := MUSIC_FADE
+var _sting: AudioStreamPlayer
+var _music_only := false
+var _next_entry := {}
 
 ## ══════════════════════════════════════════════════════════════
 ##  BGM 额外增益（鸭音）—— `set_music_gain()`
@@ -194,7 +209,7 @@ var _last_variant: Dictionary = {}
 var _count := {
 	"fire": 0, "hit": 0, "boom": 0, "amb": 0, "cue": 0, "music": 0, "missing": 0,
 	"fire_throttled": 0, "hit_throttled": 0, "boom_throttled": 0,
-	"break":0,
+	"break":0, "stinger": 0,
 }
 
 ## 总音量（0~1）。1.0 = 不额外衰减，分档音量原样生效。
@@ -260,8 +275,103 @@ func sfx_off() -> bool:
 	return not sfx_enabled
 
 
+func enable_skill_audio() -> void:
+	# The card table and menus don't need a scheduler or its sample cache.
+	if skills != null:
+		return
+	var idx := AudioServer.get_bus_index(&"Weapon")
+	for i in AudioServer.get_bus_effect_count(idx):
+		var effect := AudioServer.get_bus_effect(idx, i)
+		if effect is AudioEffectAmplify:
+			_weapon_gain_fx = effect
+			break
+	if not _weapon_gain_fx:
+		_weapon_gain_fx = AudioEffectAmplify.new()
+		AudioServer.add_bus_effect(idx, _weapon_gain_fx)
+	skills = SkillAudio.new()
+	skills.name = "SkillAudio"
+	add_child(skills)
+	skills.duck_changed.connect(_apply_skill_duck)
+
+
+func _apply_skill_duck(weapon_db: float, music_db: float) -> void:
+	_weapon_gain_fx.volume_db = weapon_db
+	_music_duck_db = music_db
+	_apply_music_gain()
+
+
+func begin_teamfight(ships: Array[EveShip], weapons: SkillAudio.Weapons) -> void:
+	end_teamfight()
+	enable_skill_audio()
+	var mix := SkillAudio.Teamfight.new(ships)
+	skills.begin_teamfight(mix)
+	_combat_weapons = weapons
+	weapons.mix = mix
+
+
+func end_teamfight() -> void:
+	if not skills or not skills.mix:
+		return
+	skills.stop_all()
+	for voice in skills.mix.booms:
+		voice.stop()
+	skills.mix.close()
+	skills.mix = null
+	if is_instance_valid(_combat_weapons):
+		_combat_weapons.clear()
+		_combat_weapons.mix = null
+	_combat_weapons = null
+
+
+func advance_skills(delta: float, speed: float, paused: bool) -> void:
+	if skills:
+		skills.advance(delta, speed, paused, sfx_off() or muted or volume_sfx <= 0 or volume_master <= 0)
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_music_host) and _music_host.get_parent() != self:
+		# A scene can exit during a crossfade or the last frames of a reel.
+		# The persistent host owns the release, even when the scene is paused.
+		var seconds := MUSIC_EXIT_FADE
+		if _music_fading and not _music_idle:
+			seconds = _fade_seconds - _music_fade_t
+		var release: Tween
+		for voice: AudioStreamPlayer in _music_host.get_children():
+			if not voice.playing or (voice not in _layers and voice != _sting):
+				continue
+			if not release:
+				_preserve_music_level()
+				release = _music_host.create_tween().set_parallel()
+				release.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			release.tween_property(voice, "volume_linear", 0.0, seconds)
+		if release:
+			release.chain().tween_callback(_music_host.queue_free)
+		else:
+			_music_host.queue_free()
+	end_teamfight()
+	if skills and _weapon_gain_fx:
+		_apply_skill_duck(0, 0)
+
+
+## 菜单、大厅和选指挥官等独立场景沿用存档音量，免载战斗音效。
+static func for_music(parent: Node, track: String) -> EveAudio:
+	var instance := EveAudio.new()
+	instance.name = "MenuAudio"
+	instance._music_only = true
+	var settings := EveSettingsStore.load_all()
+	instance.volume_master = settings.master
+	instance.volume_sfx = settings.sfx
+	instance.volume_amb = settings.amb
+	instance.volume_music = settings.music
+	instance.muted = settings.muted
+	parent.add_child(instance)
+	instance.play_music(track)
+	return instance
+
+
 func _ready() -> void:
 	_ensure_buses()
+	SkillAudio.ensure_routes()
 	_add_music_gain_effect()
 	_build_banks()
 	_build_players()
@@ -293,9 +403,15 @@ func _ensure_buses() -> void:
 ##    这里必须静默降级 —— 阶段 D 的验收脚本要能在没有音频资产的
 ##    持续集成环境里跑通。缺音源 = 不播，不是崩。
 func _build_banks() -> void:
+	_mus_bank = _scan_dir(DIR_MUS + "suite/")
+	# Keep the old combat API and avoid loading superseded multi-minute streams.
+	if _mus_bank.has("border"):
+		_mus_bank["battle"] = _mus_bank["border"]
+	_mus_bank.merge(_scan_dir(DIR_MUS, _mus_bank))
+	if _music_only:
+		return
 	_sfx_bank = _scan_dir(DIR_SFX)
 	_amb_bank = _scan_dir(DIR_AMB)
-	_mus_bank = _scan_dir(DIR_MUS)
 	_cull_overlong_sfx()
 
 
@@ -395,7 +511,7 @@ func _logical_name(base: String) -> String:
 	return logical
 
 
-func _scan_dir(dir_path: String) -> Dictionary:
+func _scan_dir(dir_path: String, skip: Dictionary = {}) -> Dictionary:
 	var out: Dictionary = {}
 	var names := _list_files(dir_path)
 	var seen := {}
@@ -411,6 +527,8 @@ func _scan_dir(dir_path: String) -> Dictionary:
 		var base := real.get_basename()
 		# 逻辑名 = 去掉末尾的 _NN 变体号
 		var logical := _logical_name(base)
+		if skip.has(logical):
+			continue
 		var stream := _load_stream(dir_path.path_join(real))
 		if stream != null:
 			if not out.has(logical):
@@ -418,7 +536,7 @@ func _scan_dir(dir_path: String) -> Dictionary:
 			out[logical].append(stream)
 	# 目录里明明有文件，却一个音源都没认出来 —— 只可能是导出包的命名变了。
 	# ⚠️ 这条告警是「BGM 静默静音」的探针：正常包 / 编辑器里不会出现。
-	if out.is_empty() and not names.is_empty() and not _missing_reported.has(dir_path):
+	if skip.is_empty() and out.is_empty() and not names.is_empty() and not _missing_reported.has(dir_path):
 		_missing_reported[dir_path] = true
 		var probe := "(无 .ogg 候选)"
 		for fn in names:
@@ -483,6 +601,13 @@ func _load_stream(path: String) -> AudioStream:
 
 ## 建 player 池。
 func _build_players() -> void:
+	_music_host = Node.new()
+	var persistent := get_node_or_null("/root/EveUiAudio")
+	(persistent if persistent else self).add_child(_music_host)
+	_music_a = _new_layer()
+	_music_b = _new_layer()
+	if _music_only:
+		return
 	for i in SFX_POOL:
 		var p := AudioStreamPlayer.new()
 		p.bus = BUS_SFX
@@ -512,16 +637,14 @@ func _build_players() -> void:
 		add_child(p)
 		_cue_players.append(p)
 
-	_music_a = AudioStreamPlayer.new()
-	_music_a.bus = BUS_MUSIC
-	_music_a.name = "MusicA"
-	add_child(_music_a)
-	_music_b = AudioStreamPlayer.new()
-	_music_b.bus = BUS_MUSIC
-	_music_b.name = "MusicB"
-	add_child(_music_b)
-	_music_active = _music_a
-	_music_idle = _music_b
+
+func _new_layer() -> AudioStreamPlayer:
+	var voice := AudioStreamPlayer.new()
+	voice.name = "Music%d" % _layers.size()
+	voice.bus = BUS_MUSIC
+	_music_host.add_child(voice)
+	_layers.append(voice)
+	return voice
 
 
 ## 外部改音量 / 静音的**唯一入口**。
@@ -551,6 +674,8 @@ func set_muted(on: bool) -> void:
 
 
 func _apply_volumes() -> void:
+	if skills and (muted or volume_sfx <= 0 or volume_master <= 0):
+		skills.clear_duck()
 	# ⚠️ Master 必须**最后**写：三条分总线的 send 目标就是它，
 	#    顺序反了不会报错，但同一帧内会先静音再解除，听感上是一次爆音。
 	_set_bus_vol(BUS_SFX, volume_sfx)
@@ -592,8 +717,11 @@ func _set_bus_vol(bus: StringName, v: float) -> void:
 ## `quality` 用来选音色族：低档用轻武器、高档用重武器。
 ## 未命中（MISS）也响 —— 但音色不同（更闷、更短），
 ## 让玩家**听着**就知道这一轮是空放还是打中。
-func play_fire(quality: int = 3, pitch_jitter: bool = true) -> void:
+func play_fire(quality: int = 3, pitch_jitter: bool = true, source := -1) -> void:
 	if sfx_off():
+		return
+	if _combat_weapons:
+		_secondary("fire", _fire_key(quality), source)
 		return
 	if _throttle("fire", THROTTLE_FIRE, BURST_FIRE):
 		return
@@ -610,10 +738,13 @@ func play_fire(quality: int = 3, pitch_jitter: bool = true) -> void:
 ## ⚠️ 节流窗口按品质分档（`THROTTLE_BY_QUALITY`）：
 ##    MISS 可以密集地吞，WRECKING（结构击穿）绝不能吞 ——
 ##    玩家最该听见的就是那一发。
-func play_hit(quality: int, layer: StringName = &"") -> void:
+func play_hit(quality: int, layer: StringName = &"", source := -1) -> void:
 	if sfx_off():
 		return
 	var q := clampi(quality, 0, THROTTLE_BY_QUALITY.size() - 1)
+	if _combat_weapons:
+		_secondary("hit", _hit_key(q, layer), source)
+		return
 	if _throttle("hit", THROTTLE_BY_QUALITY[q], BURST_HIT):
 		return
 	var key := _hit_key(q, layer)
@@ -623,15 +754,45 @@ func play_hit(quality: int, layer: StringName = &"") -> void:
 	_count["hit"] += 1
 
 
+func _secondary(category: String, key: String, source: int) -> void:
+	var clips: Array = _sfx_bank.get(key, _sfx_bank.get(category, []))
+	if clips.is_empty():
+		return
+	var sample: AudioStream = clips[_pick_variant(key, clips.size())]
+	var level := -16. if category == "hit" else -12.
+	if _combat_weapons.secondary(category, sample, level, source, .11):
+		_count[category] += 1
+	else:
+		_count[category + "_throttled"] += 1
+
+
+func on_basic_contact(event: Dictionary) -> void:
+	# Missile VFX own the exact contact time, skill impacts have authored cues.
+	if event.hit and event.skill_serial == 0 and event.weapon != &"missile":
+		play_hit(event.quality, event.layer, event.source_id)
+
+
 ## 击毁爆炸。
 func play_boom() -> void:
 	if sfx_off():
+		return
+	if skills and skills.mix:
+		if skills.mix.merge("boom", .14):
+			_count["boom_throttled"] += 1
+			return
+		var clips: Array = _sfx_bank.get("boom", [])
+		if not clips.is_empty():
+			var sample: AudioStream = clips[_pick_variant("boom", clips.size())]
+			skills.play_destruction(_pick_player(_boom_players), sample, _rng.randf_range(.92, 1.04))
+			_count.boom += 1
 		return
 	if _throttle("boom", THROTTLE_BOOM, BURST_BOOM):
 		return
 	if not _play_from(_sfx_bank, "boom", _boom_players, 0.92, 1.04, true):
 		return
 	_count["boom"] += 1
+	if skills:
+		skills.notify_boom()
 
 
 func play_layer_break(layer: StringName) -> void:
@@ -866,49 +1027,146 @@ func _note_missing(key: String) -> void:
 #  背景音乐
 # ══════════════════════════════════════════════════════════════════
 
-## 切 BGM。`which` = "prep" / "battle" / ""（停）。
-##
-## 交叉淡入：新曲在 idle player 上起播，两个 player 的音量在 MUSIC_FADE
-## 秒内互换。**不要**直接 stop 再 play —— 那会有一个可听见的断口，
-## 而准备↔战斗是每回合都发生的切换，断口会很烦。
-func play_music(which: String) -> void:
-	if which == _music_current:
-		return
-	# ★ 换曲 ⇒ 额外增益归零：鸭音是**上一首 / 上一场景**的状态，
-	#   ⛔ 不归零会把牌桌的状态带进别的场景（不报错，只是音乐忽大忽小）。
-	#   ⚠️ 归零放在 `which == _music_current` 那个早退之后 —— 同一首重新点播不该重置它。
+## 换曲时总线增益归零，把原本的响度留在旧轨上，避免解除鸭音时突然变响。
+func _preserve_music_level() -> void:
+	var db := _music_gain_db + _music_duck_db
+	if not is_zero_approx(db):
+		for voice: AudioStreamPlayer in _music_host.get_children():
+			if voice.playing:
+				voice.volume_db += db
+	if skills:
+		skills.clear_duck()
 	set_music_gain(0.0, 0.0)
+
+
+## 保留当前各轨功率作为新起点。切回尚未淡完的曲子时，直接接住播放位置。
+func play_music(which: String, fade_seconds := MUSIC_FADE, start_at := -1.0) -> void:
 	if which == "":
-		_music_current = ""
-		_music_fading = false
-		_music_fade_t = 0.0
-		# ⚠️ 两个 player 都要停：只停 active 的话，正在淡入的 idle 会留下一首
-		#    「切了歌但还在响」的幽灵 BGM，且不报错（老 bug）。
-		if _music_a != null:
-			_music_a.stop()
-		if _music_b != null:
-			_music_b.stop()
+		fade_out_music(fade_seconds)
 		return
-	var list: Array = _mus_bank.get(which, [])
-	if list.is_empty():
+	if which == _music_current and start_at < 0:
+		return
+	var tracks: Array = _mus_bank.get(which, [])
+	if tracks.is_empty() or which in STINGERS:
 		_note_missing(which)
 		return
-	var st: AudioStream = list[_rng.randi() % list.size()]
-	# BGM 必须循环：准备段可能待 40 秒，而 EVE 的曲子只有 1~3 分钟，
-	# 不 loop 的话放完就静音，玩家会以为游戏卡了。
-	_set_loop(st, true)
-	_music_idle.stream = st
-	_music_idle.volume_db = -60.0
-	_music_idle.play()
-	# 淡入淡出交给 _process
-	_music_fading = true
-	_music_fade_t = 0.0
+	_preserve_music_level()
+	if which != _music_current:
+		_release_stinger()
+	_music_idle = null
+	_from_power.clear()
+	for voice in _layers:
+		if voice.playing:
+			_from_power[voice] = voice.volume_linear * voice.volume_linear
+			if start_at < 0 and voice.stream in tracks:
+				_music_idle = voice
+	if not _music_idle:
+		for voice in _layers:
+			if not voice.playing:
+				_music_idle = voice
+				break
+		if not _music_idle:
+			_music_idle = _new_layer()
+		var stream: AudioStream = tracks[_pick_variant(which, tracks.size())]
+		_set_loop(stream, true)
+		_music_idle.stream = stream
+		_music_idle.volume_db = -80.0
+		if start_at < 0.0 and PHRASE_SECONDS.has(which):
+			start_at = _next_entry.get(which, 0.0)
+			var following := start_at + float(PHRASE_SECONDS[which])
+			_next_entry[which] = following if following < stream.get_length() else 0.0
+		_music_idle.play(maxf(0.0, start_at))
+		_from_power[_music_idle] = 0.0
+	_start_music_fade(fade_seconds)
 	_music_current = which
-	_count["music"] += 1
+	_count.music += 1
 
 
-var _music_fading := false
-var _music_fade_t := 0.0
+func _start_music_fade(seconds: float) -> void:
+	_music_fading = not _from_power.is_empty()
+	_music_fade_t = 0.0
+	_fade_seconds = maxf(0.05, seconds)
+
+
+## 从当前混音平滑淡到静音，包含转场短句。再次选曲可直接接回尚未结束的轨道。
+func fade_out_music(duration: float = 1.5) -> void:
+	if _music_fading and not _music_idle and duration >= _fade_seconds - _music_fade_t \
+			and (not is_instance_valid(_sting) or _from_power.has(_sting)):
+		return
+	_music_current = ""
+	_music_idle = null
+	_from_power.clear()
+	for voice: AudioStreamPlayer in _music_host.get_children():
+		if not voice.playing or (voice not in _layers and voice != _sting):
+			continue
+		if voice.volume_db <= -80.0:
+			voice.stop()  # Cancelled before the first audible fade-in frame.
+		else:
+			_from_power[voice] = voice.volume_linear * voice.volume_linear
+	_start_music_fade(duration)
+
+
+## 短句自带起音与混响尾巴。重复触发时先淡掉上一次的尾音，避免叠放。
+func play_stinger(key: String) -> void:
+	var tracks: Array = _mus_bank.get(key, [])
+	if tracks.is_empty() or key not in STINGERS:
+		_note_missing(key)
+		return
+	_release_stinger()
+	_sting = AudioStreamPlayer.new()
+	_sting.bus = BUS_MUSIC
+	_sting.stream = tracks[0]
+	_music_host.add_child(_sting)
+	_sting.finished.connect(_stinger_finished.bind(_sting, key))
+	_sting.play()
+	_count.stinger += 1
+
+
+func _stinger_finished(phrase: AudioStreamPlayer, key: String) -> void:
+	# A short phrase can end naturally during a longer release.
+	_from_power.erase(phrase)
+	phrase.queue_free()
+	if phrase != _sting:
+		return
+	_sting = null
+	if key in ["victory", "defeat"] and _music_current == "salvage":
+		fade_out_music()
+
+
+func _release_stinger() -> void:
+	if is_instance_valid(_sting):
+		_from_power.erase(_sting)
+		var release := _sting.create_tween()
+		release.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		release.tween_property(_sting, "volume_linear", 0.0, 0.25)
+		release.tween_callback(_sting.queue_free)
+	_sting = null
+
+
+func enter_combat(climax: bool) -> void:
+	play_music("border_final" if climax else "border", 0.95)
+	play_stinger("engage")
+
+
+func resolve_music(outcome := "resolved") -> void:
+	play_music("salvage", 1.65)
+	play_stinger(outcome)
+
+
+func _stop_music() -> void:
+	if skills:
+		skills.clear_duck()
+	set_music_gain(0.0, 0.0)
+	_music_current = ""
+	_music_fading = false
+	_music_idle = null
+	_next_entry.clear()
+	_from_power.clear()
+	for voice in _music_host.get_children():
+		voice.stop()
+		if voice not in _layers:
+			voice.queue_free()
+	_sting = null
 
 
 ## ══════════════════════════════════════════════════════════════════
@@ -941,7 +1199,7 @@ func music_gain_db() -> float:
 ## ⚠️ 落到 `AudioEffectAmplify` 上，⛔ 不动任何 bus volume（理由见字段顶注）。
 func _apply_music_gain() -> void:
 	if _music_gain_fx != null:
-		_music_gain_fx.volume_db = _music_gain_db
+		_music_gain_fx.volume_db = _music_gain_db + _music_duck_db
 
 
 ## 每帧把增益往目标推一点。
@@ -976,19 +1234,24 @@ func _add_music_gain_effect() -> void:
 
 func _process(delta: float) -> void:
 	_tick_music_gain(delta)
-	if not _music_fading or _music_active == null:
+	if not _music_fading:
 		return
 	_music_fade_t += delta
-	var k := clampf(_music_fade_t / MUSIC_FADE, 0.0, 1.0)
-	# 交叉：老曲 1→0，新曲 0→1
-	_music_active.volume_db = linear_to_db(maxf(0.0001, 1.0 - k))
-	_music_idle.volume_db = linear_to_db(maxf(0.0001, k))
+	var k := minf(_music_fade_t / _fade_seconds, 1.0)
+	if not _music_idle:
+		k = smoothstep(0.0, 1.0, k)
+	var blend := 0.5 - 0.5 * cos(PI * k)
+	for voice: AudioStreamPlayer in _from_power:
+		var target := 1.0 if voice == _music_idle else 0.0
+		voice.volume_linear = sqrt(lerpf(_from_power[voice], target, blend))
+		if k >= 1.0 and voice != _music_idle:
+			voice.stop()
+			if voice == _sting:
+				voice.queue_free()
+				_sting = null
 	if k >= 1.0:
 		_music_fading = false
-		_music_active.stop()
-		var t := _music_active
-		_music_active = _music_idle
-		_music_idle = t
+		_from_power.clear()
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -1045,6 +1308,8 @@ func _play_from(bank: Dictionary, key: String, pool: Array[AudioStreamPlayer],
 	# ★ 2026-10-31：逐次写 `volume_db`（含 0.0）。⛔ 不要写成「只有非 0 才设」——
 	#   池里的 player 会被反复复用，残留的增益会让下一声（比如 phase_prep）莫名变大。
 	p.volume_db = vol_db
+	if pool == _sfx_players:
+		p.bus = &"Weapon" if key == "miss" or key.begins_with("fire") or key.begins_with("hit") else BUS_SFX
 	p.stream = list[_pick_variant(key, list.size())]
 	# ⚠️ 独立 RNG：挑变体与音高抖动都走 _rng，不碰全局 randi()/randf_range，
 	#    否则会让战斗 sim 的随机序列被音效打乱（验收用随机隔离测试守这条）。
@@ -1117,23 +1382,32 @@ func _set_loop(st: AudioStream, on: bool) -> void:
 ## 验收 / 调试用：可断言的计数器快照。
 func stats() -> Dictionary:
 	var d := _count.duplicate()
+	if skills:
+		d["skills"] = skills.stats.duplicate()
 	d["has_sfx"] = not _sfx_bank.is_empty()
 	d["has_amb"] = not _amb_bank.is_empty()
 	d["has_music"] = not _mus_bank.is_empty()
 	d["music_current"] = _music_current
+	d["music_duck_db"] = _music_duck_db
+	d["music_fading"] = _music_fading
 	return d
 
 
 ## 验收用：重开一局时清零计数（不清音源）
 func reset_stats() -> void:
+	if skills:
+		skills.reset_stats()
 	for k in _count.keys():
 		_count[k] = 0
 	_recent.clear()
 	_clock = 0.0
 
 
-## 立即停掉一切（撤离 / 重开）
-func stop_all() -> void:
+## 默认立即全停。重开会在同帧进入准备，允许正在播放的音乐交叉淡出。
+func stop_all(keep_music := false) -> void:
+	end_teamfight()
+	if skills:
+		skills.stop_all()
 	for p in _sfx_players:
 		if p.playing:
 			p.stop()
@@ -1146,9 +1420,5 @@ func stop_all() -> void:
 	for p in _cue_players:
 		if p.playing:
 			p.stop()
-	if _music_a != null:
-		_music_a.stop()
-	if _music_b != null:
-		_music_b.stop()
-	_music_current = ""
-	_music_fading = false
+	if not keep_music:
+		_stop_music()

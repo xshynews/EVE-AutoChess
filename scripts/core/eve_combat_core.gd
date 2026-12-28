@@ -7,17 +7,19 @@ class_name EveCombatCore
 ## 本文件只做纯数学，不依赖任何节点，可在无头模式下单独测试。
 ##
 ## 变更清单（初版）：
-##   - 三层血量 shield / armor / hull，逐层穿透
+##   - 星棋按 shield / armor / hull 逐层结算，战役结构值为零
 ##   - 四类伤害 EM / THERMAL / KINETIC / EXPLOSIVE，带抗性
 ##   - 炮塔命中：范围系数 x 追踪系数（角速度驱动）
 ##   - 电容回充：4 * cap_regen * (sqrt(f) - f)
-##   - 锁定时间：40000 / (scan_res * asinh(sig)^2)
+##   - 锁定时间：根据扫描分辨率与目标信号半径压缩到棋盘节拍
 
 const DAMAGE_TYPES := 4
 ## Local heavy-missile launch/arrival timing shared by combat and presentation.
 const MISSILE_COAST_TIME := 0.34
 const MISSILE_IGNITION_TIME := 0.24
 const LAYERS: Array[StringName] = [&"shield", &"armor", &"hull"]
+const BYPASS_SHIELD_LAYERS: Array[StringName] = [&"armor", &"hull"]
+const PIERCING_ORDER: Array[StringName] = [&"armor", &"shield"]
 
 ## 伤害类型索引（与 EVE 一致）
 enum Dmg { EM = 0, THERMAL = 1, KINETIC = 2, EXPLOSIVE = 3 }
@@ -264,31 +266,17 @@ static func missile_application(explosion_radius: float, explosion_velocity: flo
 
 # ---------------------------------------------------------------- 锁定
 
-## 锁定时间（EVE 官方公式）
+## 保留扫描分辨率与目标信号半径的相对优势，限制换锁损失。
 static func lock_duration(scan_resolution: float, signature_radius: float) -> float:
 	var scan: float = maxf(1.0, scan_resolution)
 	var sig: float = maxf(1.0, signature_radius)
-	return maxf(0.1, 40000.0 / (scan * pow(asinh(sig), 2.0)))
+	return clampf(5200.0 / (scan * pow(asinh(sig), 2.0)), 0.30, 0.85)
 
 
 # ---------------------------------------------------------------- 伤害应用
 
-## 按 shield -> armor -> hull 逐层穿透
-##
-## `armor_pierce`（0~1）= 对**装甲层**的穿甲比例（0.25 = 无视 25% 装甲抗性）。
-## 来源：武器羁绊「激光炮 6 艘：攻击 ×1.21 · 无视 25% 装甲」。
-## ⚠️ 只作用于 armor 层 —— 护盾/结构不受影响，这是 EVE 的常识口径
-##    （装甲板被穿甲弹直接打穿，护盾是能量场、结构是骨架）。
-## `shield_pierce`（0 或 1）= 这一发**是否无视护盾**。
-## 概率由调用方（模拟器）掷：掷中传 1.0，掷不中传 0.0。
-## ★ 2026-10-29（用户定案，Sins of a Solar Empire 的相位导弹式）：
-##   掷中就跳过整层护盾，直接落到装甲（装甲也空了就落结构）；
-##   掷不中就走原来的 shield → armor → hull。
-## ⚠️ 这里是**纯几何选择**，不掷骰、不含概率 —— 战斗核心保持确定性，
-##    自检才能用固定种子复现。掷骰放模拟器，是为了「每发独立」。
-## 🔮 未来「护盾击穿装备」= 把 `EveShip.shield_pierce` 拉高到 1.0，
-##    这里一行都不用改（全穿盾就是 Stellaris 鱼雷）。
-## 返回 applied（实际生效量）/ applied_by_type / remaining / breaks（破层事件）
+## 默认先盾后甲。穿盾弹优先结算装甲，溢出仍结算护盾。穿甲只削减装甲抗性。
+## 使用原始伤害跨层，事件中的 applied / breaks 只记录真正吸收伤害的层。
 static func apply_damage(hp: Dictionary, resists: Dictionary, amount: float,
 		profile: PackedFloat32Array, bypass_resists: bool = false,
 		armor_pierce: float = 0.0, shield_pierce: float = 0.0) -> Dictionary:
@@ -301,14 +289,7 @@ static func apply_damage(hp: Dictionary, resists: Dictionary, amount: float,
 	var breaks: Array[StringName] = []
 	var applied_by_layer: Dictionary = {}
 	var pierce := clampf(armor_pierce, 0.0, 0.95)
-	# 穿盾时把护盾层挪到队尾 ⇒ 顺序变成 armor → hull → shield。
-	# ⚠️ 用「重排」而不是「跳过」：万一装甲/结构都空了，剩下那点伤害还能落到护盾，
-	#    不然会凭空蒸发（玩家看着血条不动，只会以为卡了）。
-	var layers: Array = LAYERS.duplicate()
-	if shield_pierce > 0.5:
-		layers.erase(&"shield")
-		layers.append(&"shield")
-
+	var layers := PIERCING_ORDER if shield_pierce > 0.5 else LAYERS
 	for layer in layers:
 		if remaining <= 0.0:
 			break
@@ -392,7 +373,7 @@ static func update_capacitor(cap: float, cap_max: float, cap_regen: float,
 
 
 ## 护盾被动回充 + 主动修理（电容干涸时主动修理停止）
-## 修理（护盾被动回充 + 主动修盾/甲/结构）
+## 修理（护盾被动回充 + 主动修盾/甲）
 ##
 ## ⚠️ 自走棋语境下的重要修正（踩坑记录，改动前必读）：
 ##
@@ -412,10 +393,10 @@ static func update_capacitor(cap: float, cap_max: float, cap_regen: float,
 const REPAIR_ACTIVE_SCALE := 0.35
 
 static func repair(hp: Dictionary, max_hp: Dictionary, passive_shield: float,
-		active_shield: float, active_armor: float, active_hull: float,
+		active_shield: float, active_armor: float,
 		cap_dry: bool, dt: float) -> Dictionary:
-	var applied := {"shield": 0.0, "armor": 0.0, "hull": 0.0}
-	if hp.get(&"hull", 0.0) <= 0.0:
+	var applied := {"shield": 0.0, "armor": 0.0}
+	if hp.get(&"shield", 0.0) + hp.get(&"armor", 0.0) <= 0.0:
 		return applied
 	var seconds: float = maxf(0.0, dt)
 	var powered := not cap_dry
@@ -432,12 +413,10 @@ static func repair(hp: Dictionary, max_hp: Dictionary, passive_shield: float,
 	applied["shield"] = hp[&"shield"] - shield_before
 
 	if powered:
-		for layer in [&"armor", &"hull"]:
-			var before: float = hp.get(layer, 0.0)
-			var active: float = (active_armor if layer == &"armor" else active_hull) \
-					* REPAIR_ACTIVE_SCALE
-			hp[layer] = minf(maxf(0.0, max_hp.get(layer, 0.0)), before + maxf(0.0, active) * seconds)
-			applied[layer] = hp[layer] - before
+		var before: float = hp.get(&"armor", 0.0)
+		var active := maxf(0.0, active_armor) * REPAIR_ACTIVE_SCALE
+		hp[&"armor"] = minf(max_hp.get(&"armor", 0.0), before + active * seconds)
+		applied["armor"] = hp[&"armor"] - before
 
 	return applied
 
@@ -445,29 +424,26 @@ static func repair(hp: Dictionary, max_hp: Dictionary, passive_shield: float,
 # ---------------------------------------------------------------- 综合抗性
 
 ## 用 EHP 加权算综合抗性（用于 HUD 显示单一抗性数）
-static func aggregate_resists(shield: float, armor: float, hull: float,
-		shield_resists: PackedFloat32Array, armor_resists: PackedFloat32Array,
-		hull_resists: PackedFloat32Array) -> PackedFloat32Array:
+static func aggregate_resists(shield: float, armor: float,
+		shield_resists: PackedFloat32Array, armor_resists: PackedFloat32Array) -> PackedFloat32Array:
 	var s: float = maxf(0.0, shield)
 	var a: float = maxf(0.0, armor)
-	var h: float = maxf(0.0, hull)
-	var hp_total: float = maxf(1.0, s + a + h)
+	var hp_total: float = maxf(1.0, s + a)
 	var out := PackedFloat32Array()
 	out.resize(DAMAGE_TYPES)
 	for i in DAMAGE_TYPES:
 		var ehp := 0.0
 		ehp += s / maxf(0.001, 1.0 - (shield_resists[i] if i < shield_resists.size() else 0.0))
 		ehp += a / maxf(0.001, 1.0 - (armor_resists[i] if i < armor_resists.size() else 0.0))
-		ehp += h / maxf(0.001, 1.0 - (hull_resists[i] if i < hull_resists.size() else 0.0))
 		out[i] = clampf(1.0 - hp_total / maxf(hp_total, ehp), 0.0, 0.999)
 	return out
 
 
 # ---------------------------------------------------------------- 胜负
 
-static func resolve_outcome(own_hull: float, target_hull: float) -> Dictionary:
-	var own_dead := own_hull <= 0.0
-	var target_dead := target_hull <= 0.0
+static func resolve_outcome(own_hp: float, target_hp: float) -> Dictionary:
+	var own_dead := own_hp <= 0.0
+	var target_dead := target_hp <= 0.0
 	if not own_dead and not target_dead:
 		return {"finished": false, "winner": &"", "phase": &"running"}
 	var winner: StringName = &"draw"

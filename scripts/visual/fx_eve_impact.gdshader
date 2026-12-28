@@ -18,6 +18,9 @@ uniform float temperature = 1.0;
 uniform float first_frame = 0.0;
 uniform float last_frame = 55.0;
 uniform float growth = 1.0;
+// Alpha zero selects the unmodified destruction fire atlas.
+uniform vec4 mist_tint : source_color = vec4(0.0);
+uniform bool backscatter = false;
 
 vec2 tile_uv(vec2 p, float frame) {
 	return (clamp(p, vec2(0.008), vec2(0.992)) + vec2(mod(frame, 8.0), floor(frame / 8.0))) / 8.0;
@@ -27,6 +30,9 @@ void vertex() {
 	VERTEX *= fx_pixel_scale(MODEL_MATRIX[3].xyz, base_size, VIEW_MATRIX, PROJECTION_MATRIX, VIEWPORT_SIZE);
 	float k = clamp((age - delay) / lifetime, 0.0, 1.0);
 	float expand = mix(0.34, growth, 1.0 - exp(-k * 12.0));
+	if (mist_tint.a > 0.0) {
+		expand = mix(backscatter ? 0.67 : 0.46, growth, 1.0 - (1.0 - k) * (1.0 - k));
+	}
 	VERTEX *= expand;
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
 		INV_VIEW_MATRIX[0] * length(MODEL_MATRIX[0].xyz),
@@ -39,7 +45,7 @@ void fragment() {
 	float alive = 1.0;
 	float t = age - delay;
 	if (t < 0.0 || t >= lifetime) { alive = 0.0; }
-	float k = t / lifetime;
+	float k = clamp(t / lifetime, 0.0, 1.0);
 	float c = cos(rotation), s = sin(rotation);
 	vec2 p = mat2(vec2(c, s), vec2(-s, c)) * (UV - 0.5) + 0.5;
 	if (any(lessThan(p, vec2(0.0))) || any(greaterThan(p, vec2(1.0)))) { alive = 0.0; }
@@ -63,6 +69,28 @@ void fragment() {
 	// each layer's radiance before salvos overlap, preserving orange detail.
 	float coverage = texel.a * smoothstep(0.10, 0.30, heat) * density * envelope;
 	vec3 radiance = fire * (0.25 + heat * 0.85) + ember * pow(heat, 2.0) * energy * 0.12;
-	ALBEDO = radiance * coverage * 0.70 * alive;
+	vec3 light = radiance * coverage * 0.70;
+	// Roll off the hottest atlas samples without bleaching the orange ramp.
+	light /= max(1.0, max(light.r, max(light.g, light.b)) / 0.82);
+	if (mist_tint.a > 0.0) {
+		// A slowly expanding veil scatters colored light through the local
+		// gas. The cooling plume erodes with the atlas instead of a hot ramp.
+		vec2 q = (p - 0.5) * 2.0;
+		float r2 = dot(q, q);
+		float billow = clamp(texel.r * 1.25 + texel.a * 0.42, 0.0, 1.0);
+		float veil = exp(-r2 * 3.8) * (1.0 - smoothstep(0.46, 0.97, r2));
+		if (backscatter) {
+			float fade = 1.0 - smoothstep(0.34, 1.0, k);
+			light = mist_tint.rgb * veil * (0.36 + 0.64 * billow) * fade;
+		} else {
+			float rise = smoothstep(0.0, 0.19, k);
+			float erosion = smoothstep(k * 0.54, k * 0.54 + 0.38, billow);
+			float wisp = (0.18 + 0.82 * erosion) * (0.30 + 0.70 * billow);
+			vec3 ash = mix(mist_tint.rgb, mist_tint.rgb * mist_tint.rgb, k);
+			light = ash * veil * wisp * rise * (1.0 - smoothstep(0.22, 1.0, k));
+		}
+		light *= energy * density;
+	}
+	ALBEDO = light * alive;
 	ALPHA = 1.0;
 }

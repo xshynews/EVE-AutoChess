@@ -1,918 +1,1179 @@
 {
   "schema": "eve-ui-audio-runtime/v1",
-  "source": "EVE Serenity 24.01.3557205 · Interface",
-  "selection_created_at": "2026-11-10T23:08:17+08:00",
-  "reference_peak_dbfs": -6.0,
-  "reference_boost_limit_db": 24.0,
+  "source": "OpenAI Sound · original UI effects",
   "slots": {
     "ui.hover": {
       "name": "悬停 / 焦点进入",
       "status": "assigned",
       "clips": [
-        "event-92077ab99e171624"
+        "ui_hover_1",
+        "ui_hover_2",
+        "ui_hover_3"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "ui.click": {
       "name": "普通按钮点击",
       "status": "assigned",
       "clips": [
-        "event-34e8437a7abbe103"
+        "ui_click_1",
+        "ui_click_2"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "ui.confirm": {
       "name": "确认 / 应用",
       "status": "assigned",
       "clips": [
-        "event-0c8e8dd2c7bae447"
+        "ui_confirm"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "ui.cancel": {
       "name": "取消 / 返回",
       "status": "assigned",
       "clips": [
-        "event-937387f06b71591f"
+        "ui_cancel"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "ui.reject": {
       "name": "操作被拒绝",
       "status": "assigned",
       "clips": [
-        "event-dc2b1b0163f6dbe8"
+        "ui_reject"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "ui.tab": {
       "name": "切换标签 / 分类",
       "status": "assigned",
       "clips": [
-        "event-e21e6edfe84bab7b"
+        "ui_tab"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "ui.toggle_on": {
       "name": "开关开启",
       "status": "assigned",
       "clips": [
-        "event-ffa48ba0b1e01cae"
+        "ui_toggle_on"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "ui.toggle_off": {
       "name": "开关关闭",
       "status": "assigned",
       "clips": [
-        "event-4e2f7420f0148278"
+        "ui_toggle_off"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "ui.slider": {
       "name": "滑块调整",
       "status": "assigned",
       "clips": [
-        "event-525d60d7a50be710"
+        "ui_slider"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "window.open": {
       "name": "窗口打开",
       "status": "assigned",
       "clips": [
-        "event-3f34f10a90229924"
+        "window_open"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "window.close": {
       "name": "窗口关闭",
       "status": "assigned",
       "clips": [
-        "event-8ee38de6d71edb9c"
+        "window_close"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "window.detail": {
       "name": "舰船详情 / 图鉴打开",
       "status": "assigned",
       "clips": [
-        "event-36daee923ca6fdfb"
+        "window_detail"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "menu.mode": {
       "name": "切换玩法 / 难度",
       "status": "assigned",
       "clips": [
-        "event-731f4fbbab1bf313"
+        "menu_mode"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "menu.start": {
       "name": "开始 / 继续游戏",
       "status": "assigned",
       "clips": [
-        "event-7e33d6d369b7d4c0"
+        "menu_start"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "commander.select": {
       "name": "选择指挥官",
       "status": "assigned",
       "clips": [
-        "event-9bb55a2991c6b5c0"
+        "commander_select"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "shop.select": {
       "name": "商店卡牌选中 / 预览",
       "status": "assigned",
       "clips": [
-        "event-aaae1c56ae1e076d"
+        "shop_select"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "shop.buy": {
       "name": "购买成功",
       "status": "assigned",
       "clips": [
-        "event-f315850763e978f0"
+        "shop_buy_1",
+        "shop_buy_2"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "shop.sell": {
       "name": "出售 / 回收成功",
       "status": "assigned",
       "clips": [
-        "event-13f147d2b05f0936"
+        "shop_sell"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "shop.refresh": {
       "name": "刷新商店",
       "status": "assigned",
       "clips": [
-        "event-22275567aef60e35"
+        "shop_refresh"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "shop.lock": {
       "name": "锁定商店",
       "status": "assigned",
       "clips": [
-        "event-d913de1f7b6b038f"
+        "shop_lock"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "shop.unlock": {
       "name": "解除锁定",
       "status": "assigned",
       "clips": [
-        "event-0c8e8dd2c7bae447"
+        "shop_unlock"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "shop.upgrade": {
       "name": "升级商店 / 指挥官",
       "status": "assigned",
       "clips": [
-        "event-fe782ecb2cb604b1"
+        "shop_upgrade"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "shop.insufficient": {
       "name": "金币 / 能量不足",
       "status": "assigned",
       "clips": [
-        "event-eb28e4c52c1ca5b8"
+        "shop_insufficient"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "economy.income": {
       "name": "回合收入 / 奖励入账",
       "status": "assigned",
       "clips": [
-        "event-9c7fe5d882ed99bf"
+        "economy_income"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "fleet.select": {
       "name": "舰船 / 手牌选中",
       "status": "assigned",
       "clips": [
-        "event-52e19eba110d4f98"
+        "fleet_select"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "fleet.grab": {
       "name": "拖起舰船",
       "status": "assigned",
       "clips": [
-        "event-6ebb8728afcd0b33"
+        "fleet_grab"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "fleet.deploy": {
       "name": "上阵 / 落位成功",
       "status": "assigned",
       "clips": [
-        "event-19e92fc32275ed50"
+        "fleet_deploy"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "fleet.move": {
       "name": "移动布阵位置",
       "status": "assigned",
       "clips": [
-        "event-57590f00bf6c6965"
+        "fleet_move"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "fleet.swap": {
       "name": "交换位置",
       "status": "assigned",
       "clips": [
-        "event-57590f00bf6c6965"
+        "fleet_swap"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "fleet.reserve": {
       "name": "返回备战席",
       "status": "assigned",
       "clips": [
-        "event-4e2f7420f0148278"
+        "fleet_reserve"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "fleet.invalid": {
       "name": "上阵已满 / 无效落位",
       "status": "assigned",
       "clips": [
-        "event-378d90f881900bfa"
+        "fleet_invalid"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "fleet.merge": {
       "name": "合成升星 / 合流",
       "status": "assigned",
       "clips": [
-        "event-618e9fbb32b61df7"
+        "fleet_merge"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "round.prep": {
       "name": "进入准备阶段",
       "status": "assigned",
       "clips": [
-        "event-282862d0148277a4"
+        "round_prep"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "round.tick": {
       "name": "普通倒计时",
       "status": "assigned",
       "clips": [
-        "event-d3e5f1dfd7efc280"
+        "round_tick"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "round.urgent": {
       "name": "临近开战提示",
       "status": "assigned",
       "clips": [
-        "event-9b4be14507c716d7"
+        "round_urgent"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "round.count3": {
       "name": "开战读秒 3",
       "status": "assigned",
       "clips": [
-        "event-d3e5f1dfd7efc280"
+        "round_count3"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "round.count2": {
       "name": "开战读秒 2",
       "status": "assigned",
       "clips": [
-        "event-d3e5f1dfd7efc280"
+        "round_count2"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "round.count1": {
       "name": "开战读秒 1",
       "status": "assigned",
       "clips": [
-        "event-d3e5f1dfd7efc280"
+        "round_count1"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "round.battle": {
       "name": "开战 / 回合启动",
       "status": "assigned",
       "clips": [
-        "event-3228f36977dc8978"
+        "round_battle"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "round.win": {
       "name": "单轮胜利",
       "status": "assigned",
       "clips": [
-        "media-917091091"
+        "round_win"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "round.lose": {
       "name": "单轮失败",
       "status": "assigned",
       "clips": [
-        "event-9af050fee7c4bb00"
+        "round_lose"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "round.damage": {
       "name": "玩家生命扣减",
       "status": "assigned",
       "clips": [
-        "event-b8d3533b1b4537a8"
+        "round_damage"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "run.next": {
       "name": "继续 / 下一节点",
       "status": "assigned",
       "clips": [
-        "event-7e33d6d369b7d4c0"
+        "run_next"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "run.victory": {
       "name": "整局胜利 / 通关",
       "status": "assigned",
       "clips": [
-        "event-4d7dcaf29c5d0e1b"
+        "run_victory"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
     },
     "run.defeat": {
       "name": "整局失败 / 淘汰",
       "status": "assigned",
       "clips": [
-        "event-04e91a2a3604f0de"
+        "run_defeat"
       ],
       "gain_db": 0.0,
       "mode": "random",
-      "origin": "manual"
+      "origin": "Sound"
+    },
+    "deck.shop": {
+      "name": "展开商店",
+      "status": "assigned",
+      "clips": [
+        "deck_shop"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
+    },
+    "deck.hand": {
+      "name": "展开手牌",
+      "status": "assigned",
+      "clips": [
+        "deck_hand"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
+    },
+    "deck.page": {
+      "name": "手牌翻页",
+      "status": "assigned",
+      "clips": [
+        "deck_page"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
+    },
+    "deck.magnet": {
+      "name": "回收区吸附",
+      "status": "assigned",
+      "clips": [
+        "deck_magnet"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
+    },
+    "fleet.elite": {
+      "name": "精英合流",
+      "status": "assigned",
+      "clips": [
+        "fleet_elite"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
+    },
+    "fleet.level10": {
+      "name": "十级突破",
+      "status": "assigned",
+      "clips": [
+        "fleet_level10"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
+    },
+    "fleet.level40": {
+      "name": "四十级突破",
+      "status": "assigned",
+      "clips": [
+        "fleet_level40"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
+    },
+    "fleet.level100": {
+      "name": "百级突破",
+      "status": "assigned",
+      "clips": [
+        "fleet_level100"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
+    },
+    "battle.fast": {
+      "name": "加速战斗",
+      "status": "assigned",
+      "clips": [
+        "battle_fast"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
+    },
+    "battle.normal": {
+      "name": "恢复常速",
+      "status": "assigned",
+      "clips": [
+        "battle_normal"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
+    },
+    "battle.skip": {
+      "name": "跳过战斗",
+      "status": "assigned",
+      "clips": [
+        "battle_skip"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
+    },
+    "round.draw": {
+      "name": "平局",
+      "status": "assigned",
+      "clips": [
+        "round_draw"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
+    },
+    "auction.open": {
+      "name": "竞拍开场",
+      "status": "assigned",
+      "clips": [
+        "auction_open"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
+    },
+    "auction.bid": {
+      "name": "出价领先",
+      "status": "assigned",
+      "clips": [
+        "auction_bid"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
+    },
+    "auction.outbid": {
+      "name": "被超价",
+      "status": "assigned",
+      "clips": [
+        "auction_outbid"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
+    },
+    "auction.extend": {
+      "name": "末段延时",
+      "status": "assigned",
+      "clips": [
+        "auction_extend"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
+    },
+    "auction.pass": {
+      "name": "跳过竞价",
+      "status": "assigned",
+      "clips": [
+        "auction_pass"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
+    },
+    "auction.won": {
+      "name": "竞拍成交",
+      "status": "assigned",
+      "clips": [
+        "auction_won"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
+    },
+    "auction.assigned": {
+      "name": "自动分配拍品",
+      "status": "assigned",
+      "clips": [
+        "auction_assigned"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
+    },
+    "auction.empty": {
+      "name": "无拍品结算",
+      "status": "assigned",
+      "clips": [
+        "auction_empty"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
+    },
+    "auction.dividend": {
+      "name": "分红到账",
+      "status": "assigned",
+      "clips": [
+        "auction_dividend"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
+    },
+    "auction.claim": {
+      "name": "确认交割",
+      "status": "assigned",
+      "clips": [
+        "auction_claim"
+      ],
+      "gain_db": 0.0,
+      "mode": "random",
+      "origin": "Sound"
     }
   },
   "clips": {
-    "event-92077ab99e171624": {
-      "id": "event-92077ab99e171624",
-      "name": "msg_ListEntryEnter_play",
-      "file": "res://assets/audio/ui/clips/event-92077ab99e171624.wav",
-      "duration": 0.10915,
-      "peak_db": -31.34,
-      "content_hash": "e488379bbccd3e9d632df3571101e847c61fa064cb3cbf143840f9888948217c",
-      "source_ids": [
-        "157530353"
-      ],
-      "playback_gain_db": 36
+    "ui_hover_1": {
+      "id": "ui_hover_1",
+      "name": "悬停 / 焦点进入",
+      "file": "res://assets/audio/ui/clips/ui_hover_1.wav",
+      "duration": 0.0772,
+      "playback_gain_db": -6.97
     },
-    "event-34e8437a7abbe103": {
-      "id": "event-34e8437a7abbe103",
-      "name": "msg_click_play",
-      "file": "res://assets/audio/ui/clips/event-34e8437a7abbe103.wav",
-      "duration": 0.08773,
-      "peak_db": -27.45,
-      "content_hash": "99763edb9bd9bf4ebf8b4d5c89febd165581a2c0dd156438425b1f3b835b5020",
-      "source_ids": [
-        "500934204"
-      ],
-      "playback_gain_db": 33.45
+    "ui_hover_2": {
+      "id": "ui_hover_2",
+      "name": "悬停 / 焦点进入",
+      "file": "res://assets/audio/ui/clips/ui_hover_2.wav",
+      "duration": 0.0754,
+      "playback_gain_db": -8.29
     },
-    "event-0c8e8dd2c7bae447": {
-      "id": "event-0c8e8dd2c7bae447",
-      "name": "msg_pi_trade_send_play {d}",
-      "file": "res://assets/audio/ui/clips/event-0c8e8dd2c7bae447.wav",
-      "duration": 0.24669,
-      "peak_db": -11.71,
-      "content_hash": "0083f0331e9a22f714c5e9298b44f0f6483d48baeb26e5eb497857bdbc3382f6",
-      "source_ids": [
-        "284249123"
-      ],
-      "playback_gain_db": 17.71
+    "ui_hover_3": {
+      "id": "ui_hover_3",
+      "name": "悬停 / 焦点进入",
+      "file": "res://assets/audio/ui/clips/ui_hover_3.wav",
+      "duration": 0.0835,
+      "playback_gain_db": -6.73
     },
-    "event-937387f06b71591f": {
-      "id": "event-937387f06b71591f",
-      "name": "msg_CCCancel_play",
-      "file": "res://assets/audio/ui/clips/event-937387f06b71591f.wav",
-      "duration": 0.1115,
-      "peak_db": -2.63,
-      "content_hash": "0e6e111d1e16d044477f7a3601c540f906ad20588696b824d792431915333a76",
-      "source_ids": [
-        "501864721"
-      ],
-      "playback_gain_db": 8.63
+    "ui_click_1": {
+      "id": "ui_click_1",
+      "name": "普通按钮点击",
+      "file": "res://assets/audio/ui/clips/ui_click_1.wav",
+      "duration": 0.1047,
+      "playback_gain_db": -0.85
     },
-    "event-dc2b1b0163f6dbe8": {
-      "id": "event-dc2b1b0163f6dbe8",
-      "name": "msg_error_play {d}",
-      "file": "res://assets/audio/ui/clips/event-dc2b1b0163f6dbe8.wav",
-      "duration": 0.20419,
-      "peak_db": -9.57,
-      "content_hash": "8d663feb9106a9e0e3f5a697b6d338244938ca5dd6087ba03ce148a74d5bd2a9",
-      "source_ids": [
-        "867682751"
-      ],
-      "playback_gain_db": 15.57
+    "ui_click_2": {
+      "id": "ui_click_2",
+      "name": "普通按钮点击",
+      "file": "res://assets/audio/ui/clips/ui_click_2.wav",
+      "duration": 0.1002,
+      "playback_gain_db": 0.0
     },
-    "event-e21e6edfe84bab7b": {
-      "id": "event-e21e6edfe84bab7b",
-      "name": "msg_OnTabClick_play",
-      "file": "res://assets/audio/ui/clips/event-e21e6edfe84bab7b.wav",
-      "duration": 0.23888,
-      "peak_db": -7.93,
-      "content_hash": "d71f8467a97df2b4b4b3411fa276095fb04addcaa4338e678ecd0c8483360eb0",
-      "source_ids": [
-        "512110010"
-      ],
-      "playback_gain_db": 13.93
+    "ui_confirm": {
+      "id": "ui_confirm",
+      "name": "确认 / 应用",
+      "file": "res://assets/audio/ui/clips/ui_confirm.wav",
+      "duration": 0.5042,
+      "playback_gain_db": -0.99
     },
-    "event-ffa48ba0b1e01cae": {
-      "id": "event-ffa48ba0b1e01cae",
-      "name": "ui_expand_play",
-      "file": "res://assets/audio/ui/clips/event-ffa48ba0b1e01cae.wav",
-      "duration": 0.11396,
-      "peak_db": -4.83,
-      "content_hash": "b3cb551aaa27364fa464538e12f45a6a7b7554d9b54acfdbdd898d1117c8385b",
-      "source_ids": [
-        "61625139"
-      ],
-      "playback_gain_db": 10.83
+    "ui_cancel": {
+      "id": "ui_cancel",
+      "name": "取消 / 返回",
+      "file": "res://assets/audio/ui/clips/ui_cancel.wav",
+      "duration": 0.0998,
+      "playback_gain_db": 0.0
     },
-    "event-4e2f7420f0148278": {
-      "id": "event-4e2f7420f0148278",
-      "name": "ui_collapse_play",
-      "file": "res://assets/audio/ui/clips/event-4e2f7420f0148278.wav",
-      "duration": 0.10342,
-      "peak_db": -3.6,
-      "content_hash": "457fef011a31b6ede15dad63c9e50d89e6143e34e17280aff38d37fb3c4b03f0",
-      "source_ids": [
-        "245263703"
-      ],
-      "playback_gain_db": 9.6
+    "ui_reject": {
+      "id": "ui_reject",
+      "name": "操作被拒绝",
+      "file": "res://assets/audio/ui/clips/ui_reject.wav",
+      "duration": 0.2828,
+      "playback_gain_db": -0.88
     },
-    "event-525d60d7a50be710": {
-      "id": "event-525d60d7a50be710",
-      "name": "msg_pi_general_switch_play",
-      "file": "res://assets/audio/ui/clips/event-525d60d7a50be710.wav",
-      "duration": 0.02354,
-      "peak_db": -13.7,
-      "content_hash": "b8ca65c11fb3a42d54b8d36681901c101c338e5ef1e779709c4daa74c62ca768",
-      "source_ids": [
-        "414156592"
-      ],
-      "playback_gain_db": 19.7
+    "ui_tab": {
+      "id": "ui_tab",
+      "name": "切换标签 / 分类",
+      "file": "res://assets/audio/ui/clips/ui_tab.wav",
+      "duration": 0.1473,
+      "playback_gain_db": -3.97
     },
-    "event-3f34f10a90229924": {
-      "id": "event-3f34f10a90229924",
-      "name": "ui_object_open_play",
-      "file": "res://assets/audio/ui/clips/event-3f34f10a90229924.wav",
-      "duration": 0.19856,
-      "peak_db": -15.34,
-      "content_hash": "29b6155541ffae6943c25b22537287bae832181b5542c27657f8df14a3763a5b",
-      "source_ids": [
-        "203517312"
-      ],
-      "playback_gain_db": 21.34
+    "ui_toggle_on": {
+      "id": "ui_toggle_on",
+      "name": "开关开启",
+      "file": "res://assets/audio/ui/clips/ui_toggle_on.wav",
+      "duration": 0.1111,
+      "playback_gain_db": 0.0
     },
-    "event-8ee38de6d71edb9c": {
-      "id": "event-8ee38de6d71edb9c",
-      "name": "ui_object_close_play",
-      "file": "res://assets/audio/ui/clips/event-8ee38de6d71edb9c.wav",
-      "duration": 0.37598,
-      "peak_db": -14.06,
-      "content_hash": "994940e11be647da61c10f9ae573a70e0f0eac63132435f13230fe0a4d9af11e",
-      "source_ids": [
-        "457062673"
-      ],
-      "playback_gain_db": 20.06
+    "ui_toggle_off": {
+      "id": "ui_toggle_off",
+      "name": "开关关闭",
+      "file": "res://assets/audio/ui/clips/ui_toggle_off.wav",
+      "duration": 0.1128,
+      "playback_gain_db": 0.0
     },
-    "event-36daee923ca6fdfb": {
-      "id": "event-36daee923ca6fdfb",
-      "name": "project_discovery_analysis_window_open_play",
-      "file": "res://assets/audio/ui/clips/event-36daee923ca6fdfb.wav",
-      "duration": 0.5,
-      "peak_db": -5.2,
-      "content_hash": "8b0751ed06ce167f90c6043fa1338c829a192af06b3244fe3681d528a3f7dcb4",
-      "source_ids": [
-        "314111587"
-      ],
-      "playback_gain_db": 11.2
+    "ui_slider": {
+      "id": "ui_slider",
+      "name": "滑块调整",
+      "file": "res://assets/audio/ui/clips/ui_slider.wav",
+      "duration": 0.0707,
+      "playback_gain_db": -5.0
     },
-    "event-731f4fbbab1bf313": {
-      "id": "event-731f4fbbab1bf313",
-      "name": "skills_planner_race_select_play",
-      "file": "res://assets/audio/ui/clips/event-731f4fbbab1bf313.wav",
-      "duration": 1.0,
-      "peak_db": -4.27,
-      "content_hash": "026f09a7b3ed28e325641fe721aa812bfbf8904376d70f20a16ea0b0f4701195",
-      "source_ids": [
-        "516037844"
-      ],
-      "playback_gain_db": 10.27
+    "window_open": {
+      "id": "window_open",
+      "name": "窗口打开",
+      "file": "res://assets/audio/ui/clips/window_open.wav",
+      "duration": 0.2803,
+      "playback_gain_db": -1.46
     },
-    "event-7e33d6d369b7d4c0": {
-      "id": "event-7e33d6d369b7d4c0",
-      "name": "msg_CCNext_play",
-      "file": "res://assets/audio/ui/clips/event-7e33d6d369b7d4c0.wav",
-      "duration": 0.09565,
-      "peak_db": -1.27,
-      "content_hash": "03b0a1f2e2582b8f6c29a50effcf4b45e3c24dac8b1b231d2ce107a8dcf6aa5e",
-      "source_ids": [
-        "814431914"
-      ],
-      "playback_gain_db": 7.27
+    "window_close": {
+      "id": "window_close",
+      "name": "窗口关闭",
+      "file": "res://assets/audio/ui/clips/window_close.wav",
+      "duration": 0.217,
+      "playback_gain_db": -2.0
     },
-    "event-9bb55a2991c6b5c0": {
-      "id": "event-9bb55a2991c6b5c0",
-      "name": "ui_icc_color_wheel_panel_light_play",
-      "file": "res://assets/audio/ui/clips/event-9bb55a2991c6b5c0.wav",
-      "duration": 0.1684,
-      "peak_db": -2.74,
-      "content_hash": "983447c5e8075a5214638d93d235884d9320cdad2caf3d5ff4b2c7d21efb050c",
-      "source_ids": [
-        "108183824"
-      ],
-      "playback_gain_db": 8.74
+    "window_detail": {
+      "id": "window_detail",
+      "name": "舰船详情 / 图鉴打开",
+      "file": "res://assets/audio/ui/clips/window_detail.wav",
+      "duration": 0.2133,
+      "playback_gain_db": -0.96
     },
-    "event-aaae1c56ae1e076d": {
-      "id": "event-aaae1c56ae1e076d",
-      "name": "msg_CCAppRandom_play",
-      "file": "res://assets/audio/ui/clips/event-aaae1c56ae1e076d.wav",
-      "duration": 0.02,
-      "peak_db": -5.65,
-      "content_hash": "a823c77ff352b2c27dcb5657d9ee845772c7387b62ed25a72d2ff5018402e607",
-      "source_ids": [
-        "866968083"
-      ],
-      "playback_gain_db": 11.65
+    "menu_mode": {
+      "id": "menu_mode",
+      "name": "切换玩法 / 难度",
+      "file": "res://assets/audio/ui/clips/menu_mode.wav",
+      "duration": 0.162,
+      "playback_gain_db": -0.69
     },
-    "event-f315850763e978f0": {
-      "id": "event-f315850763e978f0",
-      "name": "store_buy {d}",
-      "file": "res://assets/audio/ui/clips/event-f315850763e978f0.wav",
-      "duration": 0.12881,
-      "peak_db": -11.07,
-      "content_hash": "24216ea380815fe0f25106ac7a0fd9cca7bbe5f374e1016411d247f9cfa68d84",
-      "source_ids": [
-        "273141830"
-      ],
-      "playback_gain_db": 17.07
+    "menu_start": {
+      "id": "menu_start",
+      "name": "开始 / 继续游戏",
+      "file": "res://assets/audio/ui/clips/menu_start.wav",
+      "duration": 0.76,
+      "playback_gain_db": 1.16
     },
-    "event-13f147d2b05f0936": {
-      "id": "event-13f147d2b05f0936",
-      "name": "ui_money_in2_play",
-      "file": "res://assets/audio/ui/clips/event-13f147d2b05f0936.wav",
-      "duration": 3.11919,
-      "peak_db": -4.1,
-      "content_hash": "c2c3072244ab3bd59c475af77bd87000179c8b4c6da8cef3973b8136486b0c45",
-      "source_ids": [
-        "746722145"
-      ],
-      "playback_gain_db": 10.1
+    "commander_select": {
+      "id": "commander_select",
+      "name": "选择指挥官",
+      "file": "res://assets/audio/ui/clips/commander_select.wav",
+      "duration": 0.3023,
+      "playback_gain_db": 1.7
     },
-    "event-22275567aef60e35": {
-      "id": "event-22275567aef60e35",
-      "name": "store_selectpage {d}",
-      "file": "res://assets/audio/ui/clips/event-22275567aef60e35.wav",
-      "duration": 0.08773,
-      "peak_db": -27.45,
-      "content_hash": "99763edb9bd9bf4ebf8b4d5c89febd165581a2c0dd156438425b1f3b835b5020",
-      "source_ids": [
-        "500934204"
-      ],
-      "playback_gain_db": 33.45
+    "shop_select": {
+      "id": "shop_select",
+      "name": "商店卡牌选中 / 预览",
+      "file": "res://assets/audio/ui/clips/shop_select.wav",
+      "duration": 0.0991,
+      "playback_gain_db": -1.74
     },
-    "event-d913de1f7b6b038f": {
-      "id": "event-d913de1f7b6b038f",
-      "name": "ui_complex_click3_play",
-      "file": "res://assets/audio/ui/clips/event-d913de1f7b6b038f.wav",
-      "duration": 0.3084,
-      "peak_db": -2.17,
-      "content_hash": "ff46cbc8c76ec70d471468b730cd99009277d8964044b76409a794fe51a8ce4d",
-      "source_ids": [
-        "973549647"
-      ],
-      "playback_gain_db": 8.17
+    "shop_buy_1": {
+      "id": "shop_buy_1",
+      "name": "购买成功",
+      "file": "res://assets/audio/ui/clips/shop_buy_1.wav",
+      "duration": 0.3123,
+      "playback_gain_db": 0.89
     },
-    "event-fe782ecb2cb604b1": {
-      "id": "event-fe782ecb2cb604b1",
-      "name": "activity_tracker_reset_play",
-      "file": "res://assets/audio/ui/clips/event-fe782ecb2cb604b1.wav",
-      "duration": 1.0,
-      "peak_db": -2.89,
-      "content_hash": "60d038d0fef1df7dd3effd635ec470dc9c659005c6ff8416705a7f82538c9786",
-      "source_ids": [
-        "902852549",
-        "942090444"
-      ],
-      "playback_gain_db": 8.89
+    "shop_buy_2": {
+      "id": "shop_buy_2",
+      "name": "购买成功",
+      "file": "res://assets/audio/ui/clips/shop_buy_2.wav",
+      "duration": 0.3382,
+      "playback_gain_db": 1.0
     },
-    "event-eb28e4c52c1ca5b8": {
-      "id": "event-eb28e4c52c1ca5b8",
-      "name": "ind_insufficientMaterials",
-      "file": "res://assets/audio/ui/clips/event-eb28e4c52c1ca5b8.wav",
-      "duration": 1.16575,
-      "peak_db": -3.0,
-      "content_hash": "066087ed971715a407ad5ba3a970caa85be2287ad3bf0c7081966d09e1f16d59",
-      "source_ids": [
-        "488356910"
-      ],
-      "playback_gain_db": 9.0
+    "shop_sell": {
+      "id": "shop_sell",
+      "name": "出售 / 回收成功",
+      "file": "res://assets/audio/ui/clips/shop_sell.wav",
+      "duration": 0.4197,
+      "playback_gain_db": 1.0
     },
-    "event-9c7fe5d882ed99bf": {
-      "id": "event-9c7fe5d882ed99bf",
-      "name": "ui_notify_mission_rewards_play",
-      "file": "res://assets/audio/ui/clips/event-9c7fe5d882ed99bf.wav",
-      "duration": 4.5,
-      "peak_db": -1.7,
-      "content_hash": "4566d86012c1010bbd6c7edc0b09a772eefc1b6b491dee29c3407ecf71c49458",
-      "source_ids": [
-        "179122959"
-      ],
-      "playback_gain_db": 7.7
+    "shop_refresh": {
+      "id": "shop_refresh",
+      "name": "刷新商店",
+      "file": "res://assets/audio/ui/clips/shop_refresh.wav",
+      "duration": 0.2633,
+      "playback_gain_db": -0.61
     },
-    "event-52e19eba110d4f98": {
-      "id": "event-52e19eba110d4f98",
-      "name": "msg_ListEntryClick_play",
-      "file": "res://assets/audio/ui/clips/event-52e19eba110d4f98.wav",
-      "duration": 0.16558,
-      "peak_db": -14.19,
-      "content_hash": "e5bef0083ebc57459d6fef54fd6f20730e0449138459ab3c09c71f79ecec930b",
-      "source_ids": [
-        "318442168"
-      ],
-      "playback_gain_db": 20.19
+    "shop_lock": {
+      "id": "shop_lock",
+      "name": "锁定商店",
+      "file": "res://assets/audio/ui/clips/shop_lock.wav",
+      "duration": 0.2839,
+      "playback_gain_db": 1.0
     },
-    "event-6ebb8728afcd0b33": {
-      "id": "event-6ebb8728afcd0b33",
-      "name": "msg_StartDragItem_play {d}",
-      "file": "res://assets/audio/ui/clips/event-6ebb8728afcd0b33.wav",
-      "duration": 0.16733,
-      "peak_db": -7.74,
-      "content_hash": "4ee52aa8b78e0a2a531ec9557672395c03a827711711381c25d7cb22e67e9a37",
-      "source_ids": [
-        "81776838"
-      ],
-      "playback_gain_db": 13.74
+    "shop_unlock": {
+      "id": "shop_unlock",
+      "name": "解除锁定",
+      "file": "res://assets/audio/ui/clips/shop_unlock.wav",
+      "duration": 0.1656,
+      "playback_gain_db": -0.54
     },
-    "event-19e92fc32275ed50": {
-      "id": "event-19e92fc32275ed50",
-      "name": "ui_radial_select_play",
-      "file": "res://assets/audio/ui/clips/event-19e92fc32275ed50.wav",
-      "duration": 0.42467,
-      "peak_db": -1.12,
-      "content_hash": "8938907d058dca6d5ccd403e973f11de2602484d933983c8bdd3839ab4ff7b2e",
-      "source_ids": [
-        "482736015"
-      ],
-      "playback_gain_db": 7.12
+    "shop_upgrade": {
+      "id": "shop_upgrade",
+      "name": "升级商店 / 指挥官",
+      "file": "res://assets/audio/ui/clips/shop_upgrade.wav",
+      "duration": 0.8472,
+      "playback_gain_db": -0.69
     },
-    "event-57590f00bf6c6965": {
-      "id": "event-57590f00bf6c6965",
-      "name": "ui_scanner_anomaly",
-      "file": "res://assets/audio/ui/clips/event-57590f00bf6c6965.wav",
-      "duration": 0.39881,
-      "peak_db": -12.97,
-      "content_hash": "716dd982f7226597df472fbfeeff0508e7721836930de5fd2690ba17cebb74f8",
-      "source_ids": [
-        "252790543"
-      ],
-      "playback_gain_db": 18.97
+    "shop_insufficient": {
+      "id": "shop_insufficient",
+      "name": "金币 / 能量不足",
+      "file": "res://assets/audio/ui/clips/shop_insufficient.wav",
+      "duration": 0.393,
+      "playback_gain_db": -0.4
     },
-    "event-378d90f881900bfa": {
-      "id": "event-378d90f881900bfa",
-      "name": "msg_NoFittingLocations_play {d}",
-      "file": "res://assets/audio/ui/clips/event-378d90f881900bfa.wav",
-      "duration": 0.18458,
-      "peak_db": -0.03,
-      "content_hash": "42ec6742ce02ad32b550c3080f863eaf0f6105ade748ecb37391628d2930a355",
-      "source_ids": [
-        "832443169"
-      ],
-      "playback_gain_db": 6.03
+    "economy_income": {
+      "id": "economy_income",
+      "name": "回合收入 / 奖励入账",
+      "file": "res://assets/audio/ui/clips/economy_income.wav",
+      "duration": 0.5465,
+      "playback_gain_db": 2.57
     },
-    "event-618e9fbb32b61df7": {
-      "id": "event-618e9fbb32b61df7",
-      "name": "ui_notify_positive_03_play",
-      "file": "res://assets/audio/ui/clips/event-618e9fbb32b61df7.wav",
-      "duration": 1.307,
-      "peak_db": -1.47,
-      "content_hash": "0ca97b8a6cfb43579d54c18dcd354ede6195bee6a4bbf3a3ed7742a78184d070",
-      "source_ids": [
-        "241431809"
-      ],
-      "playback_gain_db": 7.47
+    "fleet_select": {
+      "id": "fleet_select",
+      "name": "舰船 / 手牌选中",
+      "file": "res://assets/audio/ui/clips/fleet_select.wav",
+      "duration": 0.0927,
+      "playback_gain_db": -2.95
     },
-    "event-282862d0148277a4": {
-      "id": "event-282862d0148277a4",
-      "name": "msg_ProgressStart_play",
-      "file": "res://assets/audio/ui/clips/event-282862d0148277a4.wav",
-      "duration": 0.344,
-      "peak_db": -9.32,
-      "content_hash": "27be75abbc5e325c3b66da5e853f541fd0faa539b3acc919fae034c060f4a02e",
-      "source_ids": [
-        "1002931759"
-      ],
-      "playback_gain_db": 15.32
+    "fleet_grab": {
+      "id": "fleet_grab",
+      "name": "拖起舰船",
+      "file": "res://assets/audio/ui/clips/fleet_grab.wav",
+      "duration": 0.1769,
+      "playback_gain_db": -1.0
     },
-    "event-d3e5f1dfd7efc280": {
-      "id": "event-d3e5f1dfd7efc280",
-      "name": "msg_pi_spaceports_countdown_play {d}",
-      "file": "res://assets/audio/ui/clips/event-d3e5f1dfd7efc280.wav",
-      "duration": 0.12985,
-      "peak_db": -3.41,
-      "content_hash": "9858e75a854abcc8b1c5d88c44e11f1536585f1556baa1cf918b96e40227e397",
-      "source_ids": [
-        "1042978193"
-      ],
-      "playback_gain_db": 9.41
+    "fleet_deploy": {
+      "id": "fleet_deploy",
+      "name": "上阵 / 落位成功",
+      "file": "res://assets/audio/ui/clips/fleet_deploy.wav",
+      "duration": 0.4127,
+      "playback_gain_db": -0.42
     },
-    "event-9b4be14507c716d7": {
-      "id": "event-9b4be14507c716d7",
-      "name": "crimewatch_weapons_timer_play",
-      "file": "res://assets/audio/ui/clips/event-9b4be14507c716d7.wav",
-      "duration": 1.0,
-      "peak_db": -12.2,
-      "content_hash": "2178a45a4ab9f390deabd80be30dc56f740141cce6fe35ede04e794e267f618d",
-      "source_ids": [
-        "410852224"
-      ],
-      "playback_gain_db": 18.2
+    "fleet_move": {
+      "id": "fleet_move",
+      "name": "移动布阵位置",
+      "file": "res://assets/audio/ui/clips/fleet_move.wav",
+      "duration": 0.2469,
+      "playback_gain_db": -0.16
     },
-    "event-3228f36977dc8978": {
-      "id": "event-3228f36977dc8978",
-      "name": "ui_pvp_arena_opponent_matched_play",
-      "file": "res://assets/audio/ui/clips/event-3228f36977dc8978.wav",
-      "duration": 9.0,
-      "peak_db": -6.02,
-      "content_hash": "61e13b9a248db68f55ac05d60cb0e6bd267a1d4101dab4d1c2e92cf7b30adffd",
-      "source_ids": [
-        "677108342"
-      ],
-      "playback_gain_db": 12.02
+    "fleet_swap": {
+      "id": "fleet_swap",
+      "name": "交换位置",
+      "file": "res://assets/audio/ui/clips/fleet_swap.wav",
+      "duration": 0.2978,
+      "playback_gain_db": -0.55
     },
-    "media-917091091": {
-      "id": "media-917091091",
-      "name": "docking_overlay_end1.wav",
-      "file": "res://assets/audio/ui/clips/media-917091091.ogg",
-      "duration": 5.0,
-      "peak_db": -13.42,
-      "content_hash": "23c7fa6845b6bd14d57df8d19b90fe93d1673069eb6aa0167b73310f166d68f5",
-      "source_ids": [
-        "917091091"
-      ],
-      "playback_gain_db": 19.42
+    "fleet_reserve": {
+      "id": "fleet_reserve",
+      "name": "返回备战席",
+      "file": "res://assets/audio/ui/clips/fleet_reserve.wav",
+      "duration": 0.2701,
+      "playback_gain_db": 0.0
     },
-    "event-9af050fee7c4bb00": {
-      "id": "event-9af050fee7c4bb00",
-      "name": "ess_ui_failure_play",
-      "file": "res://assets/audio/ui/clips/event-9af050fee7c4bb00.ogg",
-      "duration": 3.06396,
-      "peak_db": -0.94,
-      "content_hash": "15664b03e0376c0d049286716648837eb5c14e5ba816547f74e98fa7037a9836",
-      "source_ids": [
-        "1042920449"
-      ],
-      "playback_gain_db": 6.94
+    "fleet_invalid": {
+      "id": "fleet_invalid",
+      "name": "上阵已满 / 无效落位",
+      "file": "res://assets/audio/ui/clips/fleet_invalid.wav",
+      "duration": 0.1759,
+      "playback_gain_db": -0.05
     },
-    "event-b8d3533b1b4537a8": {
-      "id": "event-b8d3533b1b4537a8",
-      "name": "ui_warning_armor",
-      "file": "res://assets/audio/ui/clips/event-b8d3533b1b4537a8.wav",
-      "duration": 0.295,
-      "peak_db": -2.81,
-      "content_hash": "dd3d876b7e14ad78eb01f823057da4034344288e1b9026f16718f4ad92223b1a",
-      "source_ids": [
-        "841643240"
-      ],
-      "playback_gain_db": 8.81
+    "fleet_merge": {
+      "id": "fleet_merge",
+      "name": "合成升星 / 合流",
+      "file": "res://assets/audio/ui/clips/fleet_merge.wav",
+      "duration": 0.5302,
+      "playback_gain_db": -0.73
     },
-    "event-4d7dcaf29c5d0e1b": {
-      "id": "event-4d7dcaf29c5d0e1b",
-      "name": "res_wars_mission_success_play",
-      "file": "res://assets/audio/ui/clips/event-4d7dcaf29c5d0e1b.wav",
-      "duration": 5.25,
-      "peak_db": -9.29,
-      "content_hash": "c7f6e2f7791025590d5e0250a562179366fdbbdbc5f4d63c7adf3d551a664f52",
-      "source_ids": [
-        "320415264"
-      ],
-      "playback_gain_db": 15.29
+    "round_prep": {
+      "id": "round_prep",
+      "name": "进入准备阶段",
+      "file": "res://assets/audio/ui/clips/round_prep.wav",
+      "duration": 0.3932,
+      "playback_gain_db": -0.14
     },
-    "event-04e91a2a3604f0de": {
-      "id": "event-04e91a2a3604f0de",
-      "name": "raffle_lose_play",
-      "file": "res://assets/audio/ui/clips/event-04e91a2a3604f0de.wav",
-      "duration": 6.48,
-      "peak_db": -5.96,
-      "content_hash": "7d46273569933a91390079b9a62765fd905b9245f9fbdc13b53d5b80ea84192c",
-      "source_ids": [
-        "869831390"
-      ],
-      "playback_gain_db": 11.96
+    "round_tick": {
+      "id": "round_tick",
+      "name": "普通倒计时",
+      "file": "res://assets/audio/ui/clips/round_tick.wav",
+      "duration": 0.0904,
+      "playback_gain_db": -2.0
+    },
+    "round_urgent": {
+      "id": "round_urgent",
+      "name": "临近开战提示",
+      "file": "res://assets/audio/ui/clips/round_urgent.wav",
+      "duration": 0.0924,
+      "playback_gain_db": 0.0
+    },
+    "round_count3": {
+      "id": "round_count3",
+      "name": "开战读秒 3",
+      "file": "res://assets/audio/ui/clips/round_count3.wav",
+      "duration": 0.3505,
+      "playback_gain_db": -1.34
+    },
+    "round_count2": {
+      "id": "round_count2",
+      "name": "开战读秒 2",
+      "file": "res://assets/audio/ui/clips/round_count2.wav",
+      "duration": 0.3015,
+      "playback_gain_db": -1.13
+    },
+    "round_count1": {
+      "id": "round_count1",
+      "name": "开战读秒 1",
+      "file": "res://assets/audio/ui/clips/round_count1.wav",
+      "duration": 0.265,
+      "playback_gain_db": -1.01
+    },
+    "round_battle": {
+      "id": "round_battle",
+      "name": "开战 / 回合启动",
+      "file": "res://assets/audio/ui/clips/round_battle.wav",
+      "duration": 0.8455,
+      "playback_gain_db": 2.03
+    },
+    "round_win": {
+      "id": "round_win",
+      "name": "单轮胜利",
+      "file": "res://assets/audio/ui/clips/round_win.wav",
+      "duration": 0.8476,
+      "playback_gain_db": 0.27
+    },
+    "round_lose": {
+      "id": "round_lose",
+      "name": "单轮失败",
+      "file": "res://assets/audio/ui/clips/round_lose.wav",
+      "duration": 0.885,
+      "playback_gain_db": -0.26
+    },
+    "round_damage": {
+      "id": "round_damage",
+      "name": "玩家生命扣减",
+      "file": "res://assets/audio/ui/clips/round_damage.wav",
+      "duration": 0.5043,
+      "playback_gain_db": 2.36
+    },
+    "run_next": {
+      "id": "run_next",
+      "name": "继续 / 下一节点",
+      "file": "res://assets/audio/ui/clips/run_next.wav",
+      "duration": 0.2225,
+      "playback_gain_db": 0.97
+    },
+    "run_victory": {
+      "id": "run_victory",
+      "name": "整局胜利 / 通关",
+      "file": "res://assets/audio/ui/clips/run_victory.wav",
+      "duration": 1.7888,
+      "playback_gain_db": 2.44
+    },
+    "run_defeat": {
+      "id": "run_defeat",
+      "name": "整局失败 / 淘汰",
+      "file": "res://assets/audio/ui/clips/run_defeat.wav",
+      "duration": 1.1605,
+      "playback_gain_db": -1.64
+    },
+    "deck_shop": {
+      "id": "deck_shop",
+      "name": "展开商店",
+      "file": "res://assets/audio/ui/clips/deck_shop.wav",
+      "duration": 0.2325,
+      "playback_gain_db": -2.89
+    },
+    "deck_hand": {
+      "id": "deck_hand",
+      "name": "展开手牌",
+      "file": "res://assets/audio/ui/clips/deck_hand.wav",
+      "duration": 0.2508,
+      "playback_gain_db": -1.25
+    },
+    "deck_page": {
+      "id": "deck_page",
+      "name": "手牌翻页",
+      "file": "res://assets/audio/ui/clips/deck_page.wav",
+      "duration": 0.1493,
+      "playback_gain_db": -4.38
+    },
+    "deck_magnet": {
+      "id": "deck_magnet",
+      "name": "回收区吸附",
+      "file": "res://assets/audio/ui/clips/deck_magnet.wav",
+      "duration": 0.0962,
+      "playback_gain_db": -4.0
+    },
+    "fleet_elite": {
+      "id": "fleet_elite",
+      "name": "精英合流",
+      "file": "res://assets/audio/ui/clips/fleet_elite.wav",
+      "duration": 0.6899,
+      "playback_gain_db": -1.72
+    },
+    "fleet_level10": {
+      "id": "fleet_level10",
+      "name": "十级突破",
+      "file": "res://assets/audio/ui/clips/fleet_level10.wav",
+      "duration": 0.9117,
+      "playback_gain_db": -1.58
+    },
+    "fleet_level40": {
+      "id": "fleet_level40",
+      "name": "四十级突破",
+      "file": "res://assets/audio/ui/clips/fleet_level40.wav",
+      "duration": 1.1773,
+      "playback_gain_db": 0.28
+    },
+    "fleet_level100": {
+      "id": "fleet_level100",
+      "name": "百级突破",
+      "file": "res://assets/audio/ui/clips/fleet_level100.wav",
+      "duration": 2.1623,
+      "playback_gain_db": 0.67
+    },
+    "battle_fast": {
+      "id": "battle_fast",
+      "name": "加速战斗",
+      "file": "res://assets/audio/ui/clips/battle_fast.wav",
+      "duration": 0.1888,
+      "playback_gain_db": 0.0
+    },
+    "battle_normal": {
+      "id": "battle_normal",
+      "name": "恢复常速",
+      "file": "res://assets/audio/ui/clips/battle_normal.wav",
+      "duration": 0.1889,
+      "playback_gain_db": 0.0
+    },
+    "battle_skip": {
+      "id": "battle_skip",
+      "name": "跳过战斗",
+      "file": "res://assets/audio/ui/clips/battle_skip.wav",
+      "duration": 0.2741,
+      "playback_gain_db": -0.65
+    },
+    "round_draw": {
+      "id": "round_draw",
+      "name": "平局",
+      "file": "res://assets/audio/ui/clips/round_draw.wav",
+      "duration": 0.7229,
+      "playback_gain_db": 0.78
+    },
+    "auction_open": {
+      "id": "auction_open",
+      "name": "竞拍开场",
+      "file": "res://assets/audio/ui/clips/auction_open.wav",
+      "duration": 0.3974,
+      "playback_gain_db": 0.63
+    },
+    "auction_bid": {
+      "id": "auction_bid",
+      "name": "出价领先",
+      "file": "res://assets/audio/ui/clips/auction_bid.wav",
+      "duration": 0.2446,
+      "playback_gain_db": 1.0
+    },
+    "auction_outbid": {
+      "id": "auction_outbid",
+      "name": "被超价",
+      "file": "res://assets/audio/ui/clips/auction_outbid.wav",
+      "duration": 0.3857,
+      "playback_gain_db": 2.0
+    },
+    "auction_extend": {
+      "id": "auction_extend",
+      "name": "末段延时",
+      "file": "res://assets/audio/ui/clips/auction_extend.wav",
+      "duration": 0.2989,
+      "playback_gain_db": -7.22
+    },
+    "auction_pass": {
+      "id": "auction_pass",
+      "name": "跳过竞价",
+      "file": "res://assets/audio/ui/clips/auction_pass.wav",
+      "duration": 0.2115,
+      "playback_gain_db": -1.0
+    },
+    "auction_won": {
+      "id": "auction_won",
+      "name": "竞拍成交",
+      "file": "res://assets/audio/ui/clips/auction_won.wav",
+      "duration": 0.7503,
+      "playback_gain_db": 1.59
+    },
+    "auction_assigned": {
+      "id": "auction_assigned",
+      "name": "自动分配拍品",
+      "file": "res://assets/audio/ui/clips/auction_assigned.wav",
+      "duration": 0.298,
+      "playback_gain_db": 0.63
+    },
+    "auction_empty": {
+      "id": "auction_empty",
+      "name": "无拍品结算",
+      "file": "res://assets/audio/ui/clips/auction_empty.wav",
+      "duration": 0.6622,
+      "playback_gain_db": -0.33
+    },
+    "auction_dividend": {
+      "id": "auction_dividend",
+      "name": "分红到账",
+      "file": "res://assets/audio/ui/clips/auction_dividend.wav",
+      "duration": 0.3212,
+      "playback_gain_db": -3.37
+    },
+    "auction_claim": {
+      "id": "auction_claim",
+      "name": "确认交割",
+      "file": "res://assets/audio/ui/clips/auction_claim.wav",
+      "duration": 0.2651,
+      "playback_gain_db": -3.84
     }
   }
 }

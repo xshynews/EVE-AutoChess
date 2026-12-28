@@ -1,250 +1,701 @@
-extends Control
+extends "res://scripts/starchess/sc_surface.gd"
 
-## 星舰万象棋 —— 大厅（选指挥官）
-##
-## 流程对齐真实游戏：6 人环形分布 -> 选指挥官（60 秒）-> 选棋盘（占位）-> 进对局。
-## 视觉全部复用 EVE 工程：字体 FONT / 按钮 EveButtonTheme / 舰船立绘 EveShipArtView。
-##
-## 注意：指挥官**可以重复选**（用户明确要求），多人同选一个是合法的。
-## 注意：棋盘样式不实现，只留明确写着未实现的占位槽。
-
-const FONT := preload("res://scripts/ui/eve_font.gd")
-const THEME := preload("res://scripts/ui/eve_button_theme.gd")
-const ADAPTER := preload("res://scripts/starchess/sc_ship_adapter.gd")
 const CONTEXT := preload("res://scripts/starchess/sc_context.gd")
-const COMMANDERS := preload("res://scripts/starchess/sc_commanders.gd")
-
-const C_TEXT := Color(0.70, 0.82, 0.85)
-const C_TEXT_HI := Color(0.91, 0.96, 0.97)
-const C_DIM := Color(0.44, 0.55, 0.59)
-const C_ACCENT := Color(0.55, 0.78, 0.82)
-const C_GOLD := Color(0.91, 0.76, 0.35)
-const C_BORDER := Color(0.42, 0.55, 0.60, 0.34)
-const C_BG_DEEP := Color(0.012, 0.02, 0.028, 1.0)
-
-## 6 个玩家的环形站位（相对 1920x1080 的比例坐标）
-const RING := [
-	Vector2(0.50, 0.20), Vector2(0.74, 0.32), Vector2(0.74, 0.62),
-	Vector2(0.50, 0.76), Vector2(0.26, 0.62), Vector2(0.26, 0.32),
-]
-
+const KITS := preload("res://scripts/starchess/sc_commander_kits.gd")
+const STAGE_3D := preload("res://scripts/starchess/sc_commander_stage.gd")
+const CODEX_SCRIPT := "res://scripts/starchess/sc_codex.gd"
+const CODEX_SCENE := "res://scenes/starchess/sc_codex.tscn"
 const PICK_SECONDS := 60.0
+const LAUNCH_TIME := .54
+const SWAP_TIME := .24
+const CHOICE_BOOT_TIME := .26
+const CHOICE_STAGGER := .028
+const INDEX_RAIL := Rect2(96, 893, 1424, 112)
+const PORTRAIT_WIDTH := 66.
+const RAIL_GAP := 8.
+const LAUNCH_PLATE := Rect2(1552, 922, 260, 62)
+const MENU_PLATE := Rect2(1500, 166, 100, 38)
+const CODEX_PLATE := Rect2(1612, 166, 100, 38)
+const SETTINGS_PLATE := Rect2(1724, 166, 100, 38)
+const MULLION_SLOPE := 0.253 # tan(0.248), horizontal run per pixel of rise
+const SHELF_Y := 862.
+const DOSSIER_WIDTH := 462.
+const VEIL_BOUNDS := Rect2(882., 292., 666., 580.)
+const DOSSIER_VEIL := """
+shader_type canvas_item;
+void fragment() {
+	vec2 d = min(UV, 1.0 - UV);
+	vec2 feather = smoothstep(vec2(0.0), vec2(0.159, 0.21), d);
+	COLOR = vec4(0.012, 0.024, 0.043, 0.82 * feather.x * feather.y);
+}
+"""
+const RAIL_PORTRAIT := """
+shader_type canvas_item;
+instance uniform float emphasis = 0.0;
+uniform float cant;
+uniform float bay_width;
+varying float opacity;
 
-var _picked: Array = [-1, -1, -1, -1, -1, -1]
-var _my_index: int = 0
-var _time_left: float = PICK_SECONDS
-var _commander_ids: Array = []
-var _center_name: Label = null
-var _timer_lb: Label = null
-var _ready_lb: Label = null
-var _rows: Array = []
+void vertex() {
+	opacity = COLOR.a;
+}
+
+void fragment() {
+	// Selection changes the grade only. Keep the baked eye line and sill fixed.
+	vec4 subject = texture(TEXTURE, UV);
+	float luma = dot(subject.rgb, vec3(0.2126, 0.7152, 0.0722));
+	// The brightest seams are subpixel after downsampling. Compress their
+	// highlights together so no single collar outshines the face above it.
+	float peak = max(luma - 0.30, 0.0);
+	float compression = smoothstep(0.60, 0.74, UV.y) * (peak - peak / (1.0 + 3.1 * peak));
+	subject.rgb *= 1.0 - compression / max(0.001, luma);
+	luma -= compression;
+	vec3 slate = mix(vec3(0.88, 0.98, 1.09) * luma, subject.rgb, 0.78);
+	// Leave the busts free on the shelf with an organic curved chest dissolve so
+	// unselected busts never terminate on a uniform horizontal cut line.
+	float shoulder = smoothstep(0.48, 0.78, UV.y);
+	float arch_y = UV.y + 0.11 * pow(abs(UV.x - 0.48) * 2.0, 1.5);
+	float hem_fade = mix(1.0 - smoothstep(0.73, 0.99, arch_y), 1.0, emphasis);
+	// Match the bridge's exact warm-amber right / cool-blue left directional contour lighting.
+	float out_ur = texture(TEXTURE, clamp(UV + vec2(2.0, -1.5) * TEXTURE_PIXEL_SIZE, vec2(0.0), vec2(1.0))).a;
+	float out_ur2 = texture(TEXTURE, clamp(UV + vec2(3.8, -2.7) * TEXTURE_PIXEL_SIZE, vec2(0.0), vec2(1.0))).a;
+	float rim_warm = clamp(subject.a - 0.58 * out_ur - 0.42 * out_ur2, 0.0, 1.0) * smoothstep(0.08, 0.45, subject.a);
+	float out_ul = texture(TEXTURE, clamp(UV + vec2(-2.0, -1.2) * TEXTURE_PIXEL_SIZE, vec2(0.0), vec2(1.0))).a;
+	float out_ul2 = texture(TEXTURE, clamp(UV + vec2(-3.6, -2.2) * TEXTURE_PIXEL_SIZE, vec2(0.0), vec2(1.0))).a;
+	float rim_cool = clamp(subject.a - 0.58 * out_ul - 0.42 * out_ul2, 0.0, 1.0) * smoothstep(0.08, 0.45, subject.a);
+	float dark_cloth = shoulder * (1.0 - smoothstep(0.03, 0.16, luma));
+	vec3 split_grade = mix(vec3(0.92, 1.02, 1.14), vec3(1.08, 1.00, 0.90), smoothstep(0.28, 0.72, UV.x));
+	vec3 rim_tint = vec3(0.74, 0.55, 0.34) * rim_warm * (0.46 + 0.42 * shoulder + 0.22 * emphasis)
+			+ vec3(0.28, 0.54, 0.80) * rim_cool * (0.42 + 0.38 * shoulder + 0.18 * emphasis)
+			+ vec3(0.020, 0.034, 0.052) * dark_cloth;
+	float free_edge = mix(1.0, smoothstep(0.0, 0.105, min(UV.x, 1.5 * (1.0 - UV.x))), shoulder) * hem_fade;
+	float x = UV.x - (1.0 - UV.y) * cant;
+	float edge = smoothstep(0.0, fwidth(x), min(x, bay_width - x));
+	vec3 graded = mix(slate * split_grade * 0.90, subject.rgb * mix(vec3(1.0), split_grade, 0.45), emphasis) + rim_tint;
+	COLOR = vec4(graded, opacity * subject.a * mix(free_edge, edge, emphasis));
+}
+"""
+const ICE_STEEL := Color("80bfdb")
+const CHAMPAGNE_BRASS := Color("e2be78")
+const SIGNAL_CRIMSON := Color("df5460")
+const ICE_WHITE := Color("eef5fa")
+const MIST_SLATE := Color("a3b7c7")
+const OBSIDIAN_ETCH := Color(0.012, 0.024, 0.043, 0.78)
+const EMPIRE_CODES := {"caldari": "CAL", "gallente": "GAL", "amarr": "AMA", "minmatar": "MIN"}
+const FLAGSHIP_HULL_CN := {
+	&"rokh": "鹏鲲级战列舰", &"typhoon": "台风级战列舰",
+	&"raven": "乌鸦级战列舰", &"megathron": "万王宝座级战列舰", &"apocalypse": "灾难级战列舰",
+	&"maelstrom": "死亡漩涡级战列舰", &"dominix": "多米尼克斯级战列舰", &"abaddon": "地狱天使级战列舰",
+}
+
+static var _lob_display: FontVariation
+static var _font_micro: FontVariation
+static var _lob_body: FontVariation
+
+
+static func _ensure_lobby_fonts() -> void:
+	if _lob_display != null:
+		return
+	_lob_display = FontVariation.new()
+	_lob_display.base_font = BOLD
+	# The packaged bold subset lacks characters in several proper names.
+	_lob_display.fallbacks = [FONT.heavy()]
+	_lob_display.variation_transform = Transform2D(Vector2(0.93, 0.0), Vector2(0.0, 1.0), Vector2.ZERO)
+	_lob_display.spacing_glyph = 1
+	_lob_display.opentype_features = {"tnum": 1}
+
+	_font_micro = FontVariation.new()
+	_font_micro.base_font = BOLD
+	_font_micro.fallbacks = [FONT.heavy()]
+	_font_micro.spacing_glyph = 2
+	_font_micro.opentype_features = {"tnum": 1, "kern": 0}
+
+	_lob_body = FontVariation.new()
+	_lob_body.base_font = REGULAR
+	_lob_body.opentype_features = {"tnum": 1}
+
+
+static func _etched(canvas: CanvasItem, font: Font, x: float, cy: float, width: float,
+		s: String, px: int, ink: Color, align := LEFT) -> void:
+	if ink.a <= .004 or s.is_empty():
+		return
+	var fs := FONT.s(px)
+	var measured := font.get_string_size(s, LEFT, -1, fs).x
+	if width > 0. and measured > width:
+		fs = maxi(9, floori(float(fs) * width / measured))
+	var baseline := cy + (font.get_ascent(fs) - font.get_descent(fs)) * .5
+	var at := Vector2(roundf(x), roundf(baseline))
+	canvas.draw_string_outline(font, at + Vector2.DOWN, s, align, width, fs, 1,
+			Color(OBSIDIAN_ETCH, OBSIDIAN_ETCH.a * ink.a))
+	canvas.draw_string(font, at, s, align, width, fs, ink)
+
+
+var _roster := KITS.playable_commanders()
+var _picked: Array = []
+var _time_left := PICK_SECONDS
+var _choices: Array[Button] = []
+var _faces: Array[TextureRect] = []
+var _go: Button
+var _back: Button
+var _codex_button: Button
+var _settings_button: Button
+var _settings: SettingsMenu
+var _age := 0.
+var _preview := 0
+var _swap_age := 1.
+var _swap_dir := 1.
+var _weights: Array[float] = []
+var _sweeps: Array[float] = []
+var _locks: Array[float] = []
+var _kit_lines := {}
+var _payoff := RegEx.create_from_string("[+−-]?[0-9]+%?")
+var _launching := false
+var _launch_age := 0.
+var _stage_3d: STAGE_3D
+var _veil: ColorRect
 
 
 func _ready() -> void:
-	_load_commanders()
-	_build()
-	_schedule_ai_picks()
+	FONT.load_from_settings()
+	_ensure_lobby_fonts()
+	_settings = SettingsMenu.new(EveAudio.for_music(self, "draft"))
+	add_child(_settings)
+	_stage_3d = STAGE_3D.new()
+	_stage_3d.name = "CommanderStage3D"
+	_stage_3d.show_behind_parent = true
+	add_child(_stage_3d)
+	_stage_3d.portraits_updated.connect(_sync_rail_portraits)
+	_veil = ColorRect.new()
+	_veil.name = "DossierVeil"
+	_veil.show_behind_parent = true
+	_veil.mouse_filter = MOUSE_FILTER_IGNORE
+	var veil_mat := ShaderMaterial.new()
+	veil_mat.shader = Shader.new()
+	veil_mat.shader.code = DOSSIER_VEIL
+	_veil.material = veil_mat
+	mount(_veil, VEIL_BOUNDS)
+	_picked.resize(CONTEXT.PLAYER_NAMES.size())
+	_picked.fill(-1)
+	var portrait_mat := ShaderMaterial.new()
+	portrait_mat.shader = Shader.new()
+	portrait_mat.shader.code = RAIL_PORTRAIT
+	var span := INDEX_RAIL.size.y - 8.
+	portrait_mat.set_shader_parameter("cant", MULLION_SLOPE)
+	portrait_mat.set_shader_parameter("bay_width", PORTRAIT_WIDTH / span)
+	var slot_width := (INDEX_RAIL.size.x - RAIL_GAP * (_roster.size() - 1)) / _roster.size()
+	for i in _roster.size():
+		_weights.append(float(i == _preview))
+		_sweeps.append(1.)
+		_locks.append(0.)
+		var c := _roster[i]
+		var pick := button("Pick%d" % i, Rect2(0, 0, slot_width, INDEX_RAIL.size.y), "", _on_pick.bind(i))
+		# Keep the whole strip readable on hover. The dossier is the only preview.
+		pick.accessibility_name = "%s，%s，%s，%s，%s" % [
+				c.name, c.empire_cn, c.skill.name, c.secret.card_name, c.exclusive.name]
+		pick.mouse_entered.connect(_inspect.bind(i))
+		pick.mouse_exited.connect(_clear_preview.bind(i))
+		pick.focus_entered.connect(_inspect.bind(i))
+		pick.focus_exited.connect(_clear_preview.bind(i))
+		_choices.append(pick)
+		var face := TextureRect.new()
+		face.mouse_filter = MOUSE_FILTER_IGNORE
+		face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		face.texture_filter = TEXTURE_FILTER_LINEAR
+		# Keep the original eye height and scale, exposing the full square at the sill.
+		face.size = Vector2(span, span)
+		face.position = Vector2((PORTRAIT_WIDTH - span) * .5, INDEX_RAIL.size.y - span)
+		face.material = portrait_mat
+		pick.add_child(face)
+		_faces.append(face)
+	_sync_rail_portraits()
+	_go = button("Start", LAUNCH_PLATE, "进入对局", _enter_battle, "", ICE_STEEL)
+	_go.disabled = true
+	_go.modulate.a = 0.
+	_back = button("MainMenu", MENU_PLATE, "返回主菜单", _settings.back_to_menu, "", ICE_STEEL)
+	_codex_button = button("Codex", CODEX_PLATE, "图鉴", _open_codex, "", ICE_STEEL)
+	_settings_button = button("Settings", SETTINGS_PLATE, "设置  [Esc]", _settings.toggle, "", ICE_WHITE)
+	_settings_button.set_meta(&"lobby_settings", true)
+	resized.connect(_layout)
+	_layout()
 
-## 指挥官表来自 scripts/starchess/sc_commanders.gd。
-##
-## [注意 不要改回读 data/*.json] data/ 有 .gdignore，整个目录不进 pck。
-##   曾经读 data/starchess/sc_commanders.json —— 热更后包内根本没这个文件，
-##   运行时静默拿到空表，指挥官全空且不会报错。见 sc_commanders.gd 文件头。
-func _load_commanders() -> void:
-	_commander_ids = COMMANDERS.all()
-	if _commander_ids.is_empty():
-		push_warning("[sc_lobby] 指挥官表为空 —— 检查 scripts/starchess/sc_commanders.gd")
+
+func _open_codex() -> void:
+	if _launching or _settings.visible:
 		return
-	var problems: Array = COMMANDERS.validate()
-	if not problems.is_empty():
-		push_warning("[sc_lobby] 指挥官表有问题: %s" % str(problems))
-func _build() -> void:
-	var bg := ColorRect.new()
-	bg.color = C_BG_DEEP
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
+	if not ResourceLoader.exists(CODEX_SCENE):
+		push_warning("Missing codex scene: " + CODEX_SCENE)
+		return
+	if ResourceLoader.exists(CODEX_SCRIPT):
+		var codex := ResourceLoader.load(CODEX_SCRIPT) as Script
+		if codex != null and codex.has_method(&"open_overlay"):
+			codex.call(&"open_overlay", self)
+			return
+	var error := get_tree().change_scene_to_file(CODEX_SCENE)
+	if error != OK:
+		push_warning("Unable to open codex: " + error_string(error))
 
-	var title := Label.new()
-	title.text = "选择指挥官"
-	title.add_theme_color_override("font_color", C_TEXT_HI)
-	FONT.fs(title, 18)
-	title.position = Vector2(40, 26)
-	add_child(title)
 
-	_timer_lb = Label.new()
-	_timer_lb.text = "60"
-	_timer_lb.add_theme_color_override("font_color", C_GOLD)
-	FONT.fs(_timer_lb, 26)
-	_timer_lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_timer_lb.position = Vector2(910, 18)
-	_timer_lb.size = Vector2(100, 40)
-	add_child(_timer_lb)
+func _sync_rail_portraits() -> void:
+	for i in _faces.size():
+		_faces[i].texture = STAGE_3D.cached_portraits[i]
+	queue_redraw()
 
-	var hint := Label.new()
-	hint.text = "指挥官可以重复选 · 60 秒后自动进入"
-	hint.add_theme_color_override("font_color", C_DIM)
-	FONT.fs(hint, 11)
-	hint.position = Vector2(40, 52)
-	add_child(hint)
 
-	_center_name = Label.new()
-	_center_name.text = "等待选择"
-	_center_name.add_theme_color_override("font_color", C_ACCENT)
-	FONT.fs(_center_name, 22)
-	_center_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_center_name.position = Vector2(760, 470)
-	_center_name.size = Vector2(400, 40)
-	add_child(_center_name)
+func _layout() -> void:
+	var origin := ((size - BASE) * .5).round()
+	_stage_3d.size = size
+	_veil.position = origin + VEIL_BOUNDS.position
+	_go.position = origin + LAUNCH_PLATE.position
+	_back.position = origin + MENU_PLATE.position
+	_codex_button.position = origin + CODEX_PLATE.position
+	_settings_button.position = origin + SETTINGS_PLATE.position
+	var pitch := (INDEX_RAIL.size.x - _choices[0].size.x) / maxi(1, _choices.size() - 1)
+	for i in _choices.size():
+		_choices[i].position = origin + INDEX_RAIL.position + Vector2(roundf(i * pitch), 0.)
+	_stage_3d.set_commander(_preview, int(_picked[0]) == _preview, 1., _faction_cold(_preview))
+	queue_redraw()
 
-	# 棋盘占位：明确标注未实现，避免"看着能点、点了没反应"
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.04, 0.06, 0.07, 0.6)
-	sb.border_color = C_BORDER
-	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(0)
-	var slot_panel := PanelContainer.new()
-	slot_panel.add_theme_stylebox_override("panel", sb)
-	slot_panel.position = Vector2(810, 530)
-	slot_panel.size = Vector2(300, 54)
-	add_child(slot_panel)
-	var slot_lb := Label.new()
-	slot_lb.text = "棋盘样式 · 未实现"
-	slot_lb.add_theme_color_override("font_color", C_DIM)
-	FONT.fs(slot_lb, 12)
-	slot_lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	slot_lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	slot_panel.add_child(slot_lb)
 
-	for i in range(6):
-		var pos: Vector2 = RING[i]
-		var holder := Control.new()
-		holder.position = Vector2(1920.0 * pos.x - 70.0, 1080.0 * pos.y - 40.0)
-		holder.size = Vector2(140, 88)
-		add_child(holder)
-		var circle := ColorRect.new()
-		circle.color = Color(0.05, 0.08, 0.10, 0.9)
-		circle.position = Vector2(38, 0)
-		circle.size = Vector2(64, 64)
-		holder.add_child(circle)
-		var initial := Label.new()
-		initial.text = "?"
-		initial.add_theme_color_override("font_color", C_DIM)
-		FONT.fs(initial, 24)
-		initial.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		initial.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		initial.position = Vector2(38, 0)
-		initial.size = Vector2(64, 64)
-		holder.add_child(initial)
-		var nm := Label.new()
-		nm.text = "玩家 %d" % (i + 1)
-		nm.add_theme_color_override("font_color", C_DIM)
-		FONT.fs(nm, 11)
-		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		nm.position = Vector2(0, 66)
-		nm.size = Vector2(140, 18)
-		holder.add_child(nm)
-		_rows.append({"initial": initial, "name": nm})
+static func _quint_out(t: float) -> float:
+	var c := clampf(t, 0., 1.)
+	return 1. - pow(1. - c, 5.)
 
-	# 底部指挥官条
-	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", 10)
-	bar.position = Vector2(0, 890)
-	bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	bar.size = Vector2(1920, 100)
-	add_child(bar)
-	for i in range(_commander_ids.size()):
-		var c: Dictionary = _commander_ids[i]
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(150, 92)
-		b.text = "%s\n%s" % [str(c.get("name", "")), str(c.get("empire_cn", ""))]
-		THEME.apply(b, "default")
-		FONT.fs(b, 13)
-		b.pressed.connect(_on_pick.bind(i))
-		bar.add_child(b)
 
-	var go := Button.new()
-	go.text = "▶ 进入对局"
-	go.position = Vector2(1660, 960)
-	go.size = Vector2(200, 44)
-	THEME.apply(go, "accent")
-	go.pressed.connect(_enter_battle)
-	add_child(go)
+func _exit_progress(delay: float, duration: float) -> float:
+	return _quint_out((_launch_age - delay) / maxf(.001, duration))
 
-	_ready_lb = Label.new()
-	_ready_lb.text = ""
-	_ready_lb.add_theme_color_override("font_color", C_DIM)
-	FONT.fs(_ready_lb, 12)
-	_ready_lb.position = Vector2(40, 960)
-	add_child(_ready_lb)
+
+func _faction_cold(idx: int) -> Color:
+	return STAGE_3D.empire_accent(_roster[idx].empire).lerp(ICE_STEEL, .14)
+
+
+func _input(event: InputEvent) -> void:
+	if not _launching and SettingsMenu.is_cancel(event):
+		get_viewport().set_input_as_handled()
+		_settings.toggle()
 
 
 func _process(delta: float) -> void:
-	if _time_left <= 0.0:
+	if _settings.visible:
 		return
-	_time_left = maxf(0.0, _time_left - delta)
-	if _timer_lb != null:
-		_timer_lb.text = str(int(ceil(_time_left)))
-	if _time_left <= 0.0:
+	if _launching:
+		_launch_age = minf(LAUNCH_TIME, _launch_age + delta)
+	_age += delta
+	_swap_age = minf(1., _swap_age + delta / SWAP_TIME)
+	for i in _choices.size():
+		_weights[i] = move_toward(_weights[i], float(i == _preview), delta / .15)
+		_sweeps[i] = minf(1., _sweeps[i] + delta / .24)
+		_locks[i] = move_toward(_locks[i], float(i == _picked[0]), delta / .20)
+		_faces[i].set_instance_shader_parameter("emphasis", _weights[i])
+		_faces[i].modulate.a = _choice_alpha(i)
+	for i: int in range(1, _picked.size()):
+		if _picked[i] < 0 and _age >= .8 * i:
+			_ai_pick(i)
+	var prior := ceili(_time_left)
+	_time_left = maxf(0., _time_left - delta)
+	var left := ceili(_time_left)
+	if not _launching and left > 0 and left <= 3 and left < prior:
+		EveUiAudio.play("round.urgent")
+	var go_progress := (_age - .12) / .24
+	var go_out := _exit_progress(.04, .20)
+	_go.modulate.a = _quint_out(go_progress) * (1. - go_out)
+	_go.disabled = _launching or go_progress < 1.
+	_stage_3d.stage_reveal = _quint_out((_age - .01) / .26) * (1. - _exit_progress(.04, .22))
+	_go.queue_redraw()
+	queue_redraw()
+	if _time_left <= 0.:
 		_enter_battle()
 
 
-## 玩家点选指挥官：允许重复，不排除别人已选的。
-func _on_pick(idx: int) -> void:
-	if idx < 0 or idx >= _commander_ids.size():
+func _inspect(idx: int) -> void:
+	if _launching or idx < -1 or idx >= _roster.size():
 		return
-	_picked[_my_index] = idx
+	var next := idx if idx >= 0 else maxi(0, _picked[0])
+	if next != _preview:
+		_swap_dir = 1. if next > _preview else -1.
+		_preview = next
+		_swap_age = 0.
+		_sweeps[next] = 0.
+	_stage_3d.set_commander(next, int(_picked[0]) == next, _swap_dir, _faction_cold(next))
+
+
+func _clear_preview(idx: int) -> void:
+	# Focus can leave a different card after the pointer has already moved.
+	if _preview != idx:
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	var focused := _choices.find(focus) if focus is Button else -1
+	_inspect(focused if focused != idx else -1)
+
+
+func _select(idx: int) -> void:
+	_on_pick(idx)
+
+
+func _on_pick(idx: int) -> void:
+	if _launching or idx < 0 or idx >= _roster.size():
+		return
+	_picked[0] = idx
+	_sweeps[idx] = 0.
+	_inspect(idx)
 	EveUiAudio.play("commander.select")
-	var c: Dictionary = _commander_ids[idx]
-	if _center_name != null:
-		_center_name.text = str(c.get("name", ""))
-	_refresh_rows()
+	queue_redraw()
 
 
-func _refresh_rows() -> void:
-	for i in range(_rows.size()):
-		var r: Dictionary = _rows[i]
-		var nm: Label = r["name"]
-		var ini: Label = r["initial"]
-		var idx := int(_picked[i])
-		if idx >= 0 and idx < _commander_ids.size():
-			var c: Dictionary = _commander_ids[idx]
-			nm.text = str(c.get("name", ""))
-			nm.add_theme_color_override("font_color", C_TEXT_HI if i == _my_index else C_TEXT)
-			var cname := str(c.get("name", "?"))
-			ini.text = cname.substr(0, 1)
-			ini.add_theme_color_override("font_color", ADAPTER.faction_color(str(c.get("empire_cn", ""))))
-		else:
-			nm.text = "玩家 %d" % (i + 1)
-			nm.add_theme_color_override("font_color", C_DIM)
-			ini.text = "?"
-			ini.add_theme_color_override("font_color", C_DIM)
-	if _ready_lb != null:
-		var mine := int(_picked[_my_index])
-		if mine < 0:
-			_ready_lb.text = "你还没选指挥官"
-		else:
-			_ready_lb.text = "已选：%s" % str((_commander_ids[mine] as Dictionary).get("name", ""))
+func _draw() -> void:
+	if not is_node_ready():
+		return
+	var origin := ((size - BASE) * .5).round()
+	var flank := origin.x + 612.
+	fade(Rect2(0., 0., flank, size.y), .98, 0., true)
+	fade(Rect2(size.x - flank, 0., flank, size.y), 0., .98, true)
+	fade(Rect2(0., 0., size.x, origin.y + 176.), .43, 0.)
+	var vis := _quint_out(_age / .28) * (1. - _exit_progress(.02, .20))
+	draw_set_transform(origin)
+	_draw_transom(origin, vis)
+	_draw_top_header(vis)
+	draw_set_transform(Vector2.ZERO)
+	for i in _choices.size():
+		_choice(i)
 
 
-## 其余 5 个位置由 AI 陆续选完（模拟别人也在选）。
-func _schedule_ai_picks() -> void:
-	for i in range(1, 6):
-		var t := get_tree().create_timer(0.8 * float(i))
-		t.timeout.connect(_ai_pick.bind(i))
+static func _mullion(rise: float) -> Vector2:
+	return Vector2(rise * MULLION_SLOPE, -rise)
+
+
+func _draw_transom(origin: Vector2, a: float) -> void:
+	var left := -origin.x
+	var right := size.x - origin.x
+	var bottom := size.y - origin.y
+	var y := SHELF_Y + .5
+	# A shallow return in the same extrusion carries the launch bay.
+	# Keep both ends on the viewport edges even on wider displays.
+	fade(Rect2(left, SHELF_Y - 52., size.x, 52.), 0., .54)
+	var bay := Vector2(LAUNCH_PLATE.position.x - 72., y - 22.)
+	var rim := PackedVector2Array([Vector2(left, y), bay - _mullion(22.), bay, Vector2(right, bay.y)])
+	var lip := Color("131f29")
+	var inset := Color("0b121a")
+	var shelf := rim.duplicate()
+	shelf.append(Vector2(right, y + 45.))
+	shelf.append(Vector2(left, y + 45.))
+	draw_polygon(shelf, PackedColorArray([lip, lip, lip, lip, inset, inset]))
+	draw_rect(Rect2(left, y + 45., size.x, bottom - y - 45.), inset)
+	fade(Rect2(left, y + 45., size.x, bottom - y - 45.), 0., .55)
+	draw_polyline(rim, Color(MIST_SLATE, .23 * a), 1., true)
+	draw_line(bay, bay - _mullion(INDEX_RAIL.end.y + 14.5 - bay.y), Color(MIST_SLATE, .10 * a), 1., true)
+	draw_line(Vector2(left, INDEX_RAIL.end.y + 14.5), Vector2(right, INDEX_RAIL.end.y + 14.5),
+			Color(STEEL, .16 * a))
+
+
+func _draw_top_header(a: float) -> void:
+	var ready := _picked.size() - _picked.count(-1)
+	var seconds := ceili(_time_left)
+	var ink := SIGNAL_CRIMSON if seconds <= 5 else ICE_STEEL
+	UI_ICONS.draw_t2(self, Rect2(1500., 80., 32., 32.), &"ready", Color(ICE_STEEL, a))
+	_etched(self, _figures, 1538., 96., 110., "%02d / %02d" % [ready, _picked.size()], 21,
+			Color(ICE_WHITE, a))
+	_etched(self, _figures, 1634., 96., 190., "%02d:%02d" % [floori(seconds / 60.), seconds % 60],
+			41, Color(ink if seconds <= 5 else ICE_WHITE, a), RIGHT)
+	draw_line(Vector2(1500., 145.), Vector2(1824., 145.), Color(MIST_SLATE, .27 * a))
+	draw_line(Vector2(1500., 145.), Vector2(1500. + 324. * _time_left / PICK_SECONDS, 145.), Color(ink, a), 2.)
+
+
+func _launch(b: Instrument, p: Vector2, _ink: Color) -> void:
+	var hot := _quint_out(b.heat)
+	var face := Rect2(Vector2.ZERO, b.size).grow(-1.5 if b.button_pressed else -.5)
+	var cant := _mullion(face.size.y)
+	var foot := Vector2(face.position.x, face.end.y)
+	var crown := Vector2(face.end.x, face.position.y)
+	var plate := PackedVector2Array([foot, foot + cant, crown, crown - cant])
+	b.draw_colored_polygon(plate, Color("0a121d").lerp(ICE_STEEL, .10 + .10 * hot))
+	plate.append(foot)
+	b.draw_polyline(plate, Color(ICE_STEEL, .66 + .30 * hot), 1., true)
+	b.draw_line(foot, foot + cant, ICE_STEEL.lerp(ICE_WHITE, .26 + .50 * hot), 2., true)
+	_action_icon(b, p + Vector2.DOWN * b._weight, &"engage", MIST_SLATE.lerp(ICE_WHITE, .80 + .20 * hot), 40.)
+	var tip := Vector2(face.end.x - 34. + 3. * hot, p.y)
+	b.draw_polyline(PackedVector2Array([tip + Vector2(-7., -7.), tip, tip + Vector2(-7., 7.)]),
+			ICE_STEEL.lerp(ICE_WHITE, hot), 1.6, true)
+
+
+func _showcase(vis: float) -> void:
+	var c := _roster[_preview]
+	var chosen := int(_picked[0]) == _preview
+	var accent := _faction_cold(_preview)
+	var k := _quint_out(_swap_age)
+	var alpha := vis * (.54 + .46 * k)
+	var x := 998. + roundf(_swap_dir * (1. - k) * 7.)
+	const W := DOSSIER_WIDTH
+	var ink := Color(accent.lerp(ICE_WHITE, .28), alpha)
+	var text_ink := Color(ICE_WHITE, alpha)
+	var muted := Color(MIST_SLATE, alpha)
+	var hull: String = FLAGSHIP_HULL_CN[STAGE_3D.FLAGSHIP_IDS[c.id]]
+	_etched(self, _font_micro, x, 339., W, "%s   ·   %s" % [c.empire_cn, "MIX" if c.id == KITS.MIMIC else EMPIRE_CODES[c.empire]], 14, ink)
+	UI_ICONS.draw_t3(self, Rect2(x + W - 22., 328., 22., 22.), &"check" if chosen else &"target",
+			Color(CHAMPAGNE_BRASS, alpha) if chosen else muted)
+	_etched(self, _lob_display, x - 2., 385., W, c.name, 34, text_ink)
+	_etched(self, _lob_body, x, 425., W, "%s     ·     旗舰  %s" % [str(c.bias).replace(" / ", "与"), hull],
+			15, muted)
+	draw_line(Vector2(x, 451.5), Vector2(x + W, 451.5), Color(accent, .39 * alpha))
+	draw_line(Vector2(x, 451.5), Vector2(x + 64. * k, 451.5), ink, 2.)
+	var y := _kit_entry(x, 484., W, "主动技能", c.skill.name, c.skill.desc, ink, alpha)
+	var secret: Dictionary = c.secret
+	var card := "%s  ·  %s" % [secret.name, secret.card_name]
+	y = _kit_entry(x, y, W, "秘藏卡", card, str(secret.card_desc).replace("\n", ""), ink, alpha, c)
+	_kit_entry(x, y, W, "Lv.%d 觉醒" % c.exclusive.level, c.exclusive.name,
+			c.exclusive.desc, Color(CHAMPAGNE_BRASS, alpha), alpha)
+
+
+# Each equally spaced station marks one card award.
+func _threshold_axis(x: float, y: float, w: float, c: Dictionary, ink: Color) -> void:
+	var metric: String = KITS.TRACKS[c.id][0]
+	var thresholds: Array = c.secret.thresholds
+	if c.id == KITS.GATE:
+		metric += "艘次"
+	elif c.id == KITS.WARP:
+		metric += "次数"
+	if thresholds.is_empty():
+		metric = "每 3 " + metric
+		thresholds = ["R3", "R6", "R9+"]
+	var caption := Color(MIST_SLATE.lerp(ICE_WHITE, .24), ink.a)
+	_etched(self, _lob_body, x, y, 76., metric, 15, caption)
+	_etched(self, _lob_body, x + w - 85., y, 85., "各获 1 张", 15, caption, RIGHT)
+	var rail := y + 17.5
+	var first := x + 107.
+	var pitch := (w - 224.) * .5
+	var rule := Color(ICE_STEEL, .53 * ink.a)
+	draw_line(Vector2(first - 30., rail), Vector2(first + 2. * pitch + 30., rail), rule)
+	for i in thresholds.size():
+		var px := first + pitch * (1 if thresholds.size() == 1 else i)
+		_etched(self, _figures, px - 40., y - 2., 80., str(thresholds[i]), 22, Color(ICE_WHITE, ink.a), CENTER)
+		var node := Vector2(px, rail)
+		draw_colored_polygon(PackedVector2Array([node + Vector2.UP * 4.5, node + Vector2.RIGHT * 4.5,
+				node + Vector2.DOWN * 4.5, node + Vector2.LEFT * 4.5]), ink)
+		if i < thresholds.size() - 1:
+			for tick in range(1, 6):
+				var mark := node + Vector2.RIGHT * roundf(pitch * tick / 6.)
+				var rise := Vector2.UP * (3. if tick == 3 else 1.5)
+				draw_line(mark - rise, mark + rise, rule)
+
+
+# Measure the same tabular runs we draw. Keep signs and percentages attached
+# when wrapping, and cache the line breaks and pen positions across frames.
+func _kit_runs(line: String, fs: int) -> Array:
+	var runs := []
+	var start := 0
+	var pen := 0.
+	for number in _payoff.search_all(line):
+		var prose := line.substr(start, number.get_start() - start)
+		if not prose.is_empty():
+			runs.append([pen, prose, false])
+			pen += _lob_body.get_string_size(prose, LEFT, -1, fs).x
+		var value := number.get_string()
+		runs.append([pen, value, true])
+		pen += _figures.get_string_size(value, LEFT, -1, fs + 1).x
+		start = number.get_end()
+	if start < line.length():
+		var tail := line.substr(start)
+		runs.append([pen, tail, false])
+		pen += _lob_body.get_string_size(tail, LEFT, -1, fs).x
+	return [pen, runs]
+
+
+func _wrap_clauses(text: String, width: float, fs: int) -> Array:
+	var lines := []
+	for paragraph in text.split("\n", false):
+		var rest := paragraph.strip_edges()
+		while _kit_runs(rest, fs)[0] > width and rest.length() > 1:
+			var split := 1
+			var best := -INF
+			for i in range(1, rest.length()):
+				var line := rest.left(i).strip_edges()
+				var used: float = _kit_runs(line, fs)[0]
+				if used > width:
+					break
+				var tail := rest.substr(i).strip_edges()
+				if tail.is_empty() or tail[0] in "。；，、%】" or line.right(1) in ["+", "-", "−"]:
+					continue
+				var score := used / width
+				if line.ends_with("。") or line.ends_with("；"):
+					score += 3.
+				elif line.ends_with("，") or line.ends_with("、"):
+					score += 2.
+				elif rest[i - 1].is_valid_int() and rest[i].is_valid_int():
+					continue
+				if tail.replace(" ", "").trim_suffix("。").length() <= 5:
+					score -= 5.
+				if score > best:
+					best = score
+					split = i
+			lines.append(_kit_runs(rest.left(split).strip_edges(), fs)[1])
+			rest = rest.substr(split).strip_edges()
+		lines.append(_kit_runs(rest, fs)[1])
+	return lines
+
+
+func _kit_entry(x: float, y: float, w: float, category: String, title: String, body: String,
+		ink: Color, a: float, commander: Dictionary = {}) -> float:
+	_etched(self, _lob_display, x, y, 88., category, 15, ink)
+	_etched(self, _lob_display, x + 104., y, w - 104., title, 19, Color(ICE_WHITE, a))
+	if not commander.is_empty():
+		_threshold_axis(x, y + 41., w, commander, ink)
+		y += 57.
+	var fs := clampi(FONT.s(16), 15, 17)
+	var baseline := y + 18. + _lob_body.get_ascent(fs)
+	var key := [body, w, fs]
+	if not _kit_lines.has(key):
+		_kit_lines[key] = _wrap_clauses(body, w, fs)
+	var lines: Array = _kit_lines[key]
+	var prose := Color(MIST_SLATE.lerp(ICE_WHITE, .18), a)
+	var payoff := Color(CHAMPAGNE_BRASS.lerp(ICE_WHITE, .38), a)
+	var leading := float(fs + 9)
+	for line in lines:
+		for run in line:
+			var at := Vector2(x + run[0], baseline).round()
+			draw_string(_figures if run[2] else _lob_body, at, run[1], LEFT, -1,
+					fs + 1 if run[2] else fs, payoff if run[2] else prose)
+		baseline += leading
+	return y + 58. + leading * lines.size()
+
+
+func _draw_lock(at: Vector2, ink: Color) -> void:
+	draw_arc(at + Vector2.UP * 2., 4., PI, TAU, 12, ink, 1.8, true)
+	draw_rect(Rect2(at + Vector2(-6., -2.), Vector2(12., 9.)), ink)
+	draw_line(at + Vector2.DOWN, at + Vector2.DOWN * 4., Color(SHADOW, ink.a), 1.5)
+
+
+func _choice_alpha(i: int) -> float:
+	return _quint_out((_age - .04 - CHOICE_STAGGER * i) / CHOICE_BOOT_TIME) * (1. - _exit_progress(.02 * i, .16))
+
+
+func _choice(i: int) -> void:
+	var a := _choice_alpha(i)
+	if a <= .001:
+		return
+	var c := _roster[i]
+	var slot := _choices[i].get_rect()
+	var active := _weights[i]
+	var ink := MIST_SLATE.lerp(ICE_WHITE, .56)
+	var start := Vector2(slot.position.x + _faces[i].position.x, slot.end.y)
+	var corner := start + _mullion(_faces[i].size.y)
+	var x := slot.position.x + PORTRAIT_WIDTH + 8.
+	var w := slot.end.x - x
+	var cy := slot.get_center().y
+	var tag := "%s  ·  %s" % [c.empire_cn, str(c.bias).get_slice(" / ", 0)]
+	_etched(self, _lob_display, x, cy - 12., w, c.name, 15, Color(MIST_SLATE.lerp(ICE_WHITE, active), a))
+	_etched(self, _lob_body, x, cy + 16., w, tag, 12, Color(MIST_SLATE.lerp(ink, active), a * (.76 + .24 * active)))
+	var sill_end := slot.end - Vector2(8., 0.)
+	if i == _picked[0]:
+		var brass := Color(CHAMPAGNE_BRASS, a)
+		var lock := Vector2(x + 6., corner.y + 12.)
+		_draw_lock(lock, brass)
+		draw_line(lock + Vector2(12., .5), lock + Vector2(12. + 36. * _locks[i], .5), brass)
+	if i == _preview:
+		var reach := _quint_out(_sweeps[i])
+		var end := corner - _mullion((44. + 30. * _locks[i]) * reach)
+		draw_polyline(PackedVector2Array([end, corner, corner + Vector2(29. * reach, 0.)]),
+				Color(ICE_WHITE, a), 2., true)
+		var finish := start.lerp(sill_end, reach)
+		var rule := PackedVector2Array([start + _mullion(14. * reach), start, finish])
+		draw_polyline(rule, Color(ICE_STEEL.lerp(ICE_WHITE, .54), a), 2., true)
 
 
 func _ai_pick(idx: int) -> void:
 	if idx <= 0 or idx >= _picked.size():
 		return
-	_picked[idx] = (idx * 2) % maxi(1, _commander_ids.size())
-	_refresh_rows()
+	_picked[idx] = idx % _roster.size()
 
 
 func _enter_battle() -> void:
-	if int(_picked[_my_index]) < 0:
-		_picked[_my_index] = 0
-	CONTEXT.commander_index = int(_picked[_my_index])
+	if _launching:
+		return
+	_launching = true
+	mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED
+	focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED
+	# Freeze the lineup immediately, including an early start before AI picks.
+	for i in _picked.size():
+		if _picked[i] < 0:
+			_picked[i] = i % _roster.size()
+	CONTEXT.commander_index = int(_picked[0])
 	CONTEXT.player_picks = _picked.duplicate()
 	EveUiAudio.play("menu.start")
-	get_tree().change_scene_to_file("res://scenes/starchess/sc_battle.tscn")
+	var departure := create_tween()
+	departure.tween_interval(.20)
+	departure.tween_callback(CONTEXT.transition.bind(self, CONTEXT.BATTLE, LAUNCH_TIME - .20))
+
+
+# The fitted StarChess surface has no mobile HUD scale. Keep desktop resolution and
+# both platforms' font controls, and replace the lounge's card-table help text.
+class StarChessPanel extends "res://scripts/ui/panels/eve_settings.gd":
+	func _sec_display(t: VBoxContainer) -> void:
+		if RESOLUTION_SCRIPT.is_enabled():
+			super._sec_display(t)
+
+	func _sec_hint(t: VBoxContainer) -> void:
+		t.add_child(make_section("设置即时生效。关闭设置后继续计时。"))
+
+
+# Shared by both StarChess scenes. Keep the modal outside the fitted battle surface.
+class SettingsMenu extends CanvasLayer:
+	const Surface := preload("res://scripts/starchess/sc_surface.gd")
+	var _panel := StarChessPanel.new()
+	var _shade := ColorRect.new()
+	var _audio: EveAudio
+
+	func _init(audio: EveAudio) -> void:
+		_audio = audio
+		name = "StarChessSettings"
+		layer = 80
+		hide()
+
+	func _ready() -> void:
+		_shade.color = Color("03091499")
+		_shade.mouse_filter = Control.MOUSE_FILTER_STOP
+		_shade.mouse_force_pass_scroll_events = false
+		_shade.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_ENABLED
+		add_child(_shade)
+		_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		# Lounge keeps the menu footer without the campaign controls or pause switch.
+		_panel.profile = StarChessPanel.PROFILE_LOUNGE
+		_panel.layout_key = "starchess_settings"
+		_panel.show_status_text = false
+		_shade.add_child(_panel)
+		# The panel persists both values. EveAudio updates the shared UI buses too.
+		_panel.volume_changed.connect(_audio.set_volume)
+		_panel.mute_toggled.connect(_audio.set_muted)
+		_panel.back_to_menu_requested.connect(back_to_menu)
+		_panel.closed.connect(_close)
+		_panel.resolution_changed.connect(_place.unbind(1))
+		_shade.resized.connect(_place)
+		_place()
+
+	static func is_cancel(event: InputEvent) -> bool:
+		return event.is_action_pressed("ui_cancel") or (
+				event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE)
+
+	func _place() -> void:
+		var origin := ((_shade.size - Surface.BASE) * .5).round()
+		var width := clampf(Surface.BASE.x * .5, 420., 1000.)
+		_panel.set_window_rect(origin.x + (Surface.BASE.x - width) * .5, origin.y + 70., width, 560.)
+
+	func toggle() -> void:
+		if visible:
+			_close()
+			return
+		get_viewport().gui_release_focus()
+		(get_parent() as Control).focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+		_panel.set_collapsed(false)
+		_place()
+		_panel.set_state({
+			"volumes": _audio.volumes(), "muted": _audio.muted, "font_scale": Surface.FONT.scale,
+		})
+		show()
+
+	func _close() -> void:
+		hide()
+		(get_parent() as Control).focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+
+	func back_to_menu() -> void:
+		_audio.stop_all()
+		CONTEXT.reset()
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
