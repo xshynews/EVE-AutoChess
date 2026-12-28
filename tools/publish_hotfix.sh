@@ -175,8 +175,10 @@ ASSET_SIZE=""
 ASSET_SHA=""
 if [ "${PART}" = "assets" ] || [ "${PART}" = "both" ]; then
   # 白名单：只留 assets/ 与 .godot/imported/（贴图的 .ctex 在后者）。
+  # 4.8 + 星舰万象棋新素材后 .godot/imported 已涨到 ~600MB，旧 400MB 上限会把
+  # 正常素材包拦死；放宽到 800MB（脚本包仍保持 8MB 上限）。
   ASSET_SIZE=$(pack_one "HotfixAssetsOnly" "${OUT_DIR}/${ASSET_PKG}" \
-    "--keep-prefix assets/,.godot/imported/" 419430400 "assets") || { rm -f "${ASSETS_INFO}"; exit 1; }
+    "--keep-prefix assets/,.godot/imported/" 838860800 "assets") || { rm -f "${ASSETS_INFO}"; exit 1; }
   ASSET_SHA=$(sha256sum "${OUT_DIR}/${ASSET_PKG}" | cut -d' ' -f1)
 fi
 # 素材包导出完就删版本文件：别让它混进下一次完整包导出。
