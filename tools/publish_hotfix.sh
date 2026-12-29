@@ -253,6 +253,9 @@ def pack_meta(pkg, size, sha, c, version):
             "url": base + "/update/pck/" + pkg, "size": int(size), "sha256": sha}
 
 script_meta = pack_meta(script_pkg, script_size, script_sha, code, ver)
+# [WHY] 2026-12-29 实测：客户端直连 gh-proxy 下 6MB 脚本包 30 秒仍 0 字节，120 秒超时后才回退自建站；
+#       脚本包很小，把自建站放第一候选、gh-proxy 留作备用，玩家点更新可数秒内完成。
+script_meta["urls"] = [script_meta["url"], script_meta["urls"][0]]
 
 if assets_info:
     assets_meta = pack_meta(assets_info["pkg"], assets_info["size"],
