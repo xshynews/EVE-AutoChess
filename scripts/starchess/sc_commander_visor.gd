@@ -12,6 +12,7 @@ uniform vec4 accent : source_color = vec4(0.41, 0.71, 0.84, 1.0);
 uniform float glitch = 0.0;
 uniform float alert = 0.0;
 uniform float scan_phase = 0.0;
+uniform float circle_mask = 0.0;
 
 float h11(float p) {
 	return fract(sin(p * 127.1) * 43758.5453);
@@ -44,7 +45,15 @@ void fragment() {
 	vec2 edge = min(UV, 1.0 - UV);
 	float vig = smoothstep(0.0, 0.08, edge.x) * smoothstep(0.0, 0.10, edge.y);
 	float bottom_fade = 1.0 - smoothstep(0.84, 1.0, UV.y) * 0.36;
-	COLOR = vec4(graded * (0.76 + 0.24 * vig) * bottom_fade, 0.96);
+	float alpha = 0.96;
+	if (circle_mask > 0.5) {
+		float d = length(UV - vec2(0.5, 0.5)) * 2.0;
+		if (d > 1.0) {
+			discard;
+		}
+		alpha = 1.0;
+	}
+	COLOR = vec4(graded * (0.76 + 0.24 * vig) * bottom_fade, alpha);
 }
 """
 
@@ -62,6 +71,7 @@ var _fill_light: OmniLight3D
 var _display: TextureRect
 var _visor_mat: ShaderMaterial
 var _accent := Color("68b5d6")
+var _circle_mode := false
 var _time := 0.0
 var _order_age := 9.0
 var _cast_age := 9.0
@@ -153,8 +163,18 @@ func _build_visor_world() -> void:
 	_visor_mat = ShaderMaterial.new()
 	_visor_mat.shader = Shader.new()
 	_visor_mat.shader.code = VISOR_SHADER
+	_visor_mat.set_shader_parameter("circle_mask", 1.0 if _circle_mode else 0.0)
 	_display.material = _visor_mat
 	add_child(_display)
+
+
+# 圆形头像模式：只保留圆内画面，外圈金属环与经验弧由 HUD 绘制。
+func set_circle_mode(enabled: bool) -> void:
+	_circle_mode = enabled
+	if _visor_mat != null:
+		_visor_mat.set_shader_parameter("circle_mask", 1.0 if enabled else 0.0)
+	_apply_camera_framing()
+	queue_redraw()
 
 
 func set_commander(idx: int, accent := Color("68b5d6")) -> void:
@@ -252,11 +272,24 @@ func _on_officer_rebuilt() -> void:
 	if not is_instance_valid(_char):
 		return
 	_char_ready = true
-	var tall := _char.gender == "male"
-	var eye_y := 1.665 if tall else 1.565
-	_cam.position = Vector3(0.15, eye_y + 0.015, 1.22 if not tall else 1.28)
-	_cam.look_at(Vector3(-0.01, eye_y - 0.02, 0.0), Vector3.UP)
+	_apply_camera_framing()
 	_pose_officer(0.0)
+
+
+func _apply_camera_framing() -> void:
+	if _cam == null:
+		return
+	var tall := true
+	if is_instance_valid(_char):
+		tall = _char.gender == "male"
+	var eye_y := 1.665 if tall else 1.565
+	if _circle_mode:
+		# [WHY] 圆上沿在额头宽度处会往下收，镜头稍拉远且视点略抬高，给发际线/额头留出余量。
+		_cam.position = Vector3(0.15, eye_y + 0.03, 1.46 if tall else 1.40)
+		_cam.look_at(Vector3(-0.01, eye_y + 0.005, 0.0), Vector3.UP)
+	else:
+		_cam.position = Vector3(0.15, eye_y + 0.015, 1.22 if not tall else 1.28)
+		_cam.look_at(Vector3(-0.01, eye_y - 0.02, 0.0), Vector3.UP)
 
 
 func _process(delta: float) -> void:
@@ -367,6 +400,8 @@ static func _apply_bone_quat(sk: Skeleton3D, bone_name: String, delta_q: Quatern
 
 
 func _draw() -> void:
+	if _circle_mode:
+		return
 	var r := Rect2(Vector2.ZERO, size)
 	var rim := Color("ff4d5e") if _hit_age < 0.45 else _accent
 	# Precision 1px corner optical brackets & LIVE telemetry pulse dot (zero heavy 4-sided box).

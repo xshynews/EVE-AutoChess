@@ -188,7 +188,7 @@ func announce(next: Phase, round_no: int, clock_center: Vector2, faces := Vector
 		_retreat.kill()
 	_outcome = &""
 	_exit = 0.
-	accessibility_name = ["备战阶段", "战斗阶段", "竞拍阶段"][next]
+	accessibility_name = ["备战阶段", "战斗阶段", "抢头彩"][next]
 	accessibility_description = ""
 	_has_damage_receipt = false
 	phase = next

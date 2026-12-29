@@ -622,6 +622,11 @@ func _slot(key: String, rect: Rect2, caption: String, action: Callable = Callabl
 	b.position = rect.position
 	b.size = rect.size
 	b.accessibility_name = caption
+	if not (key.begins_with("Offer") or key.begins_with("supports") \
+			or key.begins_with("armory") or key.begins_with("Remove")):
+		var hover_name := caption.get_slice("\n", 0).strip_edges()
+		if not hover_name.is_empty():
+			b.set_meta(&"hover_label", hover_name)
 	var card_tip := key.begins_with("Offer") or key.begins_with("supports") \
 			or key.begins_with("armory") or key.begins_with("Remove")
 	b.tooltip_text = tip if card_tip else ""

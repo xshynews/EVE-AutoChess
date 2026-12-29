@@ -21,6 +21,7 @@ const TOAST_DURATION := TOAST_IN + TOAST_HOLD + TOAST_OUT
 const ROW_TOP := 204.
 const ROW_STEP := 65.
 const OUT_STEP := 40.
+const SORT_FX_DUR := 1.30
 const OBSIDIAN_ETCH := Color(0.012, 0.024, 0.043, 0.88)
 
 static var _font_title: FontVariation
@@ -136,7 +137,7 @@ var RIGHT_RAIL: Rect2:
 	get:
 		if meter:
 			return Rect2(METER_BOUNDS.position, Vector2(METER_BOUNDS.size.x, _meter_step * _damage_order.size()))
-		return Rect2(1616, 112, 288, 630)
+		return Rect2(1616, ROW_TOP - 8., 288, 5. * ROW_STEP + ROW_STEP + 20.)
 var _order: Array = []
 var _seats: Array[Control] = []
 var _pilots: Array[Control] = []
@@ -167,6 +168,9 @@ var _struck := -1
 var _impact_age := 1.
 var _damage_taken := 0
 var _toasts := {}
+# 头像左侧 +X/-X 飘字并延迟重排：seat -> {age: float, delta: int}；动画全部播完后才统一重排名次。
+var _pending_sort: Dictionary = {}
+var _last_life: Array = []
 
 
 func _ready() -> void:
@@ -198,6 +202,8 @@ func _ready() -> void:
 		var top: float = ROW_TOP + i*ROW_STEP
 		_rows.append(RowMotion.new(top, game._life[i]))
 		_pilots.append(_roster.hint(Rect2(1636, top, 250, 60)))
+		_last_life.append(int(game._life[i]))
+	_sort_roster()
 	select(false)
 
 
@@ -312,12 +318,24 @@ func _process(delta: float) -> void:
 	_beat = fposmod(_beat + delta * (.82 + _urgency() * .94), 1.)
 	_impact_age = minf(1., _impact_age+delta/.79)
 	var roster_t := _list_elapsed if not meter else 1.
+	# 血量变化先在头像左侧播 +X/-X 淡入淡出；期间同座位再次变化会合并净增减并重新计时。
+	_detect_life_changes()
+	var settled := false
+	for seat in _pending_sort.keys():
+		_pending_sort[seat].age = float(_pending_sort[seat].age) + delta
+		if float(_pending_sort[seat].age) >= SORT_FX_DUR:
+			_pending_sort.erase(seat)
+			settled = true
+	if settled and _pending_sort.is_empty():
+		# 所有 +/- 飘字动画完成后，才按新血量从高到低重排名次。
+		_sort_roster()
 	var top := ROW_TOP
 	for rank in _order.size():
 		var i: int = _order[rank]
 		var row := _rows[i]
 		row.advance(delta, top)
-		var height := lerpf(ROW_STEP, OUT_STEP, row.collapse())
+		# 阵亡席位沉底但保持正常行高，不再压扁。
+		var height := ROW_STEP
 		_pilots[i].position = Vector2(1638. - _row_travel(roster_t, rank), row.y)
 		_pilots[i].size.y = height - 3.
 		top += height
@@ -334,6 +352,34 @@ func _process(delta: float) -> void:
 	if meter:
 		_update_damage(delta)
 	queue_redraw()
+
+
+## 血量从高到低实时排名；阵亡（血量<=0）天然沉底，同血按座位号固定次序避免来回抖动。
+func _sort_roster() -> void:
+	_order = range(game._life.size())
+	_order.sort_custom(func(a: int, b: int) -> bool:
+		var la := int(game._life[a])
+		var lb := int(game._life[b])
+		return a < b if la == lb else la > lb)
+
+
+func _detect_life_changes() -> void:
+	for i in mini(_last_life.size(), game._life.size()):
+		var cur_life := int(game._life[i])
+		if cur_life != int(_last_life[i]):
+			var diff := cur_life - int(_last_life[i])
+			var total: int = (int(_pending_sort[i].delta) + diff) if _pending_sort.has(i) else diff
+			if total != 0:
+				_pending_sort[i] = {"age": 0.0, "delta": total}
+			else:
+				_pending_sort.erase(i)
+			_last_life[i] = cur_life
+			_rows[i].update_hp(cur_life)
+
+
+# +X/-X 透明度包络：0~0.18s 淡入、保持到 0.55s、0.55~1.22s 淡出（在 1.30s 排序前归零）。
+static func _sort_fx_alpha(age: float) -> float:
+	return smoothstep(0.0, 0.18, age) * (1.0 - smoothstep(0.55, 1.22, age))
 
 
 func _update_damage(delta: float) -> void:
@@ -401,9 +447,10 @@ func refresh() -> void:
 		_previous_round = _round
 		_round = game._round
 		_round_t = 0. if _previous_round else 1.
-	_order = range(game._life.size())
-	_order.sort_custom(func(a, b): return a < b if game._life[a] == game._life[b] else game._life[a] > game._life[b])
-	_round_label.accessibility_name = "第 %d 回合\n拍卖回合    %s" % [game._round, "  /  ".join(BOOK.ROUNDS)]
+	_detect_life_changes()
+	if _pending_sort.is_empty():
+		_sort_roster()
+	_round_label.accessibility_name = "第 %d 回合\n抢头彩环节    第 3 / 7 / 11 回合结束后" % game._round
 	for i in game._life.size():
 		var role := "我方" if i == 0 else ("本轮对手" if i == game.opponent else "")
 		var cmd_name := String(game.commanders[i].get("name", "")) if i < game.commanders.size() else ""
@@ -586,16 +633,8 @@ func _ranking() -> void:
 	_ensure_hud_fonts()
 	var foot := ROW_TOP
 	for motion in _rows:
-		foot = maxf(foot, motion.y + lerpf(ROW_STEP, OUT_STEP, motion.collapse()))
-	draw_veil(_roster, Rect2(1616., 112., 280., foot + 30. - 112.), .78, true, 30., 8.)
-	SC_ICONS.draw_t2(_roster, Rect2(1650, 136, 28, 28), &"fleet")
-	var alive_count := 0
-	for life in game._life:
-		if life > 0:
-			alive_count += 1
-	SC_ICONS.draw_t3(_roster, Rect2(1650, 180, 18, 18), &"alive", ACCENT)
-	_etched_str(_roster, _font_num, 1674., 189., 76., "%d/%d" % [alive_count, game._life.size()], 14, TEXT)
-	SC_ICONS.draw_t3(_roster, Rect2(1860, 180, 18, 18), &"hull", DIM)
+		foot = maxf(foot, motion.y + ROW_STEP)
+	draw_veil(_roster, Rect2(1616., ROW_TOP - 8., 280., foot + 12. - (ROW_TOP - 8.)), .78, true, 30., 8.)
 
 	var roster_t := _list_elapsed if not meter else 1.
 	for rank in _order.size():
@@ -604,51 +643,62 @@ func _ranking() -> void:
 		if row_a <= .01:
 			continue
 		var row := _rows[i]
-		var out := row.collapse()
-		var height := lerpf(ROW_STEP, OUT_STEP, out)
+		var height := ROW_STEP
 		var center := roundf(row.y + height * .5)
 		var hit := 1. - smoothstep(0., .42, row.hit)
-		var shake := 3. * sin(row.hit * 60.) * hit * hit
+		var shake := 2. * sin(row.hit * 60.) * hit * hit
 		_roster.draw_set_transform(Vector2(roundf(shake - _row_travel(roster_t, rank)), 0))
 		var life := int(game._life[i])
+		var dead := life <= 0
 		var is_me := i == 0
 		var is_opp := i == int(game.opponent) and life > 0
 		var ink := AMBER if is_opp and life > 15 else _hp_color(i)
 		var accent := (ACCENT if is_me else AMBER).lerp(CRITICAL, hit)
 		_roster.line(1640., roundf(row.y + height) - 1., 244., Color(HAIRLINE_ICE, row_a * .15))
-		if is_me or is_opp:
+		if (is_me or is_opp) and not dead:
 			var h := roundf(height - 20.)
-			_roster.line(1640., center - floorf(h * .5), 2., Color(accent, row_a * (1. - .55 * out)), h)
+			_roster.line(1640., center - floorf(h * .5), 2., Color(accent, row_a * .92), h)
 
-		# Columns stay fixed while the eliminated row compresses around its midline.
-		var rank_ink := accent if is_me or is_opp else DIM
+		# 排名数字、头像、玩家名、血量按固定列排布；头像左侧在血量变动时显示 +X/-X（交叉淡入淡出替代排名号）。
+		var rank_ink := accent if (is_me or is_opp) and not dead else DIM
+		var fx_a := 0.0
+		if _pending_sort.has(i):
+			var fx: Dictionary = _pending_sort[i]
+			fx_a = _sort_fx_alpha(float(fx.age))
+			var fdelta := int(fx.delta)
+			if fdelta != 0 and fx_a > .004:
+				var txt := ("+%d" % fdelta) if fdelta > 0 else ("-%d" % absi(fdelta))
+				var fcol := Color("6fe0b5") if fdelta > 0 else CRITICAL
+				_etched_str(_roster, _font_num, 1632., center, 60., txt, 19, Color(fcol, fx_a * row_a), CENTER)
 		_etched_str(_roster, _font_num, 1648., center, 26., "%02d" % (rank + 1), 14,
-				Color(rank_ink, row_a * (1. - .44 * out)), CENTER)
+				Color(rank_ink, row_a * (1.0 - fx_a) * (.5 if dead else 1.0)), CENTER)
 		var face := Vector2(1706., center)
-		var width := roundf(42. - 14. * out)
-		_roster.avatar(face, game.commander_portrait(i), width, ink.lerp(CRITICAL, hit), (1. - .55 * out) * row_a)
-		if out < .94:
-			_crest(_roster, face + Vector2(19., 15.) * (width / 42.), i, (1. - out) * row_a)
+		var width := 42.0
+		_roster.avatar(face, game.commander_portrait(i), width, SLATE if dead else ink.lerp(CRITICAL, hit),
+				(.48 if dead else 1.0) * row_a)
+		if not dead:
+			_crest(_roster, face + Vector2(19., 15.), i, row_a)
 		if _toasts.has(i):
 			_toast(_roster, i, Vector2(1636., center))
 
-		if is_me or is_opp:
-			SC_ICONS.draw_t3(_roster, Rect2(1742., center - 10., 20., 20.),
-					&"ally" if is_me else &"enemy", Color(accent, row_a))
-		if out < 1.:
-			var y := center - 2.
-			var a := row_a * (1. - out)
-			var hp_width := roundf(76. * clampf(row.hp / 60., 0., 1.))
-			var trail_width := roundf(76. * clampf(row.trail() / 60., 0., 1.))
-			_roster.line(1768., y, 76., Color(HAIRLINE_ICE, .15 * a), 4.)
-			if trail_width > hp_width:
-				_roster.line(1768. + hp_width, y, trail_width - hp_width, Color(CRITICAL, .84 * a), 4.)
-			if hp_width > 0.:
-				_roster.line(1768., y, hp_width, Color(ink, .93 * a), 4.)
+		var name_ink := TEXT if not is_me else ACCENT.lerp(TEXT, .35)
+		if dead:
+			name_ink = SLATE
+		var pname := str(game.PLAYER_NAMES[i])
+		var pfs := 14
+		var pmeasure := _font_title.get_string_size(pname, LEFT, -1, FONT.s(pfs)).x
+		if pmeasure > 86.:
+			pfs = maxi(10, floori(float(pfs) * 86. / pmeasure))
+		var pcol := Color(name_ink.lerp(CRITICAL, hit * .4), row_a)
+		var pfn := FONT.s(pfs)
+		var ppos := Vector2(1738., roundf(center + (_font_title.get_ascent(pfn) - _font_title.get_descent(pfn)) * .5))
+		_roster.draw_string_outline(_font_title, ppos + Vector2.DOWN, pname, LEFT, -1, pfn, 1,
+				Color(OBSIDIAN_ETCH, OBSIDIAN_ETCH.a * pcol.a))
+		_roster.draw_string(_font_title, ppos, pname, LEFT, -1, pfn, pcol)
 		var digits := TEXT.lerp(ink, .38) if life > 15 else ink
-		digits = DIM.darkened(.16) if life <= 0 else digits.lerp(CRITICAL, hit)
-		_etched_str(_roster, _font_num, 1850., center, 30., str(maxi(0, roundi(row.digits()))),
-				17, Color(digits, row_a), RIGHT)
+		digits = DIM.darkened(.16) if dead else digits.lerp(CRITICAL, hit)
+		_etched_str(_roster, _font_num, 1834., center, 46., str(maxi(0, roundi(row.digits()))),
+				18, Color(digits, row_a), RIGHT)
 	_roster.draw_set_transform(Vector2.ZERO)
 
 

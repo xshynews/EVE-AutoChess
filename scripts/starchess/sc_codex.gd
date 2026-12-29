@@ -10,6 +10,7 @@ const TACTICS := preload("res://scripts/data/sc_tactical_cards.gd")
 const KEYWORDS := preload("res://scripts/starchess/sc_keyword_engine.gd")
 const SUPPORT := preload("res://scripts/data/sc_support_table.gd")
 const EFFECTS := preload("res://scripts/starchess/sc_support_effects.gd")
+const EFFECT_TABLE := preload("res://scripts/data/sc_effect_card_table.gd")
 const CATALOG := preload("res://scripts/starchess/sc_match_catalog.gd")
 const ADAPTER := preload("res://scripts/starchess/sc_ship_adapter.gd")
 const SYSTEMS := preload("res://scripts/starchess/sc_match_systems.gd")
@@ -21,10 +22,10 @@ const RANK_CREST := preload("res://scripts/starchess/sc_rank_crest.gd")
 const SKILL_PREVIEW := preload("res://scripts/ui/eve_skill_preview_overlay.gd")
 
 # Localized names also serve as the data keys for filtering and accessibility.
-const TABS: Array[String] = ["指挥官", "效果牌 / 策略牌", "支援牌", "舰船"]
+const TABS: Array[String] = ["指挥官", "效应牌 / 策略牌", "支援牌", "舰船"]
 const TAB_ICONS: Array[StringName] = [&"protocol", &"hand", &"support", &"fleet"]
 const CATEGORY_ICONS: Array[StringName] = [&"all", &"energy", &"hand", &"power", &"protocol"]
-const CATEGORIES := ["全部", "核心", "策略牌", "效果牌", "指挥官"]
+const CATEGORIES := ["全部", "核心", "策略牌", "效应牌", "指挥官"]
 const GRADES := ["全部", "铜", "银", "金"]
 const MUTED: Color = DIM
 const BORDER: Color = STEEL
@@ -275,9 +276,39 @@ func _load_tactics() -> void:
 				entry.extra["主动技能   ·   %s" % c.skill.name] = c.skill.desc
 			_entries.append(entry)
 
+	# 网站效应牌库（effects.html 同步快照）：全部收录进图鉴「效应牌」分类。
+	for def: Dictionary in EFFECT_TABLE.CARDS:
+		_entries.append(_effect(def))
+
+
+static func _effect(def: Dictionary) -> Entry:
+	var spec: Dictionary = def.get("spec", {})
+	var mode: String = "ally_ship" if str(spec.get("target_mode", "none")) == "ally_ship" else "none"
+	var row := {
+		"id": str(def.id),
+		"name": str(def.name),
+		"tier": int(def.tier),
+		"cost": int(def.get("buy_cost", 0)),
+		"desc": str(def.get("text", "")),
+		"type_cn": str(def.get("type", "通用")),
+		"card_kind": "tactic",
+		"category": "effect",
+		"subclass": str(def.get("type", "通用")),
+		"target_mode": mode,
+		"is_effect_card": true,
+	}
+	var entry := Entry.new(row, "效应牌", ACCENT.lerp(Color("b9d8ea"), .3))
+	entry.tag = "效应牌  /  %s" % str(def.get("type", "通用"))
+	var channels: PackedStringArray = []
+	for ch: String in def.get("sources", []):
+		channels.append(ch)
+	entry.meta = "%d 阶  ·  商店价 %d 星币  ·  打出 0 能量\n渠道：%s" % [clampi(int(def.tier), 1, 6), int(def.get("buy_cost", 0)), ("、".join(channels) if not channels.is_empty() else "未标注")]
+	entry.sections["效果"] = str(def.get("text", ""))
+	return entry
+
 
 static func _tactic(card: Dictionary, owner: Dictionary) -> Entry:
-	var category := "效果牌"
+	var category := "效应牌"
 	var accent: Color = SELECTED
 	if not owner.is_empty():
 		category = "指挥官"
@@ -289,7 +320,7 @@ static func _tactic(card: Dictionary, owner: Dictionary) -> Entry:
 		category = "核心"
 		accent = AMBER
 	var entry := Entry.new(card, category, accent)
-	entry.tag = "%s  /  %s" % [category, card.subclass]
+	entry.tag = "%s  /  %s" % [category, card.get("subclass", "效应牌")]
 	if not owner.is_empty():
 		entry.tag = "%s  /  %s" % [owner.name, card.commander_tag]
 	var target := "指定友舰" if card.target_mode == "ally_ship" else "无需指定目标"

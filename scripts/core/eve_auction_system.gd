@@ -6,9 +6,11 @@ class_name EveAuctionSystem
 signal bid_accepted(lot: int, seat: int, displaced: int, extension: float)
 signal settled
 
-const ROUNDS := [4, 8, 11]
+const ROUNDS := [3, 7, 11] # 第 3/7/11 回合战斗结束后进入独立「抢头彩」环节（不占回合数）
 const DURATION := 24.0
 const GRACE := 3.0
+const FACTIONS := ["艾玛", "加达里", "盖伦特", "米玛塔尔"]
+const EFFECT_TABLE := preload("res://scripts/data/sc_effect_card_table.gd")
 const MODULES := [
 	{"name":"磁场稳定器", "effect":"攻击 +18%", "buffs":{"attack_pct":0.18}},
 	{"name":"反应装甲", "effect":"装甲 +25%", "buffs":{"armor_pct":0.25}},
@@ -23,10 +25,16 @@ var receipts := {}
 var remaining := DURATION
 var pool := 0
 var round_no: int
+## 第几次抢头彩（1/2：舰船品阶上限4/5、无模块；3：6阶效应牌）。
+var stage: int = 1
 ## Optional shared-stock reservation, before any dividends or receipts exist.
 var reserve_ship: Callable
 var _rng := RandomNumberGenerator.new()
 var _bots := {}
+var _tier_cards := {}
+var _effect_pool: Array = []
+var _level_map := {}
+var _eligible_cb := Callable()
 
 static func next_round(after: int) -> int:
 	for n in ROUNDS:
@@ -44,34 +52,122 @@ func _stage_pool(eligible: Callable) -> Array[Dictionary]:
 		ships = EveShipDatabase.by_cost(5)
 	if eligible.is_valid():
 		ships = ships.filter(eligible)
-	if round_no >= 11 and ships.size() < seats.size():
-		var fallback := EveShipDatabase.by_cost(4)
-		if eligible.is_valid():
-			fallback = fallback.filter(eligible)
-		# Fill only missing slots so every eligible flagship is still offered.
-		while ships.size() < seats.size() and not fallback.is_empty():
-			ships.append(fallback.pop_at(_rng.randi_range(0, fallback.size() - 1)))
 	return ships
 
-func _init(rows: Array, milestone: int, match_seed := 0, eligible: Callable = Callable()) -> void:
+
+func _shuffle(arr: Array) -> void:
+	for i in range(arr.size() - 1, 0, -1):
+		var j := _rng.randi_range(0, i)
+		var tmp = arr[i]
+		arr[i] = arr[j]
+		arr[j] = tmp
+
+
+func _all_tier_cards() -> Dictionary:
+	if not _tier_cards.is_empty():
+		return _tier_cards
+	var out := {}
+	for t in range(1, 6):
+		out[t] = EveShipDatabase.by_cost(t)
+	return out
+
+
+func _cell_candidates(tier: int, fac: String, used_ids: Dictionary, dedup: bool, level_cards: Dictionary) -> Array:
+	var out: Array = []
+	for c: Dictionary in level_cards.get(tier, []):
+		if fac != "" and str(c.get("faction_cn", "")) != fac:
+			continue
+		if dedup and used_ids.has(str(c.get("id", c.get("ship_key", "")))):
+			continue
+		if _eligible_cb.is_valid() and not bool(_eligible_cb.call(c)):
+			continue
+		out.append(c)
+	return out
+
+
+func _make_ship_lots(n: int, level_cards: Dictionary) -> Array[Dictionary]:
+	var cap := 4 if stage == 1 else 5
+	cap = mini(cap, 5)
+	var fbags: Array = FACTIONS.duplicate()
+	_shuffle(fbags)
+	var fac_order: Array = []
+	for i in n:
+		fac_order.append(fbags[i % fbags.size()])
+	_shuffle(fac_order)
+	var lv_bag: Array = []
+	if not _level_map.is_empty():
+		for v in _level_map.values():
+			lv_bag.append(int(v))
+	else:
+		for row: Dictionary in seats.values():
+			lv_bag.append(int(row.get("level", 1)))
+	if lv_bag.is_empty():
+		lv_bag = [2]
+	_shuffle(lv_bag)
+	var used_ids := {}
+	var out: Array[Dictionary] = []
+	for i in n:
+		var fac := str(fac_order[i % fac_order.size()])
+		var lv := int(lv_bag[i % lv_bag.size()])
+		var want_tier := clampi(lv + 1, 1, cap)
+		var cands := _cell_candidates(want_tier, fac, used_ids, true, level_cards)
+		if cands.is_empty():
+			cands = _cell_candidates(want_tier, "", used_ids, true, level_cards)
+		if cands.is_empty():
+			# Relax duplicate-hull guard before ever changing faction/tier promises.
+			cands = _cell_candidates(want_tier, fac, used_ids, false, level_cards)
+		if cands.is_empty():
+			cands = _cell_candidates(want_tier, "", used_ids, false, level_cards)
+		if cands.is_empty():
+			continue
+		var picked: Dictionary = cands[_rng.randi_range(0, cands.size() - 1)].duplicate(true)
+		picked["ship_key"] = str(picked.get("ship_key", picked.get("id", "")))
+		if not picked.has("cost"):
+			picked["cost"] = int(picked.get("tier", want_tier))
+		used_ids[picked.ship_key] = true
+		out.append({"kind": "ship", "ship": picked, "module": {}, "tier": int(picked.get("tier", want_tier)),
+				"faction": str(picked.get("faction_cn", fac)), "price": 0, "leader": -1,
+				"previous_leader": -1, "previous_price": 0})
+	return out
+
+
+func _make_effect_lots(n: int) -> Array[Dictionary]:
+	var pool: Array = _effect_pool.duplicate()
+	if pool.is_empty():
+		pool = EFFECT_TABLE.auction_pool()
+	_shuffle(pool)
+	var out: Array[Dictionary] = []
+	if pool.is_empty():
+		return out
+	for i in n:
+		var def: Dictionary = pool[i % pool.size()]
+		var shell_ship := {"ship_key": "", "id": str(def.id), "name": str(def.name), "cost": 6,
+				"tier": 6, "faction_cn": str(def.get("type", "通用"))}
+		out.append({"kind": "effect", "effect": def, "ship": shell_ship, "module": {}, "tier": 6,
+				"price": 0, "leader": -1, "previous_leader": -1, "previous_price": 0})
+	return out
+
+
+func _init(rows: Array, milestone: int, match_seed := 0, eligible: Callable = Callable(),
+		stage_no := 1, tier_cards := {}, effect_pool: Array = [], level_map := {}) -> void:
 	round_no = milestone
-	_rng.seed = match_seed ^ (milestone * 7919)
+	stage = clampi(stage_no, 1, 3)
+	_tier_cards = tier_cards
+	_effect_pool = effect_pool
+	_level_map = level_map
+	_eligible_cb = eligible
+	_rng.seed = match_seed ^ (milestone * 7919) ^ (stage * 104729)
 	for row in rows:
 		var id := int(row.id)
 		if id < 0 or row.hp <= 0 or row.get("eliminated", false) or seats.has(id):
 			continue
 		seats[id] = row.duplicate(true)
-	var ships := _stage_pool(eligible)
+	if stage == 3:
+		lots = _make_effect_lots(seats.size())
+	else:
+		lots = _make_ship_lots(seats.size(), _all_tier_cards())
 	for id: int in seats:
 		var row: Dictionary = seats[id]
-		# Oversized standalone rooms can reuse a pool. Live stock stays unique.
-		if ships.is_empty() and not eligible.is_valid():
-			ships = _stage_pool(eligible)
-		if not ships.is_empty():
-			var ship: Dictionary = ships.pop_at(_rng.randi_range(0, ships.size() - 1))
-			var mod: Dictionary = MODULES[lots.size() % MODULES.size()]
-			lots.append({"ship":ship, "module":mod, "price":0, "leader":-1,
-					"previous_leader":-1, "previous_price":0})
 		if row.get("ai", false):
 			_bots[id] = {"delay":_rng.randf_range(0.7, 3.8), "budget":mini(bid_limit(id), _rng.randi_range(5, 13)),
 					"bait":_bots.size() % 3 == 1, "target":-1}
@@ -153,7 +249,7 @@ func tick(delta: float) -> void:
 		for lot in lots:
 			if lot.leader < 0 and not free_seats.is_empty():
 				lot.leader = free_seats.pop_front()
-			if lot.leader >= 0 and reserve_ship.is_valid() and not reserve_ship.call(str(lot.ship.ship_key)):
+			if lot.leader >= 0 and str(lot.get("kind", "ship")) == "ship" and reserve_ship.is_valid() and not reserve_ship.call(str(lot.ship.ship_key)):
 				pool -= int(lot.price)
 				lot.price = 0
 				lot.leader = -1
@@ -182,7 +278,7 @@ func _bid_ai(id: int, bot: Dictionary) -> void:
 		var ship: Dictionary = lot.ship
 		if lot.price >= bot.budget:
 			continue
-		var score: float = float(ship.cost) * 2.0 - lot.price * 0.85 + _rng.randf_range(0, 1.5)
+		var score: float = float(ship.get("cost", ship.get("tier", 2))) * 2.0 - lot.price * 0.85 + _rng.randf_range(0, 1.5)
 		score += minf(likes.count(ship.faction_cn) * 2.5, 6.0)
 		if i == bot.target:
 			score += 2.0

@@ -104,7 +104,7 @@ const _COMPILED_RULES := {
 	"sp_auto_623008": {"num":90,"kind":"target_ship","uses":2,"copies":1}, # 银 · 高阶舰船复刻
 	"sp_auto_671006": {"num":91,"kind":"battle_start","min_low_tier":4,"damage":0.3,"atk_speed":0.6}, # 银 · 小小的助力
 	"sp_auto_613009": {"num":92,"kind":"loss_reward","losses":2,"xp":9,"once":true}, # 银 · 卧薪尝胆
-	"sp_auto_613008": {"num":93,"kind":"commander_level","level":5,"reward":{"kind":"grant","coins":8,"token":"equip_box","count":1,"strategy":true}}, # 银 · 重大里程碑
+	"sp_auto_613008": {"num":93,"kind":"commander_level","level":5,"reward":{"kind":"grant","coins":8,"token":"equip_box","count":1,"effect_high":1}}, # 银 · 重大里程碑（赛点：高阶非策略效应牌）
 	"sp_auto_635037": {"num":94,"kind":"grant","coins":3,"ship_id":"harbinger"}, # 银 · 日落海来客
 	"sp_auto_671002": {"num":95,"kind":"battle_start","hp_pct":-0.2,"atk_speed":0.6,"crit_rate":0.4,"model_scale":0.7}, # 银 · 小身体大能量
 	"sp_auto_635039": {"num":96,"kind":"grant","ships":1,"tiers":[4,5],"faction":"艾玛","coins":0,"choices":3}, # 银 · 日落海精兵
@@ -1221,10 +1221,9 @@ func _bronze_a(n: int, event: String, e: Dictionary, ctx: Dictionary) -> void:
 				# seats arrive last, so their stock check can use the full list.
 				var offers: Array = _auction_choices()
 				if not ctx.get("won_lot",true) and not offers.any(
-						func(u: Dictionary) -> bool: return sys.pool.get(u.id,0)>0):
+						func(u: Dictionary) -> bool: return sys.pool.get(u.id,0)>0 or u.get("is_effect_card",false)):
 					return
-				var stage := EveAuctionSystem.ROUNDS.find(s.round)
-				if stage < 0: stage = 0
+				var stage := clampi(int(s.get("auction_stage", 1)) - 1, 0, 2)
 				_linked_token("auction_replay","sp_auto_671016%d" % (stage+2),
 					{"offers":offers,"round":s.round,"cost":4 if stage==2 else 0})
 			elif event=="sync":
@@ -1238,7 +1237,10 @@ func _bronze_a(n: int, event: String, e: Dictionary, ctx: Dictionary) -> void:
 				var cost: int = ctx.token.get("cost",0)
 				ctx.ok = false
 				if not sys._valid(choices,ctx.choice) or not sys._affordable(s,cost): return
-				if not sys._give_ship(s,choices[ctx.choice].id): return
+				var chosen: Dictionary = choices[ctx.choice]
+				if chosen.get("is_effect_card", false):
+					if sys.EFFECT_CARDS.grant_to(sys, s, str(chosen.id), rng).is_empty(): return
+				elif not sys._give_ship(s, chosen.id): return
 				if cost>0: sys.spend(s,cost)
 				ctx.ok = true
 
@@ -1261,7 +1263,10 @@ func _auction_choices() -> Array:
 	for other in sys.seats.values():
 		if is_same(other,s) or other.get("auction_reward_round",0)!=s.round: continue
 		var u: Dictionary = other.get("auction_receipt",{})
-		if u.has("module_power"): result.append(sys._fresh(u.id))
+		if u.get("is_effect_card", false):
+			result.append({"id": str(u.get("effect_card_id", u.get("id",""))), "is_effect_card": true, "name": u.get("name","")})
+		elif not u.is_empty() and u.has("id"):
+			result.append(sys._fresh(str(u.id)))
 	return result.slice(0,5)
 
 

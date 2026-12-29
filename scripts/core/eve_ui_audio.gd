@@ -10,6 +10,9 @@ const POOL_SIZE := 16
 const UI_TRIM_DB := -11.0
 const TICK_TRIM_DB := -15.0
 const STAGE_TRIM_DB := -7.0
+## 2026-12-29：全局音乐/音效整体 +5 dB（玩家听感偏小）。挂在 Master 总线的效果器上：
+## 所有 Music/SFX/Ambience/UI/Weapon 总线都经过它，不改各分档相对配比与存档滑块值。
+const GLOBAL_GAIN_DB := 5.0
 
 var _slots: Dictionary = {}
 var _clips: Dictionary = {}
@@ -24,6 +27,7 @@ var _dispatch_frame := 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_apply_global_gain()
 	_rng.randomize()
 	var settings := STORE.load_all()
 	for kind in ["sfx", "amb"]:
@@ -52,6 +56,21 @@ func _ready() -> void:
 		_players.append(player)
 	get_tree().node_added.connect(_on_node_added)
 	_wire_subtree.call_deferred(get_tree().root)
+
+
+func _apply_global_gain() -> void:
+	var master_idx := AudioServer.get_bus_index("Master")
+	if master_idx < 0:
+		return
+	for i in AudioServer.get_bus_effect_count(master_idx):
+		var fx := AudioServer.get_bus_effect(master_idx, i)
+		if fx is AudioEffectAmplify and fx.resource_name == "GlobalGain5dB":
+			(fx as AudioEffectAmplify).volume_db = GLOBAL_GAIN_DB
+			return
+	var amp := AudioEffectAmplify.new()
+	amp.resource_name = "GlobalGain5dB"
+	amp.volume_db = GLOBAL_GAIN_DB
+	AudioServer.add_bus_effect(master_idx, amp)
 
 
 func handles(slot_id: String) -> bool:

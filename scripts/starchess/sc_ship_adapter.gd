@@ -199,9 +199,15 @@ static func _modifiers(s: EveShip, card: Dictionary, level: int) -> void:
 	for layer in ["armor","shield"]:
 		var key := "%s_dmg_flat" % layer
 		mods[key] = mods.get(key, 0.) + card.get("perm_%s_dmg" % layer, 0.) + card.get("temp_%s_dmg" % layer, 0.)
+	if card.get("temp_lifesteal", 0.) > 0.:
+		mods["lifesteal"] = mods.get("lifesteal", 0.) + float(card.get("temp_lifesteal", 0.))
+	if int(card.get("temp_cap_init", 0)) > 0:
+		mods["cap_init"] = mods.get("cap_init", 0.) + int(card.get("temp_cap_init", 0))
+	if bool(card.get("temp_burst_cap", false)):
+		s.set_meta(&"sc_burst_cap", 15.0)
 	var hp := 1. + float(mods.get("hp_pct", 0.))
 	# PvE's layer_hp_adjust folds hull into armor. Star Chess has three independent pools.
-	var flat_hp := {&"shield":mods.get("shield_flat",0.),
+	var flat_hp := {&"shield":mods.get("shield_flat",0.) + float(card.get("temp_shield_flat", 0.)),
 		&"armor":mods.get("armor_flat",0.) + card.get("salvage_armor",0) + card.get("perm_armor",0)}
 	for layer in EveCombatCore.LAYERS:
 		s.max_hp[layer] = s.max_hp[layer] * hp + flat_hp.get(layer, 0.)

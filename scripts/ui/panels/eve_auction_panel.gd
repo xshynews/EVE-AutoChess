@@ -60,8 +60,11 @@ const SILVER := Color("8fa5b6")
 # Keep the shared portrait, animation, tier frame and effect layout local to each lot.
 class LotCard extends CARD:
 	func _label(box: Rect2, text: String, px: int, ink: Color, font: Font, align := LEFT) -> void:
-		# The shop header normally prints a Roman numeral.
-		if text in ROMAN:
+		# 6阶效应牌拍品直接亮出卡名、标签与品阶印章，方便指挥官按效果出价；
+		# 舰船拍品保持原有编号与数值的简洁呈现（罗马数字转阿拉伯数字）。
+		if ship.get("is_effect_card", false):
+			super._label(box, text, px, ink, font, align)
+		elif text in ROMAN:
 			super._label(box, str(ROMAN.find(text) + 1), px, ink, font, align)
 
 	func _stat(column: int, cy: float, icon_id: StringName, value: String, alpha: float) -> void:
@@ -70,17 +73,22 @@ class LotCard extends CARD:
 		SC_ICONS.draw_t3(_ink, Rect2(x, cy - 9, 18, 18), icon_id, Color(HOLO_ICE, alpha))
 		super._label(Rect2(x + 20, cy - 9, stride - 22, 18), value, 13, Color(TEXT, alpha), _figures)
 
-	func _title(layout: Dictionary, _strip: bool, alpha: float, _flash: float, _frost: float) -> void:
+	func _title(layout: Dictionary, strip: bool, alpha: float, flash: float, frost: float) -> void:
+		if ship.get("is_effect_card", false):
+			super._title(layout, strip, alpha, flash, frost)
+			return
 		var cy: float = layout.title.get_center().y
-		_stat(0, cy, &"shield", str(ship.shield), alpha)
-		_stat(1, cy, &"armor", str(ship.armor), alpha)
-		_stat(2, cy, &"hull", str(ship.hull), alpha)
+		_stat(0, cy, &"shield", str(ship.get("shield", 0)), alpha)
+		_stat(1, cy, &"armor", str(ship.get("armor", 0)), alpha)
+		_stat(2, cy, &"hull", str(ship.get("hull", 0)), alpha)
 
 	func _effect(layout: Dictionary, strip: bool, alpha: float, scan_hi: Color, flash: float, frost: float) -> void:
-		var cy: float = layout.tag.get_center().y
-		_stat(0, cy, &"dmg_shield", str(ship.dmg_shield), alpha)
-		_stat(1, cy, &"dmg_armor", str(ship.dmg_armor), alpha)
-		_stat(2, cy, &"range", str(ship.range), alpha)
+		if ship.get("is_effect_card", false):
+			super._effect(layout, strip, alpha, scan_hi, flash, frost)
+			return
+		_stat(0, layout.tag.get_center().y, &"dmg_shield", str(ship.get("dmg_shield", 0)), alpha)
+		_stat(1, layout.tag.get_center().y, &"dmg_armor", str(ship.get("dmg_armor", 0)), alpha)
+		_stat(2, layout.tag.get_center().y, &"range", str(ship.get("range", 0)), alpha)
 		_draw_prose(layout, strip, alpha, scan_hi, flash, frost)
 
 
@@ -210,13 +218,35 @@ func open(model: BOOK, player: int, music: EveAudio, inspector: INSPECTOR) -> vo
 		face.scale = Vector2.ONE * CARD_SCALE
 		mount(face, Rect2(Vector2(cx, CARD_Y), CARD.FACE))
 		# The inspector also uses this display name. Leave ship IDs and the book intact.
-		var data := ADAPTER.find_card(lot.ship.ship_key)
-		data.name = "%02d" % (i + 1)
+		var data: Dictionary
+		if str(lot.get("kind", "ship")) == "effect":
+			var edef: Dictionary = lot.get("effect", {})
+			data = {
+				"id": str(edef.get("id", "")),
+				"effect_card_id": str(edef.get("id", "")),
+				"is_effect_card": true,
+				"card_kind": "tactic",
+				"category": "effect",
+				"subclass": "效应牌",
+				"name": str(edef.get("name", "效应牌")),
+				"effect_name": str(edef.get("name", "效应牌")),
+				"type": str(edef.get("type", "通用")),
+				"type_cn": str(edef.get("type", "通用")),
+				"tier": 6,
+				"buy_cost": 0,
+				"cost": 0,
+				"quality": 5,
+				"desc": str(edef.get("text", "")),
+				"target_mode": "none",
+			}
+		else:
+			data = ADAPTER.find_card(str(lot.ship.ship_key))
+			data.name = "%02d" % (i + 1)
 		face.configure(data, 0, false)
 		face.deal(LOT_START + i * LOT_DELAY)
 		_cards.append(face)
 
-		_bonuses.append(_module_reading(lot.module, i))
+		_bonuses.append(_lot_reading(lot, i))
 		face.tooltip_text = ""
 
 		var card_hit := hint(Rect2(cx, CARD_Y, _col_w, _card_h))
@@ -806,6 +836,17 @@ func _draw_funds_delta(held: int, x: float, y: float) -> void:
 
 # The live battle replaces the model's percentage with flat attack power.
 # Use the same parsed icon and signed number as the hover inspector.
+static func _lot_reading(lot: Dictionary, index: int) -> Dictionary:
+	if str(lot.get("kind", "ship")) == "effect":
+		var ename := str((lot.get("effect", {}) as Dictionary).get("name", "6阶效应牌"))
+		return {"icon": &"equip_slot", "value": "6阶", "module_icon": &"equip_slot",
+				"preview": "%02d  6阶效应牌 · %s" % [index + 1, ename]}
+	var ship: Dictionary = lot.get("ship", {})
+	var tier := int(ship.get("tier", ship.get("cost", 1)))
+	return {"icon": &"equip_slot", "value": "%d阶" % tier, "module_icon": &"equip_slot",
+			"preview": "%02d  %d阶舰船 · %s" % [index + 1, tier, str(ship.get("faction_cn", ""))]}
+
+
 static func _module_reading(module: Dictionary, index: int) -> Dictionary:
 	var effect := "攻击 +%d" % int(module.power) if module.has("power") else str(module.effect)
 	var stats := INSPECTOR.Dossier.stat_effects(effect)

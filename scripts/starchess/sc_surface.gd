@@ -1074,6 +1074,10 @@ func _draw_instrument(b: Instrument, p: Vector2, ink: Color) -> void:
 			_action_icon(b, p, &"hand", ink)
 		"Codex":
 			_action_icon(b, p, &"hand", ink, 28.)
+		"Account":
+			_action_icon(b, p, &"protocol", ink, 28.)
+		"Multiplayer":
+			_action_icon(b, p, &"fleet", ink, 28.)
 		"Settings":
 			# The battle canvas supplies its own gear.
 			if b.has_meta(&"lobby_settings"):

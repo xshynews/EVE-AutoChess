@@ -45,6 +45,7 @@ func _run() -> void:
 	await _step_battle_round()
 	await _step_milestones()
 	await _step_combat_hand()
+	_step_effects()
 	await _step_commanders()
 	# Release the looping score and persistent UI voices before closing the mixer.
 	if is_instance_valid(_scene):
@@ -117,10 +118,14 @@ func _step_battle_buy() -> void:
 	s._life[5] = 15
 	_ok(hud._hp_color(5) == hud.CRITICAL, "生命降至四分之一触发警示色")
 	s._life[5] = 60
-	_ok(deck.shop_open and deck.shop_layer.is_visible_in_tree() and deck.hand_layer.is_visible_in_tree(),
-			"整备默认展开上半屏商店，底部手牌常驻可见")
+	_ok(not deck.shop_open and not deck.shop_layer.visible and deck.hand_layer.is_visible_in_tree()
+			and deck.shop_box.is_visible_in_tree() and not deck.toggle.visible and not deck.fleet.visible,
+			"整备默认收起加速轨道，右下星币框与底部手牌常驻、旧开关与0/5隐藏")
 	_ok(shop != null and shop.size() == 4,
 			"商店 4 张卡（实际 %d）" % (shop.size() if shop != null else -1))
+	deck.box_shop_zone.pressed.emit()
+	await _wait(.55)
+	_ok(deck.shop_open and deck.shop_layer.is_visible_in_tree(), "点击右下双区框左侧数字打开加速轨道")
 	var e0 := int(s.get("_energy"))
 	var hand0 := (s.get("_hand") as Array).size()
 	var card: Node = shop[0]
@@ -138,7 +143,7 @@ func _step_battle_buy() -> void:
 		shop[1].emit_signal("card_pressed", 1)
 		await _wait(0.1)
 	_ok((s.get("_hand") as Array).size() == hand1, "能量不足时买卡被拒绝")
-	deck.toggle.pressed.emit()
+	deck.box_shop_zone.pressed.emit()
 	await _wait(.55)
 	_ok(not deck.shop_open and not deck.shop_layer.is_visible_in_tree() and deck.hand[0].is_visible_in_tree()
 			and deck._received < 1., "收起商店，购买闪光抵达手牌")
@@ -191,14 +196,28 @@ func _step_reroll() -> void:
 	btn.emit_signal("pressed")
 	await _wait(0.1)
 	_ok(int(s.get("_energy")) == 4, "第二次刷新扣 1（能量 %d）" % int(s.get("_energy")))
+	# 锁定只锁回合末自动刷新：锁定后手动刷新照常可用，且不解除锁定
+	s._deck.lock_shop.pressed.emit()
+	await _wait(0.05)
+	_ok(bool(s.get("shop_locked")) and not btn.disabled, "锁定后刷新按钮仍可点（未禁用）")
+	s._energy = 10
+	btn.emit_signal("pressed")
+	await _wait(0.1)
+	_ok(int(s.get("_energy")) == 9 and bool(s.get("shop_locked")), "锁定中手动刷新照常扣 1 且不解除锁定（能量 %d）" % int(s.get("_energy")))
+	s._deck.lock_shop.pressed.emit()
+	await _wait(0.05)
+	_ok(not bool(s.get("shop_locked")), "再次点击解除锁定")
+	# 右侧上下顺序：上锁定、下刷新；左侧有紧凑概率小组
+	_ok(s._deck.lock_shop.position.y < s._deck.reroll.position.y and is_instance_valid(s._deck.prob_box),
+			"上锁定、下刷新且概率小组存在")
 
 
 ## ── 升级
 func _step_upgrade() -> void:
 	print("[5] 升级：扣能量 -> 等级 +1 -> 上阵上限提高")
 	var s := _scene
-	s._energy = 28
-	_ok(s._deck._income() == 2, "接近能量上限时只显示下轮实际收入")
+	s._energy = 40
+	_ok(s._deck._income() == s.energy_income(s._round + 1), "下回合收入按阶段显示（不设能量上限）")
 	s.set("_energy", 20)
 	var lv0 := int(s.get("_level"))
 	var cap0 := int(s.call("_cap"))
@@ -464,14 +483,15 @@ func _step_battle_round() -> void:
 				or field._destination == game._hud.portrait_point(seat)),
 			"each survivor fires at the matched target before HP changes")
 	game._process(field.CONTACT)
-	_ok(saw_death and sim.finished and sim.winner_team == 0 and game._life[0] == 60 and game._life[seat] == 60-3-live
+	var exp_loss: int = game._match.defeat_damage(2, live)
+	_ok(saw_death and sim.finished and sim.winner_team == 0 and game._life[0] == 60 and game._life[seat] == 60-exp_loss
 			and field._launches.is_empty() and game._hud._struck == seat,
 			"simulated win damages the matched commander and removes wreck rings")
 	game._process(game.RESULT_TIME)
-	_ok(game._life[seat] == 60-3-live and arena.unit_hud.kills.is_empty(), "damage committed once and kills reset")
-	_ok(game._round == 2 and game._energy == 6 and game._free_rerolls == 1 and game._sim == null
-			and arena.board.visible and game._units[0].cell == second, "next prep restores formation, energy and reroll")
-	_ok(deck.start.visible and not reserve.read_only and is_equal_approx(deck.hand_layer.scale.x, deck.HAND_SCALE),
+	_ok(game._life[seat] == 60-exp_loss and arena.unit_hud.kills.is_empty(), "damage committed once and kills reset")
+	_ok(game._round == 2 and game._energy == 6 and game._free_rerolls == 0 and game._sim == null
+		and arena.board.visible and game._units[0].cell == second, "next prep restores formation, energy and reroll")
+	_ok(deck.shop_box.is_visible_in_tree() and deck.box_fight_zone.is_visible_in_tree() and not deck.start.visible and not reserve.read_only and is_equal_approx(deck.hand_layer.scale.x, deck.HAND_SCALE),
 			"下一轮重新启用商店和手牌操作")
 	while not game._units.is_empty():
 		game.recall(0)
@@ -483,33 +503,113 @@ func _step_battle_round() -> void:
 	_ok(incoming > 0 and field._destination == game._hud.portrait_point(0) and game._life[0] == 60,
 			"enemy volley targets the player")
 	game.finish_battle()
-	_ok(game._round == 3 and game._life[0] == 60-3-incoming and field._launches.is_empty(),
+	_ok(game._round == 3 and game._life[0] == 60-game._match.defeat_damage(2, incoming) and field._launches.is_empty(),
 			"skip during incoming volley commits loss once")
 	game._on_deploy(0)
 	game._on_battle()
 	game.finish_battle()
 	var desk = game._desk
-	_ok(game._round == 4 and desk != null and arena.background.visible and not arena.unit_hud.visible,
-			"natural milestone over the same sky")
-	_ok(desk.book.seats.size() == 6 and not deck.visible, "六位玩家均进入拍卖，拍卖期间收起手牌")
+	var energy_before_auction: int = game._energy
+	_ok(game._round == 3 and desk != null and arena.background.visible and not arena.unit_hud.visible,
+			"第3回合结束后进入独立抢头彩环节，当前回合号保持第3回合不占用回合数")
+	_ok(desk.book.stage == 1 and desk.book.seats.size() == 6 and not deck.visible,
+			"第一次抢头彩：六位存活玩家均进入，抢头彩期间收起手牌")
+	var lots_ok: bool = desk.book.lots.size() == 6
+	var facs_seen := {}
+	for lot in desk.book.lots:
+		var t := int(lot.ship.get("tier", 99))
+		if str(lot.get("kind", "ship")) != "ship" or t < 1 or t > 4 or not (lot.module as Dictionary).is_empty():
+			lots_ok = false
+		facs_seen[str(lot.ship.get("faction_cn", ""))] = true
+	_ok(lots_ok, "第一次抢头彩全部拍品为舰船、品阶≤4、无附加模块")
+	_ok(facs_seen.size() == 4, "第一次抢头彩四个势力全覆盖（实际 %d）" % facs_seen.size())
+	_ok(int(desk.book.seats[0].coin) == energy_before_auction,
+			"抢头彩独立环节不预发第4回合收入，出价只用当前星币")
 	desk.auto_tick = false
 	desk.book.seats[0].coin = 99
 	for s_i in range(1, desk.book.seats.size()):
 		desk.book.seats[s_i].coin = 0
 	desk.book.bid(0, 0)
 	desk.book.tick(30.)
-	var prize: Dictionary = game._hand.back()
 	await _wait(.35)
+	_ok(game._round == 3 and game._desk != null, "抢头彩结算完仍在独立环节，未提前进入第4回合")
+	var prize: Dictionary = game._hand.back()
+	_ok(not prize.has("module_power") and not prize.has("module"), "中标舰船不再携带拍卖模块加成")
 	desk.resume.pressed.emit()
 	await _wait(.15)
-	game._on_deploy(game._hand.size() - 1)
+	_ok(game._round == 4 and game._desk == null and game._free_rerolls <= 1,
+			"点击返回整备后进入第4回合，且抢头彩不再赠送额外免费刷新（实际免费次数 %d）" % game._free_rerolls)
+	var prize_idx: int = game._hand.find(prize)
+	game._on_deploy(prize_idx if prize_idx >= 0 else game._hand.size() - 1)
 	game._on_battle()
 	var winner_ships: Array = field.allies.filter(func(ship): return ship.ship_key == prize.id)
 	var winner_ship: EveShip = winner_ships.front() if not winner_ships.is_empty() else null
-	_ok(prize.has("module_power") and int(prize.module_power) > 0 and winner_ship != null
-			and winner_ship.dmg_shield > float(prize.module_power) and game._sim.ships.has(winner_ship),
-			"auction hull and module enter the following simulator")
+	_ok(winner_ship != null and game._sim != null and game._sim.ships.has(winner_ship),
+			"抢头彩所得舰船正常上阵进入下一回合模拟器")
 	game.finish_battle()
+
+
+func _step_effects() -> void:
+	print("[fx] 商店效应牌两层摇 / 购买打出 / 赛点与头彩池规则")
+	const MS := preload("res://scripts/starchess/sc_match_systems.gd")
+	const TABLE := preload("res://scripts/data/sc_effect_card_table.gd")
+	const FX := preload("res://scripts/starchess/sc_effect_cards.gd")
+	var ms = MS.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261229
+	var pool_defs: Array = TABLE.shop_pool()
+	# 王者万象棋扣血规则：固定伤害 + 2×存活数 + 上限分段，平局固定 3 点。
+	_ok(MS.defeat_damage(1, 1) == 3 and MS.defeat_damage(3, 5) == 5 and MS.defeat_damage(3, 2) == 5,
+			"扣血上限：1–3 回合基础1、上限5")
+	_ok(MS.defeat_damage(4, 2) == 6 and MS.defeat_damage(7, 4) == 10 and MS.defeat_damage(7, 8) == 10,
+			"扣血上限：4–7 回合基础2、上限10")
+	_ok(MS.defeat_damage(8, 4) == 12 and MS.defeat_damage(11, 6) == 15,
+			"扣血上限：8–11 回合基础4、上限15")
+	_ok(MS.defeat_damage(12, 5) == 16 and MS.defeat_damage(15, 6) == 20,
+			"扣血上限：12–15 回合基础6起每回合+2、上限20")
+	_ok(MS.defeat_damage(16, 1) == 16 and MS.defeat_damage(16, 9) == 32 and MS.DRAW_DAMAGE == 3,
+			"扣血上限：16 回合基础14起无上限，平局伤害=3")
+	_ok(pool_defs.size() == 28 and TABLE.auction_pool().size() == 15, "效应牌池就绪：加速轨道28张、6阶头彩15张")
+	for lvl in [1, 2, 3, 6]:
+		var n := 12000
+		var fx_count := 0
+		var bad_card := false
+		for r in n:
+			var offers: Array = ms.roll_shop(lvl, 1, rng, "", [], pool_defs)
+			for o: Dictionary in offers:
+				if o.get("is_effect_card", false):
+					fx_count += 1
+				if str(o.get("id", "")).begins_with("sp_") or str(o.get("category", "")) == "strategy":
+					bad_card = true
+		var rate := float(fx_count) / float(n)
+		var expect := 0.10 if lvl <= 2 else 0.15
+		_ok(absf(rate - expect) < 0.015 and not bad_card,
+				"Lv%d 商店效应牌出现率≈%d%%（实测 %.2f%%），且无支援牌/策略牌本体" % [lvl, roundi(expect * 100.0), rate * 100.0])
+	# Buy an effect offer into tactics and play it via use_tactic.
+	var seat: Dictionary = ms.new_seat(0)
+	seat.coins = 50
+	seat.energy = 50
+	var fx_def: Dictionary = pool_defs[0]
+	seat.offers = [FX.make_offer(fx_def)]
+	var tactics_before: int = (seat.tactics as Array).size()
+	var bought: bool = ms.buy_ship(seat, 0, rng)
+	_ok(bought and (seat.tactics as Array).size() == tactics_before + 1 and (seat.offers as Array)[0].is_empty(),
+			"购买商店效应牌后进入战术手牌并清空原槽位")
+	# Play an untargeted high-pool effect to ensure executor runs cleanly without strategy cards.
+	var sample: Dictionary = seat.tactics[seat.tactics.size() - 1]
+	sample.target_mode = "none"
+	if not sample.has("offers"):
+		var played: Dictionary = ms.use_tactic(seat, seat.tactics.size() - 1, -1, rng)
+		_ok(played.get("ok", false), "打出生成的效应牌成功执行（%s）" % str(sample.name))
+	else:
+		var played2: Dictionary = ms.use_tactic(seat, seat.tactics.size() - 1, -1, rng, 0)
+		_ok(played2.get("ok", false), "打出带选项的效应牌成功执行（%s）" % str(sample.name))
+	var high_pool: Array = TABLE.high_pool(4, 5)
+	var high_clean := true
+	for h: Dictionary in high_pool:
+		if str(h.name).contains("策略") or int(h.tier) < 4:
+			high_clean = false
+	_ok(not high_pool.is_empty() and high_clean, "赛点高阶效应牌池为非策略4~5阶池（%d张）" % high_pool.size())
 
 
 ## ── 指挥官表：必须在 scripts/ 下，不能依赖 data/（data 有 .gdignore 不进包）

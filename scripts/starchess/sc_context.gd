@@ -34,6 +34,20 @@ static var commander_index: int = 0
 static var player_picks: Array = []
 static var seed_value: int = 20261101
 static var selected_board: String = ""
+## 游戏账号会话（P1）。不随 CONTEXT.reset() 清空：切场景/回主菜单仍保持登录。
+## account_token 为空 = 未登录（离线单机）。由 sc_account_panel.gd 读写。
+static var account_token: String = ""
+static var account_user: Dictionary = {}
+## P3 联机对局会话（联机大厅 match_started 写入；reset() 清空）。
+static var online_mode := false
+static var online_role := ""
+static var online_slot := 0
+static var online_room_code := ""
+static var online_room_mode := "casual"
+static var online_ai_fill := true
+static var online_members: Array = []
+static var online_user_id := ""
+static var online_rank_label := ""
 
 const BATTLE := "res://scenes/starchess/sc_battle.tscn"
 
@@ -46,7 +60,9 @@ class Transit extends CanvasLayer:
 	var veil := Control.new()
 	var progress := 0.
 	var _visor_font: FontVariation
-	var loading_active := false
+	# 真实加载进度：target_ratio 由加载阶段写入，shown_ratio 平滑追赶并在 100% 停留后再揭开。
+	var target_ratio := 0.0
+	var shown_ratio := 0.0
 
 	func _ready() -> void:
 		layer = 90
@@ -61,6 +77,15 @@ class Transit extends CanvasLayer:
 	func _advance(t: float) -> void:
 		progress = t
 		veil.queue_redraw()
+
+	func _process(delta: float) -> void:
+		if not is_equal_approx(shown_ratio, target_ratio):
+			if shown_ratio < target_ratio:
+				var speed := maxf(1.2, (target_ratio - shown_ratio) * 5.0)
+				shown_ratio = minf(target_ratio, shown_ratio + delta * speed)
+			else:
+				shown_ratio = target_ratio
+			veil.queue_redraw()
 
 	func _paint() -> void:
 		var area := veil.size
@@ -151,48 +176,70 @@ class Transit extends CanvasLayer:
 					Vector2(bx, mid_y + 4.), Vector2(bx + side_s * 4., mid_y + 4.)
 				]), Color(cryo, line_a * .64), 1.0, false)
 
-			# Tracked micro-readout mark perched cleanly above the visor seam.
-			if _visor_font != null and reach > .28:
-				var txt_a := line_a * smoothstep(.28, .56, reach) * .86
-				var read_y := maxf(18., top_seam - 8.)
-				for i in 5:
-					var x := cx - 44. - i * 6.
-					var height := 7. if i == 0 else 3.
-					veil.draw_line(Vector2(x, read_y - height), Vector2(x, read_y), Color(slate, txt_a))
-				if closing:
-					var pct := "%d%%" % clampi(roundi(u * 100.), 0, 100)
-					if loading_active:
-						pct = "加载中" + ".".repeat(1 + int(Time.get_ticks_msec() / 300) % 3)
-					veil.draw_string_outline(_visor_font, Vector2(cx + 42., read_y + 1.), pct,
-							HORIZONTAL_ALIGNMENT_LEFT, 64., 10, 1, Color(0.01, 0.02, 0.04, .85 * txt_a))
-					veil.draw_string(_visor_font, Vector2(cx + 42., read_y), pct,
-							HORIZONTAL_ALIGNMENT_LEFT, 64., 10, Color(slate.lerp(Color("eef5fa"), .35), txt_a))
-				else:
-					SC_ICONS.draw_t3(veil, Rect2(cx + 42., read_y - 14., 16., 16.), &"check", Color(cryo, txt_a))
+		# 加载进度读数：只在幕布紧闭时满亮显示「加载进度 XX%」，到 100% 停留 0.2s 后再随幕布揭开淡出。
+		# 不再使用假合拢百分比、「加载中…」跳变或 √ 图标。
+		if _visor_font != null:
+			var readout_a := smoothstep(.88, 1., u)
+			if readout_a > .005:
+				var center_x := roundf(area.x * .5)
+				var pct_text := "加载进度  %d%%" % clampi(roundi(shown_ratio * 100.), 0, 100)
+				var text_pos := Vector2(center_x - 140., mid_y + 48.)
+				veil.draw_string_outline(_visor_font, text_pos, pct_text,
+						HORIZONTAL_ALIGNMENT_CENTER, 280., 16, 3, Color(0.01, 0.03, 0.06, .92 * readout_a))
+				veil.draw_string(_visor_font, text_pos, pct_text,
+						HORIZONTAL_ALIGNMENT_CENTER, 280., 16, Color("d8ecf7", readout_a))
+				var bar_y := mid_y + 62.
+				veil.draw_rect(Rect2(center_x - 104., bar_y, 208., 2.), Color("68b5d6", .26 * readout_a), true)
+				var fill_w := 208. * clampf(shown_ratio, 0., 1.)
+				if fill_w > 0.5:
+					veil.draw_rect(Rect2(center_x - 104., bar_y, fill_w, 2.), Color("b9ecff", .96 * readout_a), true)
 
 	func cross(source: Control, path: String, duration: float) -> void:
 		var tree := get_tree()
+		set_process(true)
+		target_ratio = 0.08
 		var close := create_tween()
 		close.tween_method(_advance, 0., 1., duration).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN_OUT)
 		await close.finished
 		if not is_instance_valid(source) or not source.is_inside_tree():
 			queue_free()
 			return
+		# 幕布已紧闭：百分比只跟真实场景加载与首屏资源就绪走。
+		progress = 1.
+		veil.queue_redraw()
+		target_ratio = 0.24
+		await tree.process_frame
+		await tree.process_frame
 		if tree.change_scene_to_file(path) == OK:
 			await tree.scene_changed
-			# 星舰万象棋大厅：保持黑幕关闭，等全部指挥官的 3D 与真实头像烘焙完成再揭开，
-			# 这样玩家看到的是短暂加载，而不是大厅里逐个补载/错头像。
 			var scene := tree.current_scene
-			if scene != null and scene.has_method(&"is_entry_ready"):
-				loading_active = true
+			if scene != null and scene.has_method(&"get_entry_progress") and scene.has_method(&"is_entry_ready"):
+				# 大厅：接 3D 指挥官与真实头像烘焙的真实完成比例，未就绪前保持黑幕。
 				var wait_start := Time.get_ticks_msec()
-				while is_instance_valid(scene) and not bool(scene.call(&"is_entry_ready")) and Time.get_ticks_msec() - wait_start < 20000:
+				while is_instance_valid(scene) and Time.get_ticks_msec() - wait_start < 20000:
+					var real_p := clampf(float(scene.call(&"get_entry_progress")), 0., 1.)
+					target_ratio = lerpf(0.24, 1.0, real_p)
 					veil.queue_redraw()
+					if bool(scene.call(&"is_entry_ready")) and real_p >= 0.999:
+						break
 					await tree.process_frame
-				loading_active = false
-				veil.queue_redraw()
+			else:
+				# 对局等场景：场景树同步加载完成后，再等两帧完成首屏模型/材质构建。
+				await tree.process_frame
+				await tree.process_frame
+				target_ratio = 0.86
+				await tree.process_frame
 		else:
 			push_error("Unable to open " + path)
+		# 先推进并完整显示「加载进度  100%」，停留 0.2 秒后再揭开进游戏。
+		target_ratio = 1.0
+		var cap_start := Time.get_ticks_msec()
+		while shown_ratio < 0.999 and Time.get_ticks_msec() - cap_start < 1500:
+			veil.queue_redraw()
+			await tree.process_frame
+		shown_ratio = 1.0
+		veil.queue_redraw()
+		await tree.create_timer(0.2).timeout
 		veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var opening := create_tween()
 		opening.tween_method(_advance, 1., 2., .34).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
@@ -232,3 +279,12 @@ static func reset() -> void:
 	player_picks = []
 	seed_value = 20261101
 	selected_board = ""
+	online_mode = false
+	online_role = ""
+	online_slot = 0
+	online_room_code = ""
+	online_room_mode = "casual"
+	online_ai_fill = true
+	online_members = []
+	online_user_id = ""
+	online_rank_label = ""

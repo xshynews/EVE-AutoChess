@@ -7,6 +7,8 @@ extends RefCounted
 ## -> sim.step / run_seconds -> on_round_end. No frame or signal dependency.
 const SUPPORT_FX := preload("res://scripts/starchess/sc_support_effects.gd")
 const Keywords := preload("res://scripts/starchess/sc_keyword_engine.gd")
+const EFFECT_TABLE := preload("res://scripts/data/sc_effect_card_table.gd")
+const EFFECT_CARDS := preload("res://scripts/starchess/sc_effect_cards.gd")
 
 const Equipment := preload("res://scripts/data/sc_equip_table.gd")
 const CardMeta := preload("res://scripts/starchess/sc_card_meta_view.gd")
@@ -30,10 +32,17 @@ const DAMAGE_LINK := {"id":"damage_split_link", "name":"伤害分流链路", "un
 	"quality":5, "restrict":"", "noRemove":false, "no_remove":false, "params":{"transfer":0.30},
 	"desc":"次级分裂，存活母巢分担穿戴者30%伤害。"}
 const ODDS := [
-	[100,0,0,0,0], [70,30,0,0,0], [55,35,10,0,0],
-	[40,35,20,5,0], [25,35,28,11,1], [15,25,35,22,3],
+	[100,0,0,0,0], [50,50,0,0,0], [20,50,30,0,0],
+	[15,30,35,20,0], [1,20,40,30,9], [1,9,40,35,15],
 ]
-const LEVEL_COSTS := [4,6,9,12,16,-1]
+# 王者万象棋式阶段收入：1~3 回合 6，4~7 回合 8，8~11 回合 12，12~15 回合 15，
+# 16~19 回合 25，20 回合起 30；可跨回合累计且不设存储上限。
+const ENERGY_SCHEDULE := [[3, 6], [7, 8], [11, 12], [15, 15], [19, 25]]
+const ENERGY_LATE := 30
+# 抢头彩独立环节在第 3/7/11 回合战斗结束后触发（不占回合数），抢完进入第 4/8/12 回合。
+# 抢头彩环节与头彩后的第 4/8/12 回合不再额外赠送免费刷新。
+const AUCTION_AFTER_ROUNDS := [3, 7, 11]
+const LEVEL_COSTS := [7,13,17,23,27,-1]
 const BASE_BOARD_CAP := [5, 5, 6, 6, 7, 7]
 const EMPIRES := {"caldari":"加达里", "gallente":"盖伦特", "amarr":"艾玛", "minmatar":"米玛塔尔"}
 
@@ -75,7 +84,7 @@ func new_seat(seat: int = 0, commander = "") -> Dictionary:
 	var state := {"seat":seat, "commander":commander, "level":1, "hp":60, "coins":6, "xp":0,
 		"round":1, "hand":hand, "units":units, "armory":armory, "shop_discounts":discounts,
 		"supports":[], "tactics":[], "pending_support_drafts":[], "support_refresh_left":1,
-		"capacity_bonus":0, "amarr_royalty":0, "free_rerolls":1,
+		"capacity_bonus":0, "amarr_royalty":0, "free_rerolls":0,
 		"draw_ship_fn":draw_ship, "grant_equip_fn":_grant_to_rack.bind(armory)}
 	seats[seat] = state
 	return state
@@ -210,6 +219,15 @@ func draw_ship(request: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 	return _fresh(card.id)
 
 
+# 按回合阶段返回本回合固定发放的能量（不含天赋/效应牌等额外来源）。
+static func energy_income(round_no: int) -> int:
+	var round_index := maxi(1, round_no)
+	for step in ENERGY_SCHEDULE:
+		if round_index <= int(step[0]):
+			return int(step[1])
+	return ENERGY_LATE
+
+
 func _roll_tier(level: int, rng: RandomNumberGenerator) -> int:
 	var roll := rng.randi_range(1,100)
 	var row: Array = ODDS[clampi(level,1,6)-1]
@@ -242,10 +260,26 @@ func _draw(cards: Array, rng: RandomNumberGenerator, flow := "", fallback := fal
 
 
 func roll_shop(tier_level: int, slots: int, rng: RandomNumberGenerator,
-		commander_flow: String = "", excluded_ids: Array = []) -> Array[Dictionary]:
+		commander_flow: String = "", excluded_ids: Array = [], effect_pool: Array = []) -> Array[Dictionary]:
 	var offers: Array[Dictionary] = []
 	var used := excluded_ids.duplicate()
+	var used_fx := {}
+	# 两层摇（参考王者万象棋）：每格先按等级摇是否效应牌（Lv1-2:10%，Lv3-6:15%），
+	# 摇中再按当前 ODDS 摇品阶，在该品阶效应牌池中抽；支援牌（sp_*）永不进入商店。
 	for i in slots:
+		var fx_rate := EFFECT_TABLE.shop_rate(tier_level) if not effect_pool.is_empty() else 0.0
+		if fx_rate > 0.0 and rng.randf() < fx_rate:
+			var fx_tier := _roll_tier(tier_level, rng)
+			var fx_opts: Array = effect_pool.filter(func(d: Dictionary):
+				return int(d.tier) == fx_tier and not used_fx.has(d.id))
+			if fx_opts.is_empty():
+				fx_opts = effect_pool.filter(func(d: Dictionary): return not used_fx.has(d.id))
+			if fx_opts.is_empty():
+				fx_opts = effect_pool.duplicate()
+			var fx_def: Dictionary = fx_opts[rng.randi_range(0, fx_opts.size() - 1)]
+			used_fx[fx_def.id] = true
+			offers.append(EFFECT_CARDS.make_offer(fx_def))
+			continue
 		var tier := _roll_tier(tier_level, rng)
 		var options: Array = _by_tier[tier].filter(func(c): return c.id not in used)
 		if options.is_empty():
@@ -327,6 +361,8 @@ func record_auction_spend(s: Dictionary, paid: int, rng: RandomNumberGenerator =
 func buy_ship(s: Dictionary, idx: int, rng: RandomNumberGenerator, receipt: Variant = null) -> bool:
 	var shop: Array = s.get("offers",[])
 	if not _valid(shop,idx) or shop[idx].is_empty(): return false
+	if shop[idx].get("is_effect_card", false):
+		return buy_effect_card(s, idx, rng, receipt)
 	var cost := shop_cost(s,idx)
 	var id: String = shop[idx].id
 	if not _affordable(s,cost) or not take_from_pool(id): return false
@@ -341,6 +377,26 @@ func buy_ship(s: Dictionary, idx: int, rng: RandomNumberGenerator, receipt: Vari
 	if kit.get("id") == "cm_my4m99mtb0oh" and (kit.awakened or s.level >= 6) and kit.remote_round != s.round:
 		kit.remote_round = s.round
 		_give_copy(s, id)
+	return true
+
+
+func buy_effect_card(s: Dictionary, idx: int, rng: RandomNumberGenerator, receipt: Variant = null) -> bool:
+	var shop: Array = s.get("offers", [])
+	if not _valid(shop, idx) or shop[idx].is_empty():
+		return false
+	var offer: Dictionary = shop[idx]
+	var base_price := int(offer.get("buy_cost", offer.get("cost", 0)))
+	var cost := shop_cost(s, idx, base_price)
+	if not _affordable(s, cost):
+		return false
+	var tok := EFFECT_CARDS.grant_to(self, s, str(offer.get("effect_card_id", offer.get("id", ""))), rng)
+	if tok.is_empty():
+		return false
+	spend(s, cost)
+	if receipt is Dictionary:
+		receipt.card = tok
+		receipt.is_effect_card = true
+	shop[idx] = {}
 	return true
 
 
@@ -813,6 +869,7 @@ func _reward(s: Dictionary, e: Dictionary, rng: RandomNumberGenerator) -> void:
 	if e.has("ship_id"): _give_copy(s,e.ship_id)
 	for i in e.get("ships",0): _reinforce(s,e,rng)
 	if e.has("strategy"): _strategy(s,rng,true)
+	if e.has("effect_high"): EFFECT_CARDS.grant_high(self, s, rng, 4, 5, maxi(1, int(e.effect_high)))
 	if e.kind == "target_ship": _target_token(s,e,"赌运气","随机消耗1–5能量，指定舰船提升5–20级。")
 
 
@@ -1041,7 +1098,7 @@ func use_tactic(s: Dictionary, tactic_idx: int, unit_idx: int, rng: RandomNumber
 		if unit_idx != -1 and u.is_empty(): return _result(false,"请选择舰船")
 	elif token.target_mode != "ally_ship":
 		u = {}
-	elif u.is_empty():
+	elif u.is_empty() and not token.get("pending_offer_choice", false):
 		return _result(false,"请选择舰船")
 	if token.id in ["discover","auction_replay","treasure_box","headhunter","reign","protocol","ship_select_adv"]:
 		var previous: Array = token.get("offers",[])
@@ -1078,6 +1135,8 @@ func use_tactic(s: Dictionary, tactic_idx: int, unit_idx: int, rng: RandomNumber
 		Keywords._ensure(s)
 		s.tactics_this_round += 1
 		Keywords._resonate(s,"谐波",{"target":unit_idx if not u.is_empty() else -1,"strategy":strategy,"core":false})
+	if outcome.get("defer_consume", false):
+		return outcome
 	if token.get("uses",1) <= 1: tactics.remove_at(tactic_idx)
 	else: token.uses -= 1
 	return outcome
@@ -1085,6 +1144,8 @@ func use_tactic(s: Dictionary, tactic_idx: int, unit_idx: int, rng: RandomNumber
 
 func _apply_tactic_effect(s: Dictionary, token: Dictionary, u: Dictionary, rng: RandomNumberGenerator,
 		choice_idx: int, target_cell: Vector2i) -> Dictionary:
+	if token.get("is_effect_card", false):
+		return EFFECT_CARDS.apply_effect(self, s, token, u, rng, choice_idx)
 	var units := _board(s)
 	var e: Dictionary = token.get("effect",{})
 	var ok := true
@@ -1345,7 +1406,8 @@ func salvage_amount(s: Dictionary, unit: Dictionary) -> int:
 	var copies := _copies(unit)
 	if copies <= 0:
 		return 0
-	var amount := 2 * copies
+	# 王者式回收价：无论是否合成，卖出英雄牌/上阵英雄都固定返还 1 能量。
+	var amount := 1
 	for effect in _effects(s, "market"):
 		amount += int(effect.get("sell_delta", 0))
 	return maxi(0, amount)
@@ -1361,6 +1423,37 @@ func salvage(s: Dictionary, idx: int, from_hand: bool, rng: RandomNumberGenerato
 	on_unit_salvaged(s,u)
 	SUPPORT_FX.on_ship_sold(self,s.seat,u,amount,{"seat":s,"rng":rng,"from_hand":from_hand})
 	return amount
+
+
+# 王者万象棋扣血规则：棋手固定伤害 + 每个存活舰船 2 点，受当回合总伤害上限封顶。
+# 分段与抢头彩节点（第 3/7/11 回合结束后）对齐；第 12 回合基础 6、之后每回合 +2，
+# 第 12–15 回合上限 20、第 16 回合起无上限（16 回合基础 14 + 1 艘存活 = 16）。平局双方各受 3 点。
+const DRAW_DAMAGE := 3
+
+static func round_base_damage(round_num: int) -> int:
+	if round_num <= 3:
+		return 1
+	if round_num <= 7:
+		return 2
+	if round_num <= 11:
+		return 4
+	return 6 + maxi(0, round_num - 12) * 2
+
+static func round_damage_cap(round_num: int) -> int:
+	if round_num <= 3:
+		return 5
+	if round_num <= 7:
+		return 10
+	if round_num <= 11:
+		return 15
+	if round_num <= 15:
+		return 20
+	return 0
+
+static func defeat_damage(round_num: int, survivors: int) -> int:
+	var raw: int = round_base_damage(round_num) + maxi(0, survivors) * 2
+	var cap: int = round_damage_cap(round_num)
+	return mini(raw, cap) if cap > 0 else raw
 
 
 func commander_damage(s: Dictionary, loss: int) -> int:
@@ -1445,7 +1538,8 @@ func _round_commander(s: Dictionary, rng: RandomNumberGenerator) -> void:
 				_token(s,"warp",{"name":"折跃空投","desc":"免费空投一艘未上阵的护卫舰至前排。"})
 		"tender": _heal(s,2)
 		"command":
-			if s.round >= 2: s.free_rerolls += 1
+			# 战术指令：每回合首次刷新免费（第 1 回合起生效）。
+			s.free_rerolls += 1
 		"stargate":
 			_count(s,"coins",s.get("next_energy",0))
 			s.next_energy = 0
@@ -1484,7 +1578,12 @@ func on_round_start(s: Dictionary, round_no: int, rng: RandomNumberGenerator) ->
 	_stamp_cores(s)
 	s.started_round = round_no
 	s.round = round_no
-	s.free_rerolls = 1
+	# 王者式免费刷新：上回合战斗失败 +1；可叠加。抢头彩为独立环节，不占用回合也不送免费刷新。
+	var previous_lost: bool = s.get("settled_round", -1) == round_no - 1 and not s.get("last_win", false)
+	s.free_rerolls = 1 if previous_lost else 0
+	# 王者式：每过1回合自然获得1点棋手经验，可直接抵扣升级所需能量。
+	if round_no > 1:
+		s.xp = int(s.get("xp", 0)) + 1
 	s.erase("opponent_penalty")
 	# Both ordinary income and auction balances are credited by the scene before this hook.
 	s.deploy_locked = _has(s,"credit") and s.get("coins",0)<0
@@ -1522,12 +1621,14 @@ func on_round_start(s: Dictionary, round_no: int, rng: RandomNumberGenerator) ->
 	# entitlements. Human pickers also revalidate immediately on reopen.
 	for token: Dictionary in s.tactics:
 		if token.id in ["discover","headhunter"]: _choice_options(token,rng)
+	EFFECT_CARDS.on_round_start(self, s, round_no, rng)
 	_milestones(s,rng)
 
 
 func on_round_end(s: Dictionary, won: bool, rng: RandomNumberGenerator, draw := false) -> void:
 	if s.get("settled_round",-1) == s.round: return
 	s.settled_round = s.round
+	EFFECT_CARDS.on_combat_end_cleanup(self, s)
 	var dealt := int(s.get("damage_dealt",0))
 	var taken := int(s.get("damage_taken",0))
 	var ref: WeakRef = s.get("battle_ref")
@@ -1538,9 +1639,14 @@ func on_round_end(s: Dictionary, won: bool, rng: RandomNumberGenerator, draw := 
 		var team: int = s.battle_team if won else 1-s.battle_team
 		var survivors := sim.ships.filter(func(a): return a.team==team and a.alive).size()
 		var loser: Dictionary = sim.skills.seats[1-team]
-		var loss := mini(loser.hp,commander_damage(loser,3+survivors+floori(s.round/4.)))
+		var loss := mini(loser.hp,commander_damage(loser,defeat_damage(int(s.round), survivors)))
 		if won: dealt = loss
 		else: taken = loss
+	elif sim != null and sim.skills is MatchSkills and draw:
+		# 平局双方各受 3 点（各自吃自己的指挥官减伤），同步给支援牌结算统计。
+		var foe: Dictionary = sim.skills.seats[1-int(s.battle_team)]
+		dealt = mini(int(foe.get("hp", 0)), commander_damage(foe, DRAW_DAMAGE))
+		taken = mini(int(s.get("hp", 0)), commander_damage(s, DRAW_DAMAGE))
 	s.erase("battle_ref")
 	s.erase("damage_dealt")
 	s.erase("damage_taken")
@@ -1603,6 +1709,7 @@ class MatchSkills extends "res://scripts/core/eve_combat_skills.gd":
 	var draining := false
 	var scaled_models := []
 	var _attack_spawn_start: int = -1
+	var burst_timers := {}
 
 	func restore_models(team: int) -> void:
 		for entry in scaled_models:
@@ -1619,6 +1726,16 @@ class MatchSkills extends "res://scripts/core/eve_combat_skills.gd":
 		if track: m.shock_barrier = t.skill_barriers.back()
 
 	func before_tick(dt: float) -> void:
+		# 开局爆燃：前 15 秒持续回满技能电容量，实现无视电容量释放技能。
+		for bs: EveShip in sim.ships:
+			var burst_left: float = float(burst_timers.get(int(bs.id), -1.0))
+			if bs.has_meta(&"sc_burst_cap"):
+				burst_left = float(burst_timers.get(int(bs.id), float(bs.get_meta(&"sc_burst_cap")))) - dt
+			if burst_left > 0.0:
+				burst_timers[int(bs.id)] = burst_left
+				bs.skill_cap = bs.skill_cap_max
+			elif burst_timers.has(int(bs.id)):
+				burst_timers.erase(int(bs.id))
 		# Resolve the extra contact outside the original hit so kills are
 		# published exactly once and secondary hits cannot spawn more drains.
 		for drain in drains:

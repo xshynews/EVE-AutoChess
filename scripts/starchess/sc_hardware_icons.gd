@@ -184,7 +184,7 @@ const _TACTICS: Dictionary[String, Array] = {
 	"cash_out": ["tac_fleet_select", "移除舰船换能量"],
 	"bank_ships": ["tac_fleet_select", "领取累计舰船"],
 	"spring": ["tac_warp_drop", "弹回敌方后排"],
-	"auction_replay": ["tac_fleet_select", "补选拍卖舰船"],
+	"auction_replay": ["tac_fleet_select", "补选头彩舰船"],
 	"tier_exchange": ["tac_ship_upgrade", "换舰升2阶加10级"],
 	"treasure_box": ["tac_aux_armor", "装备三选一"],
 	"scrap_lowest": ["tac_fleet_select", "回收最低级4舰"],

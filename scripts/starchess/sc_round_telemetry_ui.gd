@@ -48,6 +48,7 @@ func _init() -> void:
 	size = BASE
 	setup_tips()
 	_pill = _hit(self, "Toggle", PILL, toggle)
+	_pill.set_meta(&"hover_label", "回合日志")
 	_body.name = "Feed"
 	_body.mouse_filter = MOUSE_FILTER_STOP
 	_body.mouse_force_pass_scroll_events = false
@@ -56,6 +57,8 @@ func _init() -> void:
 	mount(_body, DRAWER)
 	_newer = _hit(_body, "Newer", Rect2(302, 5, 68, 34), _turn.bind(-1))
 	_older = _hit(_body, "Older", Rect2(372, 5, 68, 34), _turn.bind(1))
+	_newer.set_meta(&"hover_label", "更新事件")
+	_older.set_meta(&"hover_label", "更早事件")
 	for i in ROWS:
 		var tip := _body.hint(Rect2(8, 44 + i * 44, DRAWER.size.x - 16, 44))
 		tip.mouse_filter = MOUSE_FILTER_PASS

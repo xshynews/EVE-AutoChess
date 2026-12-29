@@ -7,6 +7,7 @@ const CONTEXT := preload("res://scripts/starchess/sc_context.gd")
 const LOBBY := preload("res://scripts/starchess/sc_lobby.gd")
 # Inside the inspector's 48 px right inset, above both the rail and the deck.
 const SETTINGS_RECT := Rect2(1880, 8, 32, 32)
+const PAUSE_RECT := Rect2(1838, 8, 36, 36)
 const CMDS_KITS := preload("res://scripts/starchess/sc_commander_kits.gd")
 const COMMANDER_HUD := preload("res://scripts/starchess/sc_commander_hud.gd")
 const COMMAND_PROBE := preload("res://scripts/starchess/sc_command_probe.gd")
@@ -26,14 +27,21 @@ const INSTRUMENTS := preload("res://scripts/starchess/sc_instruments.gd")
 const BANNER := preload("res://scripts/starchess/sc_phase_banner.gd")
 const INSPECTOR := preload("res://scripts/starchess/sc_inspector.gd")
 const BOOK := preload("res://scripts/core/eve_auction_system.gd")
+const EFFECT_TABLE := preload("res://scripts/data/sc_effect_card_table.gd")
+const EFFECT_CARDS := preload("res://scripts/starchess/sc_effect_cards.gd")
 const DESK := preload("res://scripts/ui/panels/eve_auction_panel.gd")
+const HOVER_CAPTION := preload("res://scripts/starchess/sc_hover_caption.gd")
+const PAUSE_CONTROLLER := preload("res://scripts/starchess/sc_pause_controller.gd")
 
 const PLAYER_NAMES := CONTEXT.PLAYER_NAMES
+const ONLINE_TRANSPORT := preload("res://scripts/net/eve_ws_transport.gd")
+const ONLINE_MATCH := preload("res://scripts/starchess/sc_online_match.gd")
+const ONLINE_FLEET_WAIT_MS := 12000
+const ONLINE_RESULT_WAIT_MS := 5000
 const DEFAULT_MATCH_SEED: int = 20261101
 const SHOP_SLOTS := 4
 const SHIP_COST := 3
-const ENERGY_PER_ROUND := 6
-const ENERGY_CAP := 30
+const START_ENERGY := 6
 const REROLL_COST := 1
 const MERGE_BONUS := ADAPTER.MERGE_BONUS
 const BOARD_CAP := MATCH_SYSTEMS.BASE_BOARD_CAP
@@ -111,6 +119,7 @@ class TacticPicker extends SURFACE:
 		var back := button("PickBack", Rect2(origin + Vector2(span - 40., -64.), Vector2(40, 40)),
 				"", picked.emit.bind(-1))
 		back.accessibility_name = "取消"
+		back.set_meta(&"hover_label", "取消")
 		back.draw.connect(func() -> void:
 			SC_ICONS.draw_t2(back, Rect2(4, 4, 32, 32), &"back_menu", HOLO_ICE if back.is_hovered() else TEXT))
 
@@ -179,9 +188,9 @@ class BattleCues extends TRIGGER_FX:
 
 
 var _round := 1
-var _energy := ENERGY_PER_ROUND
+var _energy := START_ENERGY
 var _level := 1
-var _free_rerolls := 1
+var _free_rerolls := 0
 var _life := [60, 60, 60, 60, 60, 60]
 var _match_ended := false
 var _hand := []
@@ -189,7 +198,7 @@ var _units := []
 var _offers := []
 var shop_locked := false
 var _kept_offers := false
-var _opponent_energy := [0, 12, 16, 10, 18, 14]
+var _opponent_energy := [0, START_ENERGY, START_ENERGY, START_ENERGY, START_ENERGY, START_ENERGY]
 var _opponent_levels := [1, 1, 1, 1, 1, 1]
 var _prepared_round := 0
 var _match := BattleMatch.new()
@@ -201,9 +210,15 @@ var _rng := RandomNumberGenerator.new()
 var _score: EveAudio
 var _settings: LOBBY.SettingsMenu
 var _settings_button: Button
+var _pause_controller: Node
+var _pause_button: Button
+var _paused := false
 var _warning_icons: Array = []
 var _desk: DESK
 var _last_auction := 0
+var _in_standalone_auction := false
+var _auction_stage := 1
+var _auction_prize_ship := false
 var _hand_serial := 0
 var _armed_hand_index := -1
 var _picker: TacticPicker
@@ -241,6 +256,30 @@ var fighting := false:
 		if not fighting and is_node_ready():
 			_combat_panel_contrast()
 var time_left := PREP_TIME
+# P3 联机对局状态（仅 CONTEXT.online_mode 时启用；单机路径不受影响）
+var _online_net: Node
+var _online_connected := false
+var _online_active := false
+var _online_role := ""
+var _online_my_slot := 0
+var _online_human_count := 0
+var _online_peer_slot := {}
+var _online_slot_peer := {}
+var _online_fleets := {}
+var _online_results := {}
+var _online_results_expected: Array = []
+var _online_last_battle_round := 0
+var _online_awaiting_fleets := false
+var _online_fleet_deadline := 0
+var _online_awaiting_battle := false
+var _online_waiting_results := false
+var _online_results_deadline := 0
+var _online_wait_skipped := false
+var _online_waiting_next := false
+var _online_pending_start := {}
+var _online_round_hp_before := 0
+var _online_wait_label: Label
+var _online_started_once := false
 
 @onready var arena: EveBattleArena = $Arena
 @onready var _canvas: SURFACE = $Surface
@@ -262,6 +301,11 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	var settings := EveSettingsStore.load_all()
+	_online_active = bool(CONTEXT.online_mode)
+	if _online_active:
+		_online_role = str(CONTEXT.online_role)
+		_online_my_slot = int(CONTEXT.online_slot)
+		_online_human_count = mini(CONTEXT.online_members.size(), 6)
 	_canvas.setup_tips()
 	_field.draw.connect(_draw_warning_icons)
 	_field._warning.timeout.connect(func(): _field.accessibility_description = "")
@@ -297,9 +341,13 @@ func _ready() -> void:
 	_canvas.add_child(_commander_hud)
 	_commander_hud.protocol_requested.connect(_play_protocol)
 	_commander_hud.selector_opened.connect(_on_selector_opened)
+	_commander_hud.selector_changed.connect(func(_open: bool) -> void: _sync_upgrade_prompt())
+	_commander_hud.upgrade_requested.connect(_on_upgrade)
 	_canvas.add_child(_inspector)
 	_inspector.setup(self)
 	_telemetry_ui.attach_to_battle(self)
+	# 战斗界面按钮统一悬浮名称提示（紧贴按钮的即时光板，由按钮 meta "hover_label" 驱动）
+	_canvas.add_child(HOVER_CAPTION.new())
 	_canvas.add_child(_banner)
 	_score = EveAudio.new()
 	_score.volume_master = settings.master
@@ -314,7 +362,31 @@ func _ready() -> void:
 	add_child(_settings)
 	_settings.visibility_changed.connect(_sync_settings_input)
 	_settings_button = _canvas.button("Settings", SETTINGS_RECT, "设置  [Esc] · 返回主菜单", _settings.toggle)
+	_settings_button.set_meta(&"hover_label", "设置")
 	_settings_button.draw.connect(_draw_settings_gear)
+	# 调试暂停：F10 或右上角暂停键（位于回合日志与设置之间的空白处，不遮挡任何界面）。
+	_pause_controller = PAUSE_CONTROLLER.new()
+	add_child(_pause_controller)
+	_pause_controller.pause_changed.connect(_on_pause_changed)
+	_pause_button = Button.new()
+	_pause_button.name = "Pause"
+	_pause_button.text = ""
+	_pause_button.tooltip_text = ""
+	_pause_button.accessibility_name = "暂停 (F10)"
+	_pause_button.focus_mode = Control.FOCUS_NONE
+	_pause_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_pause_button.process_mode = Node.PROCESS_MODE_ALWAYS
+	var pause_empty := StyleBoxEmpty.new()
+	for pause_state in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+		_pause_button.add_theme_stylebox_override(pause_state, pause_empty)
+	_pause_button.position = PAUSE_RECT.position
+	_pause_button.size = PAUSE_RECT.size
+	_pause_button.pressed.connect(_pause_controller.toggle)
+	_pause_button.draw.connect(_draw_pause_button)
+	_pause_button.mouse_entered.connect(_pause_button.queue_redraw)
+	_pause_button.mouse_exited.connect(_pause_button.queue_redraw)
+	_pause_button.set_meta(&"hover_label", "暂停 (F10)")
+	_canvas.add_child(_pause_button)
 	# The lobby supplies a lineup but leaves the reset seed in place.
 	# Share one fresh seed across the match, preserving scripted seeds.
 	if not CONTEXT.player_picks.is_empty() and CONTEXT.seed_value == DEFAULT_MATCH_SEED:
@@ -329,19 +401,25 @@ func _ready() -> void:
 		var pick := CMDS_KITS.pick_index(CONTEXT.commander_index if i == 0 else i)
 		if i < CONTEXT.player_picks.size():
 			pick = CMDS_KITS.pick_index(CONTEXT.player_picks[i], pick)
+		if _online_active and i == 0 and _online_role == "guest":
+			pick = CMDS_KITS.pick_index(int(CONTEXT.online_slot))
 		commanders.append(roster[pick])
 		var seat := _match.new_seat(i, commanders[i])
 		seat.commander_index = pick
-		seat.kit = CMDS_KITS.new_state(commanders[i].id, i, CONTEXT.seed_value)
+		var kit_seat := int(CONTEXT.online_slot) if _online_active and i == 0 and _online_role == "guest" else i
+		seat.kit = CMDS_KITS.new_state(commanders[i].id, kit_seat, CONTEXT.seed_value)
 		seat.events = []
 		_seats.append(seat)
+	if _online_active:
+		_online_setup_network()
 	if not _start_prep():
 		return
 	resized.connect(_resize)
 	_resize(true)
 	if not _refresh_shop():
 		return
-	_prepare_enemies()
+	if not _online_active or _online_role == "host":
+		_prepare_enemies()
 	if _match_ended:
 		return
 	_refresh_all()
@@ -365,6 +443,32 @@ func _draw_settings_gear() -> void:
 	SC_ICONS.draw_t2(_settings_button, Rect2(2, 2, 28, 28), &"settings", ink)
 
 
+func _draw_pause_button() -> void:
+	var b := _pause_button
+	if b == null:
+		return
+	var hot := b.is_hovered() or _paused
+	var ink := SURFACE.HOLO_ICE if hot else SURFACE.TEXT
+	var face := Rect2(Vector2.ZERO, b.size).grow(-1.)
+	SURFACE.holo_glass(b, face, ink, .26 if _paused else .16, 4., hot, .66 if _paused else .44)
+	var c := face.get_center()
+	if _paused:
+		SURFACE.solid(b, c + Vector2(1., 0.), [0, -8, 10, 0, 0, 8], ink, 1.)
+	else:
+		b.draw_rect(Rect2(c.x - 7.5, c.y - 8., 5., 16.), ink)
+		b.draw_rect(Rect2(c.x + 2.5, c.y - 8., 5., 16.), ink)
+
+
+func _on_pause_changed(value: bool) -> void:
+	_paused = value
+	if _pause_button == null or not is_instance_valid(_pause_button):
+		return
+	var label := "继续 (F10)" if value else "暂停 (F10)"
+	_pause_button.accessibility_name = label
+	_pause_button.set_meta(&"hover_label", label)
+	_pause_button.queue_redraw()
+
+
 func _draw_skip() -> void:
 	var button := _field.skip
 	var ink := SURFACE.ACCENT if button.is_hovered() or button.has_focus() else SURFACE.TEXT
@@ -376,6 +480,7 @@ func _draw_skip() -> void:
 func _sync_settings_input() -> void:
 	# Block surface shortcuts (including S) while the settings layer and audio stay live.
 	_canvas.process_mode = PROCESS_MODE_DISABLED if _settings.visible or _picker else PROCESS_MODE_INHERIT
+	_sync_upgrade_prompt()
 
 
 func _input(event: InputEvent) -> void:
@@ -459,6 +564,8 @@ func _combat_panel_contrast() -> void:
 func _process(delta: float) -> void:
 	if _match_ended or _desk or _settings.visible or _picker:
 		return
+	if _online_active and _online_tick():
+		return
 	if fighting:
 		_combat_panel_contrast()
 		if _sim.finished:
@@ -489,7 +596,10 @@ func _process(delta: float) -> void:
 	if ceili(prior * 10) != ceili(time_left * 10):
 		_hud.queue_redraw()
 	if time_left <= 0:
-		_on_battle()
+		if _online_active:
+			_online_prep_timer_end()
+		else:
+			_on_battle()
 
 
 # Scene tools can replace the formation or edit the wallet directly. Import
@@ -698,7 +808,7 @@ func _refresh_shop(automatic := true) -> bool:
 	if _prep_blocked():
 		return false
 	var s := _sync_seat0_in()
-	_offers.assign(_match.roll_shop(_level, SHOP_SLOTS, _rng, commanders[0].flow))
+	_offers.assign(_match.roll_shop(_level, SHOP_SLOTS, _rng, commanders[0].flow, [], EFFECT_TABLE.shop_pool()))
 	_match.on_shop_refresh(s, _offers, _rng, automatic)
 	return _sync_seat0_out()
 
@@ -769,7 +879,7 @@ func _collect_ui_occluders(journal: TELEMETRY = null, omit_inspector := false, o
 				if card.is_visible_in_tree() and not card.ship.is_empty():
 					out.append(card.get_global_rect().grow(4.))
 		for ctl in [_deck.upgrade, _deck.reroll, _deck.start, _deck.toggle, _deck.wallet,
-				_deck.lock_shop, _deck.fleet, _deck.previous, _deck.next, _deck.hand_button, _deck.sale_zone]:
+				_deck.lock_shop, _deck.fleet, _deck.previous, _deck.next, _deck.hand_button, _deck.sale_zone, _deck.shop_box, _deck.prob_box]:
 			if is_instance_valid(ctl) and ctl.is_visible_in_tree():
 				out.append(ctl.get_global_rect().grow(4.))
 	var panels := [_field.skip, _field._survivors]
@@ -821,6 +931,7 @@ func _sync_rail(publish := true) -> void:
 	_tactical_rail.sync_state(snapshot)
 	if publish and not fighting:
 		_publish_hand(false)
+	_sync_upgrade_prompt()
 
 
 func _publish_hand(force_refresh: bool, reveal_last := false, excluded: Dictionary = {}) -> void:
@@ -860,6 +971,7 @@ func _refresh_all(reveal_last := false, excluded: Dictionary = {}) -> void:
 	else:
 		_publish_hand(true, reveal_last, excluded)
 	_hud.refresh()
+	_sync_upgrade_prompt()
 	_field.queue_redraw()
 	if not _desk:
 		_play_events(_seats[0], _field.allies)
@@ -875,8 +987,51 @@ func _level_cost() -> int:
 	return _match.upgrade_cost(_seats[0])
 
 
+# 当前回合玩家能量收入（阶段递增；不含支援/天赋等额外来源）。
+func energy_income(round_no: int) -> int:
+	return MATCH_SYSTEMS.energy_income(round_no)
+
+
+# 升级按钮不再常驻商店：只有备战中、未满级且能量足够时，才在指挥官头像上方弹出提示牌。
+func _sync_upgrade_prompt() -> void:
+	if not is_instance_valid(_commander_hud) or not _commander_hud.is_node_ready() or _seats.is_empty():
+		return
+	var level := clampi(_level, 1, BOARD_CAP.size())
+	var quote: Dictionary = _seats[0].duplicate()
+	quote.level = level
+	quote.coins = _energy
+	quote.energy = _energy
+	var cost := _match.upgrade_cost(quote)
+	var maxed := cost < 0 or level >= BOARD_CAP.size()
+	var settings_open := is_instance_valid(_settings) and _settings.visible
+	var allowed := not _prep_blocked() and not settings_open and _picker == null \
+			and not _commander_hud.is_selector_open()
+	var affordable := not maxed and _match._affordable(quote, cost)
+	var need := 0
+	if not maxed:
+		var base: Dictionary = quote.duplicate()
+		base.xp = 0
+		need = _match.upgrade_cost(base)
+	var next_level := mini(level + 1, BOARD_CAP.size())
+	var cap_delta := 0
+	if not maxed:
+		cap_delta = int(BOARD_CAP[next_level - 1]) - int(BOARD_CAP[level - 1])
+	_commander_hud.set_upgrade_offer({
+		"show": allowed and affordable,
+		"level": level,
+		"next": next_level,
+		"cost": maxi(0, cost),
+		"xp": int(quote.get("xp", 0)),
+		"need": maxi(0, need),
+		"cap_delta": cap_delta,
+	})
+
+
 func shop_cost(idx: int) -> int:
-	return _match.shop_cost(_seats[0], idx, SHIP_COST)
+	var base_price := SHIP_COST
+	if idx >= 0 and idx < _offers.size() and _offers[idx].get("is_effect_card", false):
+		base_price = int(_offers[idx].get("buy_cost", SHIP_COST))
+	return _match.shop_cost(_seats[0], idx, base_price)
 
 
 func deployed(id: String) -> bool:
@@ -965,7 +1120,8 @@ func _on_buy(idx: int) -> void:
 	if _prep_blocked() or not _deck.shop_open or idx < 0 or idx >= _offers.size():
 		return
 	var s := _sync_seat0_in()
-	if _offers[idx].is_empty() or _match.pool.get(_offers[idx].id, 0) == 0:
+	var is_fx: bool = _offers[idx].get("is_effect_card", false)
+	if _offers[idx].is_empty() or (not is_fx and _match.pool.get(_offers[idx].id, 0) == 0):
 		_reject("舰船已售罄")
 		return
 	# buy_ship rechecks price and reserves a print before spending. It also
@@ -976,11 +1132,17 @@ func _on_buy(idx: int) -> void:
 		return
 	if not _sync_seat0_out():
 		return
-	_deck.purchase(idx, receipt.card)
+	if is_fx:
+		_deck.purchase_effect(idx)
+	else:
+		_deck.purchase(idx, receipt.card)
 	if is_instance_valid(_commander_hud):
 		_commander_hud.react("order")
 	EveUiAudio.play("shop.buy")
-	_refresh_all(true, receipt.card)
+	if is_fx:
+		_refresh_all()
+	else:
+		_refresh_all(true, receipt.card)
 
 
 func toggle_lock() -> void:
@@ -995,15 +1157,14 @@ func toggle_lock() -> void:
 func _on_reroll() -> void:
 	if _prep_blocked() or not _deck.shop_open:
 		return
-	if shop_locked:
-		_reject("请先解锁商店")
-		return
+	# 锁定只保留回合结束时的自动刷新，不拦截手动刷新（照常扣免费次数或 1 能量）。
 	var s := _sync_seat0_in()
-	if s.free_rerolls > 0:
-		s.free_rerolls -= 1
-	elif not _match.spend(s, REROLL_COST):
-		_reject("能量不足", Vector2i(-1, -1), "shop.insufficient")
-		return
+	if not s.get("free_track_active", false):
+		if s.free_rerolls > 0:
+			s.free_rerolls -= 1
+		elif not _match.spend(s, REROLL_COST):
+			_reject("能量不足", Vector2i(-1, -1), "shop.insufficient")
+			return
 	if not _sync_seat0_out() or not _refresh_shop(false):
 		return
 	_deck.rerolled()
@@ -1365,6 +1526,7 @@ func _play_tactic(idx: int, target: int, release_screen := Vector2.INF, branch :
 		_play_commander_card(s, token, release_screen, branch)
 		return
 	var count := _units.size()
+	var next_picker_options: Array = []
 	var aimed: Dictionary = _units[target] if target >= 0 and target < count else {}
 	if choice_idx < 0 and (token.id == "ship_select_adv" or token.has("offers") \
 			or token.has("choices") or token.has("branches")):
@@ -1373,7 +1535,7 @@ func _play_tactic(idx: int, target: int, release_screen := Vector2.INF, branch :
 			_open_picker(token, aimed, release_screen, options)
 			return
 	var data := token.duplicate(true)
-	if token.category == "support_token" or token.id == "ship_select_adv" or choice_idx >= 0:
+	if token.category == "support_token" or token.get("is_effect_card", false) or token.id == "ship_select_adv" or choice_idx >= 0:
 		# MatchSystems publishes harmonics for qualifying effects once, after success.
 		var outcome := _match.use_tactic(s, idx, target, _rng, choice_idx, cell)
 		if outcome.get("needs_choice", false):
@@ -1382,6 +1544,8 @@ func _play_tactic(idx: int, target: int, release_screen := Vector2.INF, branch :
 		if not outcome.ok:
 			_reject(outcome.reason)
 			return
+		if outcome.get("open_options") is Array and not (outcome.open_options as Array).is_empty():
+			next_picker_options = outcome.open_options
 		if _units.size() > count:
 			target = count
 			if not _units[target].get("_entry_settled", false):
@@ -1402,6 +1566,8 @@ func _play_tactic(idx: int, target: int, release_screen := Vector2.INF, branch :
 	var origin := _deck.play_effect(token, data, release_screen, _ref_index(s.tactics, token) < 0)
 	_inject(target, token.name, false, origin)
 	_refresh_all()
+	if not next_picker_options.is_empty():
+		_open_picker(token, aimed, release_screen, next_picker_options)
 
 
 func _forge(idx: int, target_id: String) -> void:
@@ -1567,7 +1733,7 @@ func recall(idx: int) -> void:
 func salvage_value(card: Dictionary) -> int:
 	if _prep_blocked() or _seats.is_empty():
 		return 0
-	return clampi(_match.salvage_amount(_seats[0], card), 0, maxi(0, ENERGY_CAP - _energy))
+	return maxi(0, _match.salvage_amount(_seats[0], card))
 
 
 func salvage_block_reason(card: Dictionary) -> String:
@@ -1575,8 +1741,6 @@ func salvage_block_reason(card: Dictionary) -> String:
 		return MATCH_SYSTEMS.HIVE_SALE_REASON
 	if card.get("summon", false):
 		return "召唤单位不可出售"
-	if _energy >= ENERGY_CAP:
-		return "能量已满"
 	return "该单位不可出售"
 
 
@@ -1617,7 +1781,6 @@ func salvage(idx: int, from_hand: bool) -> void:
 	if _match.salvage(s, ship_idx, from_hand, _rng) <= 0:
 		_deck.discard_staged_salvage()
 		return
-	s.coins = mini(ENERGY_CAP, s.coins)
 	if not from_hand:
 		_keywords.on_board_salvage(s, card, _rng)
 		if _inspector.selected == _field.allies[ship_idx].id:
@@ -1686,8 +1849,15 @@ func _ensure_live_opponent(resolve_drafts: bool = false) -> bool:
 func _prepare_enemies() -> void:
 	# Keep each AI's actual cards between rounds. Rebuilding a preview must
 	# never buy more prints, grant a second draft, or replay a merge.
-	var seats := range(1, _life.size()).filter(func(i): return _life[i] > 0)
+	var ai_from := 1
+	if _online_active:
+		ai_from = maxi(1, _online_human_count)
+	var seats := range(ai_from, _life.size()).filter(func(i): return _life[i] > 0)
 	if seats.is_empty():
+		if _online_active:
+			_prepared_round = _round
+			_field.prepare_round(hash([CONTEXT.seed_value, _round]))
+			return
 		_advance_round()
 		return
 	opponent = seats[(_round - 1) % seats.size()]
@@ -1697,16 +1867,14 @@ func _prepare_enemies() -> void:
 			continue
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([CONTEXT.seed_value, _round, seat])
-		var tier := clampi(floori((_round + (seat-1)*.4)*.6), 1, BOARD_CAP.size())
-		if _round > _prepared_round and tier > shop_tier(seat):
-			_hud.promoted(seat, tier)
-		_opponent_levels[seat] = tier
+		# AI 与玩家共用升级费用/经验规则：进回合前记录真实等级，行动后再同步排名与升级特效。
+		var level_before := int(s.level)
 		s.hp = _life[seat]
 		s.coins = _opponent_energy[seat]
 		# Auction wallets already include income. Ordinary income precedes the debt check.
 		if _round > 1 and _last_auction != _round and s.get("ai_round", 0) < _round \
-				and s.get("auction_reward_round", 0) != _round and not s.get("eliminated", false) and s.coins < ENERGY_CAP:
-			s.coins = mini(ENERGY_CAP, s.coins + ENERGY_PER_ROUND)
+				and s.get("auction_reward_round", 0) != _round and not s.get("eliminated", false):
+			s.coins += energy_income(_round)
 		_begin_seat_round(s, rng)
 		if s.hp <= 0:
 			_eliminate_ai(s)
@@ -1714,7 +1882,10 @@ func _prepare_enemies() -> void:
 		# Idle seats don't regenerate commander HP between duels.
 		if seat != opponent:
 			s.hp = _life[seat]
-		var turn := AI_STRATEGIST.take_turn(s, _match, rng, tier)
+		var turn := AI_STRATEGIST.take_turn(s, _match, rng)
+		_opponent_levels[seat] = clampi(int(s.level), 1, BOARD_CAP.size())
+		if _round > _prepared_round and _opponent_levels[seat] > level_before:
+			_hud.promoted(seat, _opponent_levels[seat])
 		if s.get("eliminated", false):
 			continue
 		_begin_commander_round(s)
@@ -1733,8 +1904,9 @@ func _prepare_enemies() -> void:
 		_opponent_energy[seat] = s.coins
 		s.events.clear()
 	_prepared_round = _round
-	if not _ensure_live_opponent():
-		return
+	if not _online_active:
+		if not _ensure_live_opponent():
+			return
 	_field.prepare_round(hash([CONTEXT.seed_value, _round]))
 
 
@@ -1999,7 +2171,7 @@ func _resolve(skipped := false) -> void:
 	result = "平局"
 	if winner >= 0:
 		_loser = opponent if winner == 0 else 0
-		var incoming := 3 + survivors.size() + floori(_round / 4.)
+		var incoming: int = _match.defeat_damage(_round, survivors.size())
 		_loss = mini(_life[_loser], _match.commander_damage(_seats[_loser], incoming))
 		if not skipped:
 			EveUiAudio.play("round.win" if winner == 0 else "round.lose")
@@ -2008,8 +2180,8 @@ func _resolve(skipped := false) -> void:
 			_apply_loss(false)
 		else:
 			_field.launch_volley(survivors, _field.probe_screen_point(_loser), _loser)
-	elif not skipped:
-		EveUiAudio.play("round.draw")
+	else:
+		_apply_draw_loss(skipped)
 	_result_age = 0.
 	_result_left = RESULT_TIME
 	if is_instance_valid(_telemetry_ui):
@@ -2023,6 +2195,12 @@ func _apply_loss(animate: bool) -> void:
 		return
 	var struck_seat := _loser
 	var loss_amt := _loss
+	if _online_active and struck_seat != 0:
+		# 镜像对手不扣血：血量账本由房主维护
+		_loser = -1
+		_hud.refresh()
+		_field.queue_redraw()
+		return
 	_life[struck_seat] -= loss_amt
 	_seats[struck_seat].hp = _life[struck_seat]
 	_banner.commander_damage(PLAYER_NAMES[struck_seat], loss_amt, _life[struck_seat])
@@ -2037,6 +2215,44 @@ func _apply_loss(animate: bool) -> void:
 	_loser = -1
 	_hud.refresh()
 	_field.queue_redraw()
+
+
+# 王者万象棋平局规则：双方各受 3 点伤害（吃各自指挥官减伤），席位同步播 -X 飘字与延迟重排。
+func _apply_draw_loss(skipped := false) -> void:
+	if not skipped:
+		EveUiAudio.play("round.draw")
+	var raw: int = _match.DRAW_DAMAGE
+	if _online_active:
+		var loss_self := mini(_life[0], _match.commander_damage(_seats[0], raw))
+		_life[0] -= loss_self
+		_seats[0].hp = _life[0]
+		if loss_self > 0:
+			_field.impact_probe(0, loss_self)
+			if is_instance_valid(_commander_hud):
+				_commander_hud.react("hit")
+			if not skipped:
+				EveUiAudio.play("round.damage")
+		_hud.refresh()
+		_field.queue_redraw()
+		result = "平局     我方 −%d" % loss_self
+		return
+	var loss_self := mini(_life[0], _match.commander_damage(_seats[0], raw))
+	var loss_opp := mini(_life[opponent], _match.commander_damage(_seats[opponent], raw))
+	_life[0] -= loss_self
+	_seats[0].hp = _life[0]
+	_life[opponent] -= loss_opp
+	_seats[opponent].hp = _life[opponent]
+	if loss_self > 0:
+		_field.impact_probe(0, loss_self)
+		if is_instance_valid(_commander_hud):
+			_commander_hud.react("hit")
+		if not skipped:
+			EveUiAudio.play("round.damage")
+	if loss_opp > 0:
+		_field.impact_probe(opponent, loss_opp)
+	_hud.refresh()
+	_field.queue_redraw()
+	result = "平局     我方 −%d   %s −%d" % [loss_self, PLAYER_NAMES[opponent], loss_opp]
 
 
 func _advance_round(skipped := false) -> void:
@@ -2054,6 +2270,13 @@ func _advance_round(skipped := false) -> void:
 	if _sim and not _sim.finished:
 		_keywords.unbind_combat_hooks(_sim)
 	_sim = null
+	if _online_active:
+		if _online_role == "guest":
+			_online_guest_after_battle(skipped)
+			return
+		if _online_role == "host":
+			_online_host_after_battle(skipped)
+			return
 	var finished: bool = _life[0] <= 0 or _life.slice(1).max() <= 0
 	if finished:
 		_match_ended = true
@@ -2068,36 +2291,52 @@ func _advance_round(skipped := false) -> void:
 		_score.fade_out_music(.32)
 		get_tree().change_scene_to_file("res://scenes/starchess/sc_over.tscn")
 		return
+	# 抢头彩是独立环节：第 3/7/11 回合战斗结束后立即开启，不占回合数、不发下一回合收入、
+	# 不动锁定货架；关闭抢头彩面板后才正式进入第 4/8/12 回合整备。
+	if _round in BOOK.ROUNDS and _last_auction != _round:
+		_auction(_round_to_auction_stage(_round))
+		if skipped:
+			_score.play_stinger("resolved")
+		return
+	_enter_next_round_prep(skipped)
+
+
+func _round_to_auction_stage(round_num: int) -> int:
+	return clampi(int(BOOK.ROUNDS.find(round_num)) + 1, 1, 3)
+
+
+func _enter_next_round_prep(skipped := false) -> void:
 	_round += 1
 	time_left = PREP_TIME
-	if _energy < ENERGY_CAP:
-		_energy = mini(ENERGY_CAP, _energy + ENERGY_PER_ROUND)
-		if not skipped:
-			EveUiAudio.play("economy.income")
+	_energy += energy_income(_round)
+	_seats[0].coins = _energy
+	if not skipped:
+		EveUiAudio.play("economy.income")
 	if not _start_prep():
 		return
 	_kept_offers = shop_locked
 	shop_locked = false
 	if not _kept_offers and not _refresh_shop():
 		return
-	if _round in BOOK.ROUNDS:
-		_auction()
-	else:
-		_prepare_enemies()
-		_refresh_all()
-		_resume()
-	if skipped:
-		_score.play_stinger("resolved")
+	_prepare_enemies()
+	_refresh_all()
+	_resume()
+	if _online_active and _online_role == "host":
+		_online_host_broadcast_round_start()
 
 
-func _auction() -> void:
-	if _prep_blocked() or _round not in BOOK.ROUNDS or _last_auction == _round:
+func _auction(stage := 1) -> void:
+	if _desk != null or fighting or _match_ended or _life[0] <= 0:
 		return
 	_close_picker()
 	_last_auction = _round
+	_auction_stage = clampi(stage, 1, 3)
+	_in_standalone_auction = true
+	_auction_prize_ship = false
 	_inspector.dismiss()
 	_inspector.clear_preview()
 	var rows := []
+	var level_map := {}
 	for i in _life.size():
 		if _life[i] <= 0:
 			continue
@@ -2105,20 +2344,18 @@ func _auction() -> void:
 		if i == 0:
 			for unit in _units:
 				likes.append(unit.faction_cn)
-		elif _opponent_energy[i] < ENERGY_CAP:
-			_opponent_energy[i] = mini(ENERGY_CAP, _opponent_energy[i]+ENERGY_PER_ROUND)
+		# 独立抢头彩不预发下一回合收入，双方只用当前剩余星币出价。
 		var credit := _match._effects(_seats[i], "credit")
 		rows.append({"id": i, "name": "%02d" % (i + 1), "hp":_life[i], "ai": i>0,
+				"level": int(_seats[i].level),
 				"commander": commander_portrait(i), "credit_limit":0 if credit.is_empty() else int(credit[0].limit),
 				"coin":_energy if i==0 else _opponent_energy[i], "likes": likes})
+		level_map[i] = int(_seats[i].level)
 	# Filter before quoting. Never substitute a different ship after a bid.
 	var model := BOOK.new(rows, _round, CONTEXT.seed_value, func(ship: Dictionary) -> bool:
-		return _match.pool.get(str(ship.ship_key), 0) > 0)
+		return _match.pool.get(str(ship.get("ship_key", ship.get("id", ""))), 0) > 0,
+		_auction_stage, _match._by_tier, EFFECT_TABLE.auction_pool(), level_map)
 	model.reserve_ship = _match.take_from_pool
-	for lot in model.lots:
-		lot.module = lot.module.duplicate()
-		lot.module.power = MATCH_SYSTEMS.auction_bonus(str(lot.ship.ship_key))
-		lot.module.effect = "+%d" % lot.module.power
 	_desk = DESK.new()
 	_settings_button.hide()
 	_desk.phase_clock = true
@@ -2143,72 +2380,570 @@ func _auction() -> void:
 
 
 func _clear_auction() -> void:
+	if _desk == null:
+		return
 	_banner.dismiss()
+	# 先同步玩家手上数组引用（s.hand / s.tactics），结算过程中不动下回合货架与回合号。
 	var player := _sync_seat0_in()
-	var without_lot: Array[Dictionary] = []
-	var winners: Array[Dictionary] = []
-	var replay_sources: Array[int] = []
+	_deck.transfer_card = {}
+	_auction_lot = {}
+	_auction_prize_ship = false
+
+	# 本轮拍品快照供「头彩重现」使用（含效应牌拍品），先写入所有 seat 再触发支援事件。
+	var lot_views: Array = []
+	for lot: Dictionary in _desk.book.lots:
+		if str(lot.get("kind", "ship")) == "effect":
+			var edef: Dictionary = lot.get("effect", {})
+			lot_views.append({"id": str(edef.id), "effect_card_id": str(edef.id), "is_effect_card": true,
+					"name": str(edef.name), "tier": int(edef.tier), "desc": str(edef.get("text", "")),
+					"card_kind": "tactic", "category": "effect"})
+		else:
+			lot_views.append({"id": str(lot.ship.ship_key), "name": str(lot.ship.get("name", "")),
+					"tier": int(lot.ship.get("tier", lot.ship.get("cost", 1)))})
+
 	for id: int in _desk.book.receipts:
 		var receipt: Dictionary = _desk.book.receipts[id]
 		var lot: Dictionary = receipt.lot
-		var s := _seats[id]
+		var s: Dictionary = _seats[id]
 		s.round = _round
-		s.coins = receipt.balance
-		if lot.is_empty():
-			s.erase("auction_receipt")
-			without_lot.append(s)
-		else:
-			# The book reserved this exact print before computing the balance.
-			var card := _match._fresh(str(lot.ship.ship_key))
-			# Keep spend and equipment in receipt order. Defer the auction support
-			# event until every winner has published a module-bearing receipt.
-			_match.record_auction_spend(s, receipt.paid, _rng)
-			if s.get("auction_reward_round", 0) != _round:
-				s.auction_reward_round = _round
-				_match.grant_base_equipment(s, _rng)
-				winners.append(s)
-			card.module_power = lot.module.power
-			card.atk += card.module_power
-			card.module = "%s  攻 +%d" % [lot.module.name, card.module_power]
-			s.hand.append(card)
-			s.auction_receipt = card
-			if _match.pool.get(card.id, 0) > 0:
-				replay_sources.append(id)
-			if id == 0:
-				_auction_lot = card
-				_deck.transfer_card = card
+		s.coins = int(receipt.balance)
+		s.energy = s.coins
+		s["auction_offers"] = lot_views.duplicate(true)
+		s["auction_stage"] = _auction_stage
+		s["auction_won"] = ""
+		var won := false
+		if not lot.is_empty():
+			if str(lot.get("kind", "ship")) == "effect":
+				var ed: Dictionary = lot.get("effect", {})
+				var tok := EFFECT_CARDS.grant_to(_match, s, str(ed.id), _rng)
+				if not tok.is_empty():
+					won = true
+					s["auction_won"] = str(ed.id)
+					s["auction_receipt"] = {"id": str(ed.id), "is_effect_card": true, "name": str(ed.name)}
+			else:
+				# 新规则：第 1、2 次抢头彩只给舰船本身，不再附带拍卖模块。
+				var card := _match._fresh(str(lot.ship.ship_key))
+				if not card.is_empty():
+					won = true
+					s.get_or_add("hand", []).append(card)
+					s["auction_won"] = str(card.id)
+					s["auction_receipt"] = card
+					if id == 0:
+						_auction_lot = card
+						_auction_prize_ship = true
+						_deck.transfer_card = card
 		if id != 0:
 			_opponent_energy[id] = s.coins
-	if not replay_sources.is_empty():
-		for seat in winners:
-			if replay_sources.any(func(source: int) -> bool: return source != seat.seat):
-				_match._support_event(seat, "auction", {"won_lot":true}, _rng)
-		for seat in without_lot:
-			_match.on_auction_end(seat, _rng, 0, false)
-	# Only the player started prep before the book settled. Refresh just the debt check.
+		# on_auction_end 内部记录竞拍消费、触发「头彩好手」等支援事件、给中标者基础装备。
+		_match.on_auction_end(s, _rng, int(receipt.paid), won)
+
 	player.deploy_locked = _match._has(player, "credit") and player.get("coins", 0) < 0
-	if not _sync_seat0_out():
-		return
-	_prepare_enemies()
-	_refresh_all(true)
+	_sync_seat0_out()
+	_refresh_all()
 
 
 func _resume() -> void:
 	if _match_ended:
 		return
-	var won_lot := _desk != null and _desk.book.holding(0) >= 0
+	var from_auction := _in_standalone_auction
+	_in_standalone_auction = false
+	var won_lot: bool = _auction_prize_ship and str(_auction_lot.get("card_kind", "ship")) == "ship"
 	if _desk:
 		_field.slide(true, Vector2.ZERO, 0., .54)
 	_desk = null
+	if from_auction:
+		# 独立抢头彩结束，现在正式进入下一回合（第 4/8/12 回合）整备。
+		_enter_next_round_prep(false)
+		return
 	_settings_button.show()
 	_field.set_exchange(false)
 	_deck.collapse(false, won_lot, not _kept_offers)
 	_sync_rail()
 	if won_lot:
 		_deck.deliver_auction_prize()
-		_auction_lot = {}
+	_auction_lot = {}
+	_auction_prize_ship = false
 	_play_events(_seats[0], _field.allies)
 	_hud.arrive()
+	_refresh_all()
 	_banner.announce(BANNER.Phase.PREP, _round, _hud.CLOCK)
 	_score.play_music("prep")
 	EveUiAudio.play("round.prep")
+
+
+# ───────────────────────── P3 联机（房主权威 + 镜像对手 MVP）─────────────────────────
+
+func _online_units_from(src: Variant) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if typeof(src) == TYPE_ARRAY:
+		for u in src as Array:
+			if typeof(u) == TYPE_DICTIONARY:
+				out.append((u as Dictionary).duplicate(true))
+	return out
+
+
+func _online_setup_network() -> void:
+	_online_net = ONLINE_TRANSPORT.new()
+	add_child(_online_net)
+	_online_net.set_room(str(CONTEXT.online_room_code))
+	var env_relay := OS.get_environment("STAR_CHESS_RELAY_URL").strip_edges()
+	if not env_relay.is_empty():
+		_online_net.set_relay_url(env_relay)
+	_online_net.connected_ok.connect(_online_on_connected)
+	_online_net.connect_failed.connect(_online_on_connect_failed)
+	_online_net.packet.connect(_online_on_packet)
+	_online_net.peer_left.connect(_online_on_peer_left)
+	if _online_role == "host":
+		_online_net.host_start()
+	else:
+		_online_net.join()
+
+
+func _online_on_connected() -> void:
+	_online_connected = true
+	if _online_role == "host":
+		_online_on_host_ready.call_deferred()
+	else:
+		_online_send({"t": "HELLO", "slot": _online_my_slot, "user_id": str(CONTEXT.online_user_id),
+			"display_id": str(CONTEXT.account_user.get("display_id", ""))})
+		_hide_online_wait()
+
+
+func _online_on_host_ready() -> void:
+	if _online_active and _online_role == "host" and _online_connected:
+		_online_send({"t": "ROUND_START", "round": _round, "prep": PREP_TIME, "lives": _life.duplicate(), "initial": true})
+
+
+func _online_on_connect_failed() -> void:
+	_online_connected = false
+	_online_show_wait("无法连接对局中继，请检查网络后退出重试" if _online_role == "guest" else "无法连接对局中继，当前退回单机模式")
+
+
+
+
+func _online_send(d: Dictionary) -> void:
+	if _online_net == null or not _online_connected:
+		return
+	if _online_role == "host":
+		_online_net.send_to(0, d)
+	else:
+		_online_net.send_to(1, d)
+
+
+func _online_send_to(peer: int, d: Dictionary) -> void:
+	if _online_net == null or not _online_connected:
+		return
+	if peer > 1:
+		_online_net.send_to(peer, d)
+
+
+func _online_on_packet(peer_id: int, d: Dictionary) -> void:
+	if not _online_active:
+		return
+	var t := str(d.get("t", ""))
+	if _online_role == "host":
+		_online_host_packet(peer_id, t, d)
+	else:
+		if peer_id != 1:
+			return
+		_online_guest_packet(t, d)
+
+
+func _online_on_peer_left(peer_id: int) -> void:
+	if _online_role == "host":
+		var slot := int(_online_peer_slot.get(peer_id, -1))
+		_online_peer_slot.erase(peer_id)
+		if slot < 1 or slot >= _online_human_count:
+			return
+		if int(_online_slot_peer.get(slot, -1)) == peer_id:
+			_online_slot_peer.erase(slot)
+		if _online_waiting_results and _online_results_expected.has(slot) and not _online_results.has(slot):
+			_online_results_expected.erase(slot)
+			if int(_life[slot]) > 0:
+				_life[slot] = 0
+				_seats[slot].hp = 0
+	elif _online_role == "guest" and peer_id == 1 and not _match_ended:
+		_online_show_wait("房主已离线，对局结束")
+		_online_guest_go_over(false)
+
+
+func _online_host_packet(peer_id: int, t: String, d: Dictionary) -> void:
+	if t == "HELLO":
+		var slot := int(d.get("slot", -1))
+		if slot > 0 and slot < _online_human_count:
+			_online_peer_slot[peer_id] = slot
+			_online_slot_peer[slot] = peer_id
+		return
+	if t == "FLEET" or t == "RESULT" or t == "ROUND_DONE" or t == "BYE":
+		var slot := int(_online_peer_slot.get(peer_id, -1))
+		if slot < 1:
+			var claimed := int(d.get("slot", -1))
+			if claimed > 0 and claimed < _online_human_count:
+				slot = claimed
+				_online_peer_slot[peer_id] = slot
+				_online_slot_peer[slot] = peer_id
+		if slot < 1 or slot >= _online_human_count:
+			return
+		if t == "FLEET":
+			var fl: Variant = d.get("fleet", {})
+			if typeof(fl) == TYPE_DICTIONARY:
+				_online_fleets[slot] = fl
+		elif t == "RESULT":
+			_online_host_apply_result(slot, d)
+		elif t == "BYE":
+			if _online_results.has(slot) == false and int(_life[slot]) > 0:
+				_life[slot] = 0
+				_seats[slot].hp = 0
+		return
+
+
+func _online_host_apply_result(slot: int, d: Dictionary) -> void:
+	if int(d.get("round", -1)) != _online_last_battle_round:
+		return
+	if _online_results.has(slot):
+		return
+	var dmg := clampi(int(d.get("damage", 0)), 0, 999)
+	_online_results[slot] = dmg
+	if dmg <= 0:
+		return
+	_life[slot] = maxi(0, int(_life[slot]) - dmg)
+	if slot < _seats.size():
+		_seats[slot].hp = _life[slot]
+		if int(_life[slot]) <= 0:
+			_seats[slot]["eliminated"] = true
+	_hud.queue_redraw()
+	_field.queue_redraw()
+
+
+func _online_guest_packet(t: String, d: Dictionary) -> void:
+	if t == "BATTLE":
+		_online_guest_start_battle(d)
+	elif t == "ROUND_START":
+		if bool(d.get("initial", false)) and not _online_started_once and _round == 1 and not fighting:
+			var lives: Variant = d.get("lives", [])
+			if typeof(lives) == TYPE_ARRAY and (lives as Array).size() >= 6:
+				_apply_online_lives(lives as Array)
+			_online_pending_start = {}
+			return
+		_online_pending_start = d
+		if _online_waiting_next and not fighting:
+			_online_pending_start = {}
+			_online_apply_round_start.call_deferred(d)
+	elif t == "MATCH_END":
+		_online_guest_go_over(int(d.get("winner_slot", -1)) == _online_my_slot)
+
+
+func _online_fleet_snapshot() -> Dictionary:
+	var s := _sync_seat0_in()
+	var cmd: Dictionary = commanders[0] if not commanders.is_empty() else {}
+	var kit_d: Dictionary = s.get("kit", {}) as Dictionary if typeof(s.get("kit", {})) == TYPE_DICTIONARY else {}
+	return {
+		"units": s.get("units", []).duplicate(true),
+		"supports": s.get("supports", []).duplicate(true),
+		"tactics": s.get("tactics", []).duplicate(true),
+		"kit": kit_d.duplicate(true),
+		"pending_support_drafts": s.get("pending_support_drafts", []).duplicate(true),
+		"level": int(s.get("level", 1)),
+		"round": int(_round),
+		"hp": int(_life[0]),
+		"commander": cmd.duplicate(true),
+	}
+
+
+func _online_apply_fleet_to_seat(seat_idx: int, fleet: Dictionary) -> void:
+	if seat_idx < 0 or seat_idx >= _seats.size():
+		return
+	var other: Dictionary = _seats[seat_idx]
+	other["units"] = _online_units_from(fleet.get("units", []))
+	other["supports"] = (fleet.get("supports", []) as Array).duplicate(true) if typeof(fleet.get("supports", [])) == TYPE_ARRAY else []
+	other["tactics"] = (fleet.get("tactics", []) as Array).duplicate(true) if typeof(fleet.get("tactics", [])) == TYPE_ARRAY else []
+	other["pending_support_drafts"] = (fleet.get("pending_support_drafts", []) as Array).duplicate(true) if typeof(fleet.get("pending_support_drafts", [])) == TYPE_ARRAY else []
+	if typeof(fleet.get("kit", null)) == TYPE_DICTIONARY:
+		other["kit"] = (fleet.get("kit", {}) as Dictionary).duplicate(true)
+	if typeof(fleet.get("commander", null)) == TYPE_DICTIONARY:
+		other["commander"] = (fleet.get("commander", {}) as Dictionary).duplicate(true)
+	other["level"] = int(fleet.get("level", 1))
+	other["round"] = int(fleet.get("round", _round))
+	other.erase("combat_prepared")
+	other.erase("combat_cards")
+	if seat_idx < _opponent_levels.size():
+		_opponent_levels[seat_idx] = clampi(int(fleet.get("level", 1)), 1, BOARD_CAP.size())
+
+
+func _online_prep_timer_end() -> void:
+	time_left = 0.0
+	if _online_role == "host":
+		if not _online_connected:
+			_online_active = false
+			_on_battle()
+			return
+		_online_fleets[0] = _online_fleet_snapshot()
+		_online_awaiting_fleets = true
+		_online_fleet_deadline = Time.get_ticks_msec() + ONLINE_FLEET_WAIT_MS
+		_online_show_wait("正在收集队伍阵容…")
+	else:
+		_online_awaiting_battle = true
+		_online_send({"t": "FLEET", "round": _round, "slot": _online_my_slot, "fleet": _online_fleet_snapshot()})
+		_online_show_wait("阵容已提交，等待房主开战…")
+
+
+func _online_show_wait(text: String) -> void:
+	if _online_wait_label == null or not is_instance_valid(_online_wait_label):
+		_online_wait_label = Label.new()
+		_online_wait_label.name = "OnlineWait"
+		_online_wait_label.add_theme_font_override("font", SURFACE.BOLD)
+		_online_wait_label.add_theme_font_size_override("font_size", 24)
+		_online_wait_label.add_theme_color_override("font_color", Color("e2be78"))
+		_online_wait_label.add_theme_color_override("font_outline_color", Color(0.01, 0.03, 0.06, 0.92))
+		_online_wait_label.add_theme_constant_override("outline_size", 6)
+		_online_wait_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_online_wait_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_online_wait_label.position = Vector2(460., 30.)
+		_online_wait_label.size = Vector2(1000., 40.)
+		_canvas.add_child(_online_wait_label)
+	_online_wait_label.text = text
+	_online_wait_label.visible = true
+
+
+func _hide_online_wait() -> void:
+	if _online_wait_label != null and is_instance_valid(_online_wait_label):
+		_online_wait_label.visible = false
+
+
+func _online_tick() -> bool:
+	if _online_role == "host":
+		if _online_waiting_results:
+			var missing := false
+			for s in _online_results_expected:
+				if not _online_results.has(s):
+					missing = true
+					break
+			if not missing or Time.get_ticks_msec() >= _online_results_deadline:
+				_online_waiting_results = false
+				_hide_online_wait()
+				_online_host_advance(_online_wait_skipped)
+			return true
+		if _online_awaiting_fleets:
+			var all_ready := true
+			for s in range(1, _online_human_count):
+				if int(_life[s]) > 0 and not _online_fleets.has(s):
+					all_ready = false
+					break
+			if all_ready or Time.get_ticks_msec() >= _online_fleet_deadline:
+				_online_host_launch_battle()
+			return true
+		return false
+	if _online_awaiting_battle or _online_waiting_next:
+		return true
+	return false
+
+
+func _online_host_fleet_for(slot: int) -> Dictionary:
+	if _online_fleets.has(slot):
+		var own_fl: Variant = _online_fleets[slot]
+		if typeof(own_fl) == TYPE_DICTIONARY:
+			return own_fl as Dictionary
+	if slot >= _online_human_count and slot < _seats.size():
+		var s: Dictionary = _seats[slot]
+		var cmd: Dictionary = commanders[slot] if slot < commanders.size() else {}
+		var kit_d: Dictionary = s.get("kit", {}) as Dictionary if typeof(s.get("kit", {})) == TYPE_DICTIONARY else {}
+		return {
+			"units": s.get("units", []).duplicate(true), "supports": s.get("supports", []).duplicate(true),
+			"tactics": s.get("tactics", []).duplicate(true), "kit": kit_d.duplicate(true),
+			"pending_support_drafts": s.get("pending_support_drafts", []).duplicate(true),
+			"level": int(s.get("level", 1)), "round": _round, "hp": int(_life[slot]),
+			"commander": cmd.duplicate(true),
+		}
+	for ai in range(maxi(1, _online_human_count), _seats.size()):
+		if int(_life[ai]) > 0 and not _seats[ai].get("units", []).is_empty():
+			return _online_host_fleet_for(ai)
+	return {"units": [], "supports": [], "tactics": [], "kit": {}, "level": 1, "round": _round, "commander": {}}
+
+
+func _online_display_name(slot: int) -> String:
+	if slot < _online_human_count and slot < CONTEXT.online_members.size():
+		var m: Variant = CONTEXT.online_members[slot]
+		if typeof(m) == TYPE_DICTIONARY:
+			return str((m as Dictionary).get("display_id", "玩家%d" % (slot + 1)))
+	return "AI 对手 %d" % (slot + 1)
+
+
+func _online_host_launch_battle() -> void:
+	_online_awaiting_fleets = false
+	_hide_online_wait()
+	_online_last_battle_round = _round
+	_online_results.clear()
+	var alive: Array = _online_alive_array()
+	for h in range(1, _online_human_count):
+		if int(_life[h]) <= 0:
+			continue
+		var peer := int(_online_slot_peer.get(h, -1))
+		if peer <= 1:
+			continue
+		var opp_h := int(ONLINE_MATCH.pick_opponent_slot(h, _round, alive))
+		var fl: Dictionary = _online_host_fleet_for(opp_h)
+		_online_send_to(peer, {"t": "BATTLE", "round": _round, "opponent_slot": opp_h,
+			"opponent_name": _online_display_name(opp_h), "fleet": fl, "lives": _life.duplicate()})
+	var my_opp := int(ONLINE_MATCH.pick_opponent_slot(0, _round, alive))
+	var my_fleet: Dictionary = _online_host_fleet_for(my_opp)
+	_online_apply_fleet_to_seat(my_opp, my_fleet)
+	_opponent_levels[my_opp] = clampi(int(my_fleet.get("level", 1)), 1, BOARD_CAP.size())
+	opponent = my_opp
+	enemies = _online_units_from(my_fleet.get("units", []))
+	_online_round_hp_before = int(_life[0])
+	_on_battle()
+
+
+func _online_alive_array() -> Array:
+	var out: Array = []
+	for i in 6:
+		out.append(int(_life[i]) > 0)
+	return out
+
+
+func _online_host_after_battle(skipped: bool) -> void:
+	_online_wait_skipped = skipped
+	_online_waiting_results = true
+	_online_results_deadline = Time.get_ticks_msec() + ONLINE_RESULT_WAIT_MS
+	_online_results_expected = []
+	for s in range(1, _online_human_count):
+		if int(_life[s]) > 0:
+			if _online_slot_peer.has(s):
+				_online_results_expected.append(s)
+			else:
+				_life[s] = 0
+				_seats[s].hp = 0
+	_seats[0].hp = int(_life[0])
+	_online_show_wait("等待其他玩家结算本轮战斗…")
+
+
+func _online_host_advance(skipped: bool) -> void:
+	if _match_ended:
+		return
+	if int(_life[0]) <= 0 or int(ONLINE_MATCH.human_alive_count(_life, _online_human_count)) <= 1:
+		var winner := -1
+		var best_hp := -1
+		for s in _online_human_count:
+			if int(_life[s]) > 0 and int(_life[s]) > best_hp:
+				best_hp = int(_life[s])
+				winner = s
+		_online_finish_match(winner, skipped)
+		return
+	for i in _life.size():
+		if int(_life[i]) <= 0:
+			_match.on_seat_eliminated(_seats[i], _seats.filter(func(s): return _life[s.seat] > 0))
+	_enter_next_round_prep(skipped)
+
+
+func _online_finish_match(winner_slot: int, _skipped: bool) -> void:
+	if _match_ended:
+		return
+	_match_ended = true
+	_online_send({"t": "MATCH_END", "winner_slot": winner_slot, "lives": _life.duplicate()})
+	for i in _life.size():
+		if int(_life[i]) <= 0:
+			_match.on_seat_eliminated(_seats[i], _seats.filter(func(s): return _life[s.seat] > 0))
+	CONTEXT.won = int(_life[0]) > 0 and (winner_slot == 0 or winner_slot < 0)
+	var context: Script = CONTEXT
+	context.set_meta(&"match_summary", OVER.capture_summary(self, CONTEXT.won))
+	_score.fade_out_music(.25)
+	await get_tree().create_timer(.2).timeout
+	if is_inside_tree():
+		get_tree().change_scene_to_file("res://scenes/starchess/sc_over.tscn")
+
+
+func _online_host_broadcast_round_start() -> void:
+	_online_fleets.clear()
+	_online_results.clear()
+	_online_last_battle_round = 0
+	_online_send({"t": "ROUND_START", "round": _round, "prep": PREP_TIME, "lives": _life.duplicate()})
+
+
+func _online_guest_start_battle(d: Dictionary) -> void:
+	if _match_ended:
+		return
+	_online_awaiting_battle = false
+	_hide_online_wait()
+	var opp_h := int(d.get("opponent_slot", 0))
+	var opp_local := int(ONLINE_MATCH.host_to_local(opp_h, _online_my_slot))
+	var fleet: Variant = d.get("fleet", {})
+	if typeof(fleet) != TYPE_DICTIONARY:
+		fleet = {}
+	var fl: Dictionary = fleet as Dictionary
+	var lives: Variant = d.get("lives", [])
+	if typeof(lives) == TYPE_ARRAY and (lives as Array).size() >= 6:
+		_apply_online_lives(lives as Array)
+	_online_apply_fleet_to_seat(opp_local, fl)
+	_opponent_levels[opp_local] = clampi(int(fl.get("level", 1)), 1, BOARD_CAP.size())
+	opponent = opp_local
+	enemies = _online_units_from(fl.get("units", []))
+	_online_round_hp_before = int(_life[0])
+	_on_battle()
+
+
+func _apply_online_lives(host_lives: Array) -> void:
+	var mapped: Array = ONLINE_MATCH.map_host_lives(host_lives, _online_my_slot)
+	for i in _life.size():
+		_life[i] = int(mapped[i]) if i < mapped.size() else 0
+		if i < _seats.size():
+			_seats[i].hp = _life[i]
+	_hud.queue_redraw()
+	_field.queue_redraw()
+
+
+func _online_guest_after_battle(_skipped: bool) -> void:
+	_online_waiting_next = true
+	_online_awaiting_battle = false
+	var dmg := maxi(0, _online_round_hp_before - int(_life[0]))
+	_online_send({"t": "RESULT", "round": _round, "slot": _online_my_slot, "damage": dmg})
+	_online_send({"t": "ROUND_DONE", "round": _round, "slot": _online_my_slot})
+	_online_show_wait("本轮结算已提交，等待房主同步下一回合…")
+	if not _online_pending_start.is_empty():
+		var d := _online_pending_start
+		_online_pending_start = {}
+		_online_apply_round_start.call_deferred(d)
+
+
+func _online_apply_round_start(d: Dictionary) -> void:
+	if _match_ended or not _online_active:
+		return
+	_online_started_once = true
+	var lives: Variant = d.get("lives", [])
+	if typeof(lives) == TYPE_ARRAY and (lives as Array).size() >= 6:
+		_apply_online_lives(lives as Array)
+	if int(_life[0]) <= 0:
+		_online_guest_go_over(false)
+		return
+	_hide_online_wait()
+	_online_waiting_next = false
+	_online_pending_start = {}
+	var next_round := int(d.get("round", _round + 1))
+	_online_begin_guest_round(next_round, float(d.get("prep", PREP_TIME)))
+
+
+func _online_begin_guest_round(next_round: int, prep_seconds: float) -> void:
+	_round = next_round
+	time_left = minf(PREP_TIME, maxf(5.0, prep_seconds))
+	_energy += energy_income(next_round)
+	_seats[0].coins = _energy
+	EveUiAudio.play("economy.income")
+	if not _start_prep():
+		return
+	_kept_offers = shop_locked
+	shop_locked = false
+	if not _kept_offers and not _refresh_shop():
+		return
+	_refresh_all()
+	_resume()
+
+
+func _online_guest_go_over(won: bool) -> void:
+	if _match_ended:
+		return
+	_match_ended = true
+	_online_send({"t": "BYE", "slot": _online_my_slot})
+	CONTEXT.won = won
+	_score.fade_out_music(.25)
+	await get_tree().create_timer(.15).timeout
+	if is_inside_tree():
+		get_tree().change_scene_to_file("res://scenes/starchess/sc_over.tscn")

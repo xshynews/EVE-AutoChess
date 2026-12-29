@@ -525,6 +525,7 @@ void fragment() {
 		var btn := Button.new()
 		btn.name = id
 		btn.accessibility_name = label
+		btn.set_meta(&"hover_label", label)
 		btn.focus_mode = FOCUS_NONE
 		btn.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 		btn.flat = true
@@ -725,6 +726,7 @@ void fragment() {
 		deploy.visible = _host != null and _source != null and _source.in_hand and not _battle.fighting
 		if deploy.visible:
 			deploy.accessibility_name = "合流" if _source.merge else "上阵"
+			deploy.set_meta(&"hover_label", deploy.accessibility_name)
 			deploy.tooltip_text = deploy.accessibility_name
 			deploy.queue_redraw()
 		preview_delta = projection.duplicate(true)

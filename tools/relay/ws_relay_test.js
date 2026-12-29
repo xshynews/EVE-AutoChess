@@ -147,6 +147,34 @@ function check(name, cond, extra = '') {
   check('⑤ 广播到两个加入者', b1.type === 6 && b2.type === 6 && b2.from === 1,
     `g1=${JSON.stringify(b1)} g2=${JSON.stringify(b2)}`);
 
+  // ⑤b 六席扩容：房主 + 5 名加入者 = 6 人；第 6 名加入者必须被拒绝
+  const extraGuests = [];
+  for (let k = 3; k <= 5; k++) {
+    const g = await connect();
+    send(g, Buffer.concat([Buffer.from([2]), codeBuf]));
+    const w = await next(g);
+    check(`⑤b 第${k}名加入者拿到 id=${w.target}`, w.type === 3 && w.target === k + 1, JSON.stringify(w));
+    const pj = await next(host);
+    check(`⑤b 房主收到 PEER_JOINED(${w.target})`, pj.type === 4 && pj.target === k + 1, JSON.stringify(pj));
+    extraGuests.push(g);
+  }
+  const g6 = await connect();
+  send(g6, Buffer.concat([Buffer.from([2]), codeBuf]));
+  const full = await next(g6);
+  check('⑤b 第7名连接（第6名加入者）被拒绝：房间满了', full.type === 7 && full.len > 1, JSON.stringify(full));
+  try { g6.sock.destroy(); } catch (e) {}
+  // 广播也能到达全部 5 名加入者（验证不是只给前 2 个发）
+  for (const g of extraGuests) { /* 清掉可能残留的帧 */ while (g.frames.length) g.frames.shift(); }
+  while (g1.frames.length) g1.frames.shift();
+  while (g2.frames.length) g2.frames.shift();
+  send(host, Buffer.concat([Buffer.from([6, 0, 1]), Buffer.from('broadcast-six')]));
+  let allSix = true;
+  for (const g of [g1, g2, ...extraGuests]) {
+    const fr = await next(g);
+    if (!(fr.type === 6 && fr.from === 1)) allSix = false;
+  }
+  check('⑤b 房主广播到达全部 5 名加入者', allSix);
+
   // ⑥ 加入者断开
   // 用 close 帧断开（浏览器关标签页就是这个行为），比 RST 更接近真实
   send(g2, Buffer.from([0x03, 0xe8]), 0x8);

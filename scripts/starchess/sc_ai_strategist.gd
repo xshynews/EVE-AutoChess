@@ -3,8 +3,8 @@ extends RefCounted
 ## A seat owns all AI state. Use the match's seat, print ledger and seeded RNG.
 ## After income, on_round_start and on_prep_start, call take_turn once, then
 ## prepare_combat as usual. For the scene's existing opponent wallets and
-## scheduled promotions, replace _recruit_ai + ai_level_up_draft with
-## AI.prepare_enemy(s, tier, _match, rng).
+## the same paid upgrade_commander path as the human player,
+## AI.prepare_enemy(s, _match, rng).
 const MATCH_SYSTEMS := preload("res://scripts/starchess/sc_match_systems.gd")
 const CMDS_KITS := preload("res://scripts/starchess/sc_commander_kits.gd")
 const KEYWORD_ENGINE := preload("res://scripts/starchess/sc_keyword_engine.gd")
@@ -13,11 +13,19 @@ const EQUIPMENT := preload("res://scripts/data/sc_equip_table.gd")
 const SUPPORT_FX := preload("res://scripts/starchess/sc_support_effects.gd")
 
 const SHOP_SLOTS := 4
-const INCOME := 6
-const ENERGY_CAP := 30
 const PROMOTE_BY := [2, 4, 6, 9, 12]
 const MAX_SHOP_ACTIONS := 64
 const MAX_HAND_ACTIONS := 96
+## 与玩家 45 秒备战可操作数相当：每回合改变盘面的动作总数上限（买/刷/升/上阵/打牌）。
+const MAX_TURN_ACTIONS := 10
+
+
+static func _budget_left(stats: Dictionary) -> bool:
+	return int(stats.get("actions", 0)) < MAX_TURN_ACTIONS
+
+
+static func _spend_action(stats: Dictionary) -> void:
+	stats["actions"] = int(stats.get("actions", 0)) + 1
 
 # T2 names use the base print ID. Off-empire weights are deliberate. In the
 # live engine Kestrel buys rolls, while Rupture and Maelstrom supply cores.
@@ -259,9 +267,8 @@ static func _select_reward(request: Dictionary, rng: RandomNumberGenerator,
 static func _sell(s: Dictionary, systems: MATCH_SYSTEMS, index: int, hand: bool,
 		rng: RandomNumberGenerator, stats: Dictionary) -> bool:
 	var card: Dictionary = s.hand[index] if hand else s.units[index]
-	if s.coins >= ENERGY_CAP or systems.salvage(s, index, hand, rng) <= 0:
+	if systems.salvage(s, index, hand, rng) <= 0:
 		return false
-	s.coins = mini(ENERGY_CAP, s.coins)
 	if not hand:
 		KEYWORD_ENGINE.on_board_salvage(s, card, rng)
 	stats.salvaged = int(stats.get("salvaged", 0)) + 1
@@ -306,7 +313,7 @@ static func _deploy_hand(s: Dictionary, systems: MATCH_SYSTEMS, rng: RandomNumbe
 		return
 	# Deploy listeners before entries and merges. A merge may draw more cards.
 	for action in MAX_HAND_ACTIONS:
-		if s.hand.is_empty():
+		if s.hand.is_empty() or not _budget_left(stats):
 			return
 		var view := _scout(s)
 		var full: bool = s.units.size() >= systems.board_capacity(s)
@@ -339,6 +346,7 @@ static func _deploy_hand(s: Dictionary, systems: MATCH_SYSTEMS, rng: RandomNumbe
 		if choice < 0:
 			if not _sell(s, systems, 0, true, rng, stats):
 				return
+			_spend_action(stats)
 			continue
 		var same: int = view.ids.get(s.hand[choice].id, -1)
 		if full and same < 0:
@@ -349,6 +357,7 @@ static func _deploy_hand(s: Dictionary, systems: MATCH_SYSTEMS, rng: RandomNumbe
 		if not _place(s, systems, choice, same, rng):
 			s.ai_guard_hit = true
 			return
+		_spend_action(stats)
 		if same >= 0:
 			stats.get_or_add("merged", []).append(played_id)
 	if not s.hand.is_empty():
@@ -375,13 +384,13 @@ static func _shop(s: Dictionary, systems: MATCH_SYSTEMS, rng: RandomNumberGenera
 	if s.get("deploy_locked", false):
 		return
 	for action in MAX_SHOP_ACTIONS:
-		if s.ai_guard_hit:
+		if s.ai_guard_hit or not _budget_left(stats):
 			return
 		var view := _scout(s)
 		var cost := systems.upgrade_cost(s) if paid_levels else -1
 		var remaining := int(PROMOTE_BY[s.level - 1]) - int(s.round) if cost >= 0 else 0
 		var critical: bool = s.hp <= 12 + floori(s.round / 4.0)
-		var reserve := maxi(0, cost - maxi(remaining, 0) * INCOME) if not critical else 0
+		var reserve := maxi(0, cost - maxi(remaining, 0) * systems.energy_income(s.round + 1)) if not critical else 0
 		var best := -1
 		var index := -1
 		var hold := false
@@ -413,6 +422,7 @@ static func _shop(s: Dictionary, systems: MATCH_SYSTEMS, rng: RandomNumberGenera
 			if not systems.upgrade_commander(s, rng):
 				return
 			stats.upgrades += 1
+			_spend_action(stats)
 			_draft(s, systems, rng, stats)
 			_deploy_hand(s, systems, rng, stats)
 			stats.tactics += play_tactics(s, systems, rng, true, stats)
@@ -432,12 +442,14 @@ static func _shop(s: Dictionary, systems: MATCH_SYSTEMS, rng: RandomNumberGenera
 			if not systems.reroll_shop(s, SHOP_SLOTS, rng):
 				return
 			stats.rerolls += 1
+			_spend_action(stats)
 			continue
 		if index < 0 or (best < 46 and s.units.size() >= 3 and not critical):
 			return
 		if not systems.buy_ship(s, index, rng):
 			return
 		stats.bought += 1
+		_spend_action(stats)
 		_deploy_hand(s, systems, rng, stats)
 	s.ai_guard_hit = true
 
@@ -452,19 +464,18 @@ static func _fit_board(s: Dictionary, systems: MATCH_SYSTEMS, stats: Dictionary)
 
 ## The scene credits AI wallets inside the auction only. Fill in the normal
 ## round income here without paying a second time after an auction or preview.
-static func prepare_enemy(s: Dictionary, tier: int, systems: MATCH_SYSTEMS,
+static func prepare_enemy(s: Dictionary, systems: MATCH_SYSTEMS,
 		rng: RandomNumberGenerator) -> Dictionary:
 	if s.round > 1 and s.get("ai_round", 0) < s.round and s.get("auction_reward_round", 0) != s.round \
-			and s.hp > 0 and not s.get("eliminated", false) and s.coins < ENERGY_CAP:
-		s.coins = mini(ENERGY_CAP, s.coins + INCOME)
-	return take_turn(s, systems, rng, tier)
+			and s.hp > 0 and not s.get("eliminated", false):
+		s.coins += systems.energy_income(s.round)
+	return take_turn(s, systems, rng)
 
 
-## With scheduled_tier=0, buy promotions with the same wallet as the player.
+## Buy promotions with the same wallet, XP and cost curve as the player.
 ## The caller can supply a freshly rolled shop. Otherwise open a new one,
 ## except for a shop explicitly carried over by locking it last turn.
-static func take_turn(s: Dictionary, systems: MATCH_SYSTEMS, rng: RandomNumberGenerator,
-		scheduled_tier: int = 0) -> Dictionary:
+static func take_turn(s: Dictionary, systems: MATCH_SYSTEMS, rng: RandomNumberGenerator) -> Dictionary:
 	var stats := {"bought":0, "upgrades":0, "drafts":0, "refreshed":0, "rerolls":0,
 		"salvaged":0, "tactics":0, "forged":0, "mounted":0, "unmounted":0, "guard_hit":false}
 	if s.get("eliminated", false) or s.hp <= 0 or s.get("ai_round", 0) >= s.round:
@@ -478,8 +489,6 @@ static func take_turn(s: Dictionary, systems: MATCH_SYSTEMS, rng: RandomNumberGe
 	var previous_rng: RandomNumberGenerator = systems.get("support_rng")
 	if previous_rng != null:
 		systems.set("support_rng", rng)
-	if scheduled_tier > 0:
-		stats.upgrades = systems.on_level_up(s, scheduled_tier, rng)
 	var locked: bool = s.get("shop_locked", false)
 	s.shop_locked = false
 	if not s.has("offers") or (not locked and is_same(s.offers, s.get("ai_old_offers"))):
@@ -487,7 +496,7 @@ static func take_turn(s: Dictionary, systems: MATCH_SYSTEMS, rng: RandomNumberGe
 	_draft(s, systems, rng, stats)
 	_deploy_hand(s, systems, rng, stats)
 	stats.tactics += play_tactics(s, systems, rng, true, stats)
-	_shop(s, systems, rng, stats, scheduled_tier == 0)
+	_shop(s, systems, rng, stats, true)
 	_fit_board(s, systems, stats)
 	# Coercer and Algos care who is wearing the most items. Resolve tactics
 	# with gear in place, and re-evaluate for newly drawn ships and equipment.
@@ -926,7 +935,7 @@ static func play_tactics(s: Dictionary, systems: MATCH_SYSTEMS, rng: RandomNumbe
 	var blocked := PackedByteArray()
 	blocked.resize(tactics.size())
 	# 每步重新读手牌，避免先前的消耗、抽牌、入场改变索引或目标。失败的牌留待下次。
-	while not tactics.is_empty():
+	while not tactics.is_empty() and _budget_left(stats):
 		# Support rules can upgrade, split or reroute newly granted tokens.
 		if systems.has_method("_support_event") and not s.get("supports", []).is_empty():
 			systems.call("_support_event", s, "sync", {}, rng)
@@ -970,6 +979,7 @@ static func play_tactics(s: Dictionary, systems: MATCH_SYSTEMS, rng: RandomNumbe
 			blocked[idx] = 1
 			continue
 		played += 1
+		_spend_action(stats)
 		# 六级女皇的封爵会随次数增长并再发诏书，保留连发奖励到下回合。
 		if card.id == "edict" and s.level >= 6: s.ai_edict_round = s.round
 		if s.hand.size() > hand: _deploy_hand(s, systems, rng, stats)

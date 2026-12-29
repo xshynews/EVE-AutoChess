@@ -30,9 +30,9 @@ extends Node
 
 ## 房主在每条连接上的固定 id（与 ENet 约定一致，会话层依赖它）
 const SERVER_ID := 1
-const MAX_CLIENTS := 4
+const MAX_CLIENTS := 5   ## 加入者上限：房主 1 + 加入者 5 = 6 席（星舰万象棋 6 人；斗地主只用 3 席）
 const CONNECT_TIMEOUT_MS := 15000
-const MAX_WIRE_BYTES := 64 * 1024
+const MAX_WIRE_BYTES := 256 * 1024  ## 联机阵容快照二进制序列化可能超过 64KB，放宽到 256KB
 
 ## ── 帧类型 ──（服务端一一对应，改这里必须同步改 js）
 const T_HELLO_HOST := 1   ## 客户端→服务端：我是房主，房间码在负载里

@@ -408,6 +408,11 @@ func _build_banks() -> void:
 	if _mus_bank.has("border"):
 		_mus_bank["battle"] = _mus_bank["border"]
 	_mus_bank.merge(_scan_dir(DIR_MUS, _mus_bank))
+	# 2026-12-29：主菜单换回旧版 BGM（music/menu_01.ogg，乌鸦Producer 旧编曲）。
+	# suite/ 的新版 menu 只用于阶段配乐体系，不再作为主菜单曲目（键 "menu" 全工程仅主菜单使用）。
+	var legacy_menu := _load_stream(DIR_MUS + "menu_01.ogg")
+	if legacy_menu != null:
+		_mus_bank["menu"] = [legacy_menu]
 	if _music_only:
 		return
 	_sfx_bank = _scan_dir(DIR_SFX)

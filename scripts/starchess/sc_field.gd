@@ -148,6 +148,7 @@ func _ready() -> void:
 	arena.add_child(_visual_holder)
 	arena.get_node("UnitOverlay").layer = -1
 	skip = button("Skip", Rect2(1792, 985, 80, 60), "跳过战斗", game.finish_battle)
+	skip.set_meta(&"hover_label", "跳过战斗")
 	# Legacy UI probes still read this button and its caption.
 	speed = Button.new()
 	speed.name = &"Speed"

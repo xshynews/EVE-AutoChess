@@ -4,6 +4,8 @@ const CONTEXT := preload("res://scripts/starchess/sc_context.gd")
 const KITS := preload("res://scripts/starchess/sc_commander_kits.gd")
 const STAGE_3D := preload("res://scripts/starchess/sc_commander_stage.gd")
 const HARDWARE := preload("res://scripts/starchess/sc_hardware_icons.gd")
+const ACCOUNT := preload("res://scripts/starchess/sc_account_panel.gd")
+const MP := preload("res://scripts/starchess/sc_multiplayer_panel.gd")
 const CODEX_SCRIPT := "res://scripts/starchess/sc_codex.gd"
 const CODEX_SCENE := "res://scenes/starchess/sc_codex.tscn"
 const PICK_SECONDS := 60.0
@@ -14,7 +16,10 @@ const CHOICE_STAGGER := .028
 const INDEX_RAIL := Rect2(96, 893, 1424, 112)
 const PORTRAIT_WIDTH := 66.
 const RAIL_GAP := 8.
-const LAUNCH_PLATE := Rect2(1552, 922, 260, 62)
+const LAUNCH_PLATE := Rect2(1552, 922, 260, 62) # 开始游戏保持在右下原位（⛔ 不要再动）
+## 右侧竖排两个大按钮（2026-12-29）：上「注册账号」，下「联机大厅」，位于红框区域（右对齐开始按钮右缘）。
+const ACCOUNT_PLATE := Rect2(1600, 552, 212, 84)
+const MULTIPLAYER_PLATE := Rect2(1600, 648, 212, 84)
 const MENU_PLATE := Rect2(1500, 166, 100, 38)
 const CODEX_PLATE := Rect2(1612, 166, 100, 38)
 const SETTINGS_PLATE := Rect2(1724, 166, 100, 38)
@@ -137,6 +142,11 @@ var _time_left := PICK_SECONDS
 var _choices: Array[Button] = []
 var _faces: Array[TextureRect] = []
 var _go: Button
+var _account
+var _account_button: Button
+var _mp
+var _mp_button: Button
+var _reopen_mp_after_login := false
 var _back: Button
 var _codex_button: Button
 var _settings_button: Button
@@ -161,6 +171,16 @@ func _ready() -> void:
 	_ensure_lobby_fonts()
 	_settings = SettingsMenu.new(EveAudio.for_music(self, "draft"))
 	add_child(_settings)
+	_account = ACCOUNT.new()
+	add_child(_account)
+	_account.changed.connect(_on_account_changed)
+	_account.closed.connect(_on_account_panel_closed)
+	_mp = MP.new()
+	add_child(_mp)
+	_mp.closed.connect(_on_mp_closed)
+	_mp.session_changed.connect(_on_account_changed)
+	_mp.request_login.connect(_on_mp_request_login)
+	_mp.match_started.connect(_on_mp_match_started)
 	_stage_3d = STAGE_3D.new()
 	_stage_3d.name = "CommanderStage3D"
 	_stage_3d.show_behind_parent = true
@@ -213,16 +233,165 @@ func _ready() -> void:
 	_go = button("Start", LAUNCH_PLATE, "进入对局", _enter_battle, "", ICE_STEEL)
 	_go.disabled = true
 	_go.modulate.a = 0.
+	_account_button = _portal_button("Account", ACCOUNT_PLATE, "注册账号", "注册账号 / 登录与账号资料", _open_account, false)
+	_mp_button = _portal_button("Multiplayer", MULTIPLAYER_PLATE, "联机大厅", "联机大厅", _open_multiplayer, true)
 	_back = button("MainMenu", MENU_PLATE, "返回主菜单", _settings.back_to_menu, "", ICE_STEEL)
 	_codex_button = button("Codex", CODEX_PLATE, "图鉴", _open_codex, "", ICE_STEEL)
 	_settings_button = button("Settings", SETTINGS_PLATE, "设置  [Esc]", _settings.toggle, "", ICE_WHITE)
 	_settings_button.set_meta(&"lobby_settings", true)
 	resized.connect(_layout)
 	_layout()
+	_sync_account_button()
+
+
+func _portal_button(id: String, rect: Rect2, label: String, description: String, action: Callable, primary := false) -> Button:
+	var b := Button.new()
+	b.name = id
+	b.text = label
+	b.accessibility_name = description
+	b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	b.focus_mode = Control.FOCUS_ALL
+	b.position = rect.position
+	b.size = rect.size
+	if _lob_display != null:
+		b.add_theme_font_override("font", _lob_display)
+	FONT.fs(b, 28)
+	b.add_theme_constant_override("outline_size", 0)
+	var ink := ICE_WHITE if primary else Color("f4e7cd")
+	b.add_theme_color_override("font_color", ink)
+	b.add_theme_color_override("font_focus_color", ink)
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.add_theme_color_override("font_pressed_color", Color.WHITE)
+	b.add_theme_color_override("font_hover_pressed_color", Color.WHITE)
+	for state in ["normal", "hover", "pressed", "focus"]:
+		b.add_theme_stylebox_override(state, _portal_style(primary, state))
+	var stripe := ColorRect.new()
+	stripe.color = Color("68b5d6") if primary else Color("c9a96a")
+	stripe.position = Vector2.ZERO
+	stripe.size = Vector2(rect.size.x, 2.)
+	stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(stripe)
+	b.pressed.connect(action)
+	add_child(b)
+	return b
+
+
+func _portal_style(primary: bool, state: String) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.set_corner_radius_all(3)
+	sb.set_border_width_all(1)
+	sb.content_margin_left = 16.
+	sb.content_margin_right = 16.
+	sb.content_margin_top = 10.
+	sb.content_margin_bottom = 8.
+	var hot := state == "hover" or state == "focus"
+	var down := state == "pressed"
+	if primary:
+		sb.bg_color = Color(0.07, 0.21, 0.28, 0.94) if not hot else Color(0.10, 0.30, 0.39, 0.97)
+		if down:
+			sb.bg_color = Color(0.04, 0.15, 0.21, 0.96)
+		sb.border_color = Color("9fdcf2") if not hot else Color("e6f7ff")
+	else:
+		sb.bg_color = Color(0.035, 0.075, 0.115, 0.92) if not hot else Color(0.08, 0.155, 0.215, 0.95)
+		if down:
+			sb.bg_color = Color(0.025, 0.06, 0.095, 0.95)
+		sb.border_color = Color(0.74, 0.63, 0.43, 0.88) if not hot else Color("f4e7cd")
+	return sb
+
+
+func _open_account() -> void:
+	if _launching or _settings.visible or _account == null:
+		return
+	if _mp != null and _mp.visible:
+		return
+	_reopen_mp_after_login = false
+	_account.open_panel()
+
+
+func _open_multiplayer() -> void:
+	if _launching or _settings.visible or _account.visible or _mp == null:
+		return
+	_mp.open_panel()
+
+
+func _on_mp_closed() -> void:
+	queue_redraw()
+
+
+func _on_mp_match_started(room: Dictionary) -> void:
+	if _launching or room.is_empty() or not bool(room.get("started", false)):
+		return
+	if not ACCOUNT.is_logged_in():
+		return
+	var members: Array = room.get("members", []) as Array if typeof(room.get("members", [])) == TYPE_ARRAY else []
+	var uid := str(CONTEXT.account_user.get("id", ""))
+	var my_slot := -1
+	for i in members.size():
+		if typeof(members[i]) == TYPE_DICTIONARY and str((members[i] as Dictionary).get("user_id", "")) == uid:
+			my_slot = i
+			break
+	if my_slot < 0:
+		return
+	_launching = true
+	CONTEXT.online_mode = true
+	CONTEXT.online_role = "host" if my_slot == 0 else "guest"
+	CONTEXT.online_slot = my_slot
+	CONTEXT.online_room_code = str(room.get("code", ""))
+	CONTEXT.online_room_mode = str(room.get("mode", "casual"))
+	CONTEXT.online_ai_fill = bool(room.get("ai_fill", true))
+	CONTEXT.online_members = members.duplicate(true)
+	CONTEXT.online_user_id = uid
+	var rank: Dictionary = CONTEXT.account_user.get("rank", {}) as Dictionary if typeof(CONTEXT.account_user.get("rank", {})) == TYPE_DICTIONARY else {}
+	CONTEXT.online_rank_label = str(rank.get("label", ""))
+	CONTEXT.player_picks = []
+	var sd := int(room.get("created_at", 0)) % 2000000011
+	CONTEXT.seed_value = 20261101 + sd if sd > 0 else 20261101 + int(room.get("started_at", 0)) % 2000000011
+	_mp.close_for_match()
+	EveUiAudio.play("menu.start")
+	CONTEXT.transition(self, CONTEXT.BATTLE, 0.3)
+
+
+func _on_mp_request_login() -> void:
+	_reopen_mp_after_login = true
+	if _mp != null and _mp.visible:
+		_mp.close()
+	if not _launching and not _settings.visible and not _account.visible:
+		_account.open_panel()
+
+
+func _on_account_panel_closed() -> void:
+	var reopen := _reopen_mp_after_login
+	_reopen_mp_after_login = false
+	if reopen and ACCOUNT.is_logged_in() and not _launching and not _settings.visible:
+		if _mp != null and not _mp.visible:
+			_mp.open_panel()
+			return
+	_on_account_closed()
+
+
+func _on_account_changed() -> void:
+	_sync_account_button()
+	if _mp != null:
+		_mp.on_account_changed()
+	queue_redraw()
+
+
+func _on_account_closed() -> void:
+	queue_redraw()
+
+
+func _sync_account_button() -> void:
+	if _account_button == null:
+		return
+	var state := "未登录"
+	if ACCOUNT.is_logged_in():
+		state = "已登录 · %s" % str(CONTEXT.account_user.get("display_id", ""))
+	_account_button.accessibility_name = "注册账号（%s）" % state
+	_account_button.tooltip_text = "注册账号 / 账号资料（%s）" % state
 
 
 func _open_codex() -> void:
-	if _launching or _settings.visible:
+	if _launching or _settings.visible or (_account != null and _account.visible) or (_mp != null and _mp.visible):
 		return
 	if not ResourceLoader.exists(CODEX_SCENE):
 		push_warning("Missing codex scene: " + CODEX_SCENE)
@@ -257,6 +426,10 @@ func _layout() -> void:
 	_stage_3d.size = size
 	_veil.position = origin + VEIL_BOUNDS.position
 	_go.position = origin + LAUNCH_PLATE.position
+	_account_button.position = origin + ACCOUNT_PLATE.position
+	_account_button.size = ACCOUNT_PLATE.size
+	_mp_button.position = origin + MULTIPLAYER_PLATE.position
+	_mp_button.size = MULTIPLAYER_PLATE.size
 	_back.position = origin + MENU_PLATE.position
 	_codex_button.position = origin + CODEX_PLATE.position
 	_settings_button.position = origin + SETTINGS_PLATE.position
@@ -281,13 +454,23 @@ func _faction_cold(idx: int) -> Color:
 
 
 func _input(event: InputEvent) -> void:
+	if _account != null and _account.visible:
+		if SettingsMenu.is_cancel(event):
+			get_viewport().set_input_as_handled()
+			_account.close()
+		return
+	if _mp != null and _mp.visible:
+		if SettingsMenu.is_cancel(event):
+			get_viewport().set_input_as_handled()
+			_mp.close()
+		return
 	if not _launching and SettingsMenu.is_cancel(event):
 		get_viewport().set_input_as_handled()
 		_settings.toggle()
 
 
 func _process(delta: float) -> void:
-	if _settings.visible:
+	if _settings.visible or (_account != null and _account.visible) or (_mp != null and _mp.visible):
 		return
 	if _launching:
 		_launch_age = minf(LAUNCH_TIME, _launch_age + delta)
@@ -345,6 +528,10 @@ func _select(idx: int) -> void:
 
 func _on_pick(idx: int) -> void:
 	if _launching or idx < 0 or idx >= _roster.size():
+		return
+	if _account != null and _account.visible:
+		return
+	if _mp != null and _mp.visible:
 		return
 	_picked[0] = idx
 	_sweeps[idx] = 0.
@@ -660,7 +847,9 @@ func _ai_pick(idx: int) -> void:
 
 
 func _enter_battle() -> void:
-	if _launching:
+	if _launching or (_account != null and _account.visible):
+		return
+	if _mp != null and _mp.visible:
 		return
 	_launching = true
 	mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED

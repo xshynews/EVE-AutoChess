@@ -3,11 +3,19 @@ extends Control
 ## The portrait reports kit state. Only a played protocol opens the chooser.
 signal protocol_requested(card: Dictionary, branch_id: String)
 signal selector_opened()
+signal selector_changed(open: bool)
+signal upgrade_requested()
 
-const HUD := Rect2(28, 910, 276, 134)
+const HUD := Rect2(28, 918, 208, 126)
 const STANDALONE := HUD
 const PROTOCOLS := Rect2(356, 134, 1208, 408)
-const VISOR_BOX := Rect2(4, 13, 92, 108)
+const PORTRAIT_CENTER := Vector2(62, 54)
+const PORTRAIT_RADIUS := 52.0
+const VISOR_BOX := Rect2(10, 2, 104, 104)
+const UPGRADE_RECT := Rect2(-6, -52, 184, 44)
+const XP_PLATE_RECT := Rect2(16, 96, 92, 24)
+const RESOURCE_HIT_RECT := Rect2(124, 22, 70, 40)
+const SECRET_HIT_RECT := Rect2(124, 66, 80, 48)
 const INK := Color("eef5fa")
 const STEEL := Color("8fa5b6")
 const ICE := Color("68b5d6")
@@ -51,6 +59,17 @@ var _step := BOOT.size() - 1
 var _visor: Control
 var _promotion: LEVEL_FX.CommanderPulse
 var _cap_delta := 0
+var _upgrade_button: Button
+var _upgrade_offer: Dictionary = {}
+var _upgrade_ready := false
+var _upgrade_tween: Tween
+var _upgrade_time := 0.0
+var _upgrade_pop := 0.0
+var _xp_plate: Control
+var _ring_layer: Control
+var _resource_hit: Control
+var _secret_hit: Control
+var _backdrop: GradientTexture2D
 
 
 func _init() -> void:
@@ -64,11 +83,29 @@ func _init() -> void:
 	_body.base_font = REGULAR
 	_body.opentype_features = {"tnum": 1}
 	_body.spacing_bottom = 3
+	_backdrop = GradientTexture2D.new()
+	_backdrop.width = 256
+	_backdrop.height = 256
+	_backdrop.fill = GradientTexture2D.FILL_RADIAL
+	_backdrop.fill_from = Vector2(.5, .5)
+	_backdrop.fill_to = Vector2(1., .5)
+	var bg_fade := Gradient.new()
+	bg_fade.offsets = PackedFloat32Array([0., .46, .76, 1.])
+	bg_fade.colors = PackedColorArray([Color(DARK, .78), Color(DARK, .56), Color(DARK, .22), Color(DARK, 0.)])
+	_backdrop.gradient = bg_fade
 	_visor = VISOR_3D.new()
 	_visor.name = "CommanderVisor3D"
 	_visor.position = VISOR_BOX.position
 	_visor.size = VISOR_BOX.size
+	_visor.set_circle_mode(true)
 	add_child(_visor)
+	_ring_layer = Control.new()
+	_ring_layer.name = "PortraitRing"
+	_ring_layer.position = Vector2.ZERO
+	_ring_layer.size = size
+	_ring_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ring_layer.draw.connect(_draw_ring_layer)
+	add_child(_ring_layer)
 	_popup = Control.new()
 	_popup.name = "SelectorPanel"
 	_popup.show_behind_parent = true
@@ -82,9 +119,13 @@ func _init() -> void:
 	_make_veil()
 	_close = _button(_popup, "Close", Rect2(0, 0, 94, 34), set_selector_open.bind(false))
 	_close.accessibility_name = "取消协议选择"
+	_close.set_meta(&"hover_label", "取消")
 	for i in 5:
 		_buttons.append(_button(_popup, "Branch%d" % i,
 				Rect2(i * 244, 46, 232, 362), _choose.bind(i)))
+	_make_upgrade_button()
+	_make_xp_plate()
+	_make_stat_hits()
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_process(true)
 	_refresh()
@@ -137,6 +178,422 @@ func _button(host: Control, key: String, box: Rect2, action: Callable) -> BaseBu
 	if key != "Close":
 		_plates[button] = mount_plate(button, false)
 	return button
+
+
+# 可升级提示牌：挂在 HUD 上沿外侧，仅在可升级时由 sc_battle 打开。
+func _make_upgrade_button() -> void:
+	var b := Button.new()
+	b.name = "UpgradePrompt"
+	b.text = ""
+	b.flat = true
+	var empty := StyleBoxEmpty.new()
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		b.add_theme_stylebox_override(state, empty)
+	b.position = UPGRADE_RECT.position
+	b.size = UPGRADE_RECT.size
+	b.pivot_offset = Vector2(UPGRADE_RECT.size.x * .5, UPGRADE_RECT.size.y)
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.accessibility_name = "升级商店"
+	b.set_meta(&"hover_label", "升级商店")
+	b.set_meta(&"hover_place", "above")
+	b.pressed.connect(func() -> void: upgrade_requested.emit())
+	b.mouse_entered.connect(func() -> void: b.queue_redraw())
+	b.mouse_exited.connect(func() -> void: b.queue_redraw())
+	b.draw.connect(_draw_upgrade_prompt)
+	add_child(b)
+	b.hide()
+	_upgrade_button = b
+
+
+func set_upgrade_offer(offer: Dictionary) -> void:
+	if offer == _upgrade_offer:
+		_upgrade_ready = bool(offer.get("show", false))
+		_sync_upgrade_button()
+		_sync_xp_plate()
+		return
+	_upgrade_offer = offer.duplicate(true)
+	_upgrade_ready = bool(_upgrade_offer.get("show", false))
+	_update_upgrade_copy()
+	_sync_upgrade_button()
+	_sync_xp_plate()
+	queue_redraw()
+
+
+func _update_upgrade_copy() -> void:
+	if _upgrade_button == null:
+		return
+	var level := int(_upgrade_offer.get("level", 1))
+	var next := int(_upgrade_offer.get("next", mini(level + 1, 6)))
+	var cost := int(_upgrade_offer.get("cost", 0))
+	var xp := int(_upgrade_offer.get("xp", 0))
+	var need := int(_upgrade_offer.get("need", 0))
+	var cap := int(_upgrade_offer.get("cap_delta", 0))
+	var text := ""
+	if need <= 0:
+		text = "升级商店  ·  Lv.%d（已满级）\n棋手已达最高等级" % level
+	else:
+		var fee := "免费" if cost <= 0 else "%d 能量" % cost
+		text = "升级商店  ·  Lv.%d → Lv.%d\n升级费用：%s" % [level, next, fee]
+		if xp > 0:
+			text += "（经验抵扣后）"
+		text += "\n升级经验：%d / %d（每回合结束 +1）" % [xp, need]
+		if cap > 0:
+			text += "\n上阵上限 +%d" % cap
+		text += "\n每次升级可免费三选一支援牌"
+	_upgrade_button.tooltip_text = text
+	_upgrade_button.accessibility_name = text.replace("\n", "  ·  ")
+	if _xp_plate != null:
+		_xp_plate.tooltip_text = text
+		_xp_plate.accessibility_name = text.replace("\n", "  ·  ")
+		_xp_plate.queue_redraw()
+
+
+func _sync_upgrade_button() -> void:
+	if _upgrade_button == null:
+		return
+	var show_it := _upgrade_ready and not _locked and not is_selector_open() \
+			and not _state.is_empty() and is_visible_in_tree()
+	if show_it:
+		var was := _upgrade_button.visible and _upgrade_button.modulate.a > .05
+		if _upgrade_tween:
+			_upgrade_tween.kill()
+			_upgrade_tween = null
+		_upgrade_button.visible = true
+		_upgrade_button.disabled = false
+		if not was:
+			_upgrade_pop = 1.
+			_upgrade_time = 0.
+			_upgrade_button.modulate.a = 0.
+			_upgrade_button.scale = Vector2(.92, .92)
+			if is_inside_tree():
+				_upgrade_tween = create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+				_upgrade_tween.tween_property(_upgrade_button, "modulate:a", 1., .16)
+				_upgrade_tween.tween_property(_upgrade_button, "scale", Vector2.ONE, .22)
+			else:
+				_upgrade_button.modulate.a = 1.
+				_upgrade_button.scale = Vector2.ONE
+		_upgrade_button.queue_redraw()
+		return
+	if not _upgrade_button.visible:
+		return
+	if _upgrade_tween:
+		_upgrade_tween.kill()
+		_upgrade_tween = null
+	if is_inside_tree():
+		_upgrade_button.modulate.a = maxf(0., _upgrade_button.modulate.a)
+		_upgrade_tween = create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		_upgrade_tween.tween_property(_upgrade_button, "modulate:a", 0., .12)
+		_upgrade_tween.tween_property(_upgrade_button, "scale", Vector2(.94, .94), .12)
+		_upgrade_tween.chain().tween_callback(_finish_hide_upgrade)
+	else:
+		_finish_hide_upgrade()
+
+
+func _finish_hide_upgrade() -> void:
+	if _upgrade_button == null:
+		return
+	if _upgrade_ready and not _locked and not is_selector_open() \
+			and not _state.is_empty() and is_visible_in_tree():
+		return
+	_upgrade_button.hide()
+	_upgrade_button.modulate.a = 1.
+	_upgrade_button.scale = Vector2.ONE
+
+
+func _draw_upgrade_prompt() -> void:
+	var b := _upgrade_button
+	if b == null:
+		return
+	var face := Rect2(Vector2.ZERO, b.size).grow(-1.)
+	var hot := not b.disabled and (b.is_hovered() or b.has_focus())
+	var heat := 1.0 if hot else 0.0
+	var pulse := .5 + .5 * sin(_upgrade_time * 3.2)
+	var flash := clampf(_upgrade_pop, 0., 1.)
+	var ink := Color("f2d69c").lerp(Color.WHITE, .12 * heat)
+	var fill := .26 + .10 * heat + .06 * flash
+	var border := .66 + .18 * heat + .14 * pulse + .14 * flash
+	SURFACE.holo_glass(b, face, ink, fill, 6., hot or flash > .3, border)
+	# 下方小尖角指向圆形头像（局部 x=68 对应头像圆心 x=62）。
+	b.draw_colored_polygon(PackedVector2Array([Vector2(61., 43.), Vector2(75., 43.), Vector2(68., 50.)]),
+			Color(ink, .86))
+	SC_ICONS.draw_t2(b, Rect2(12., 12., 22., 22.), &"arrow_up", ink)
+	var fs := 17
+	var baseline := roundf(b.size.y * .5 + (_heading.get_ascent(fs) - _heading.get_descent(fs)) * .5)
+	var label := "升级 Lv.%d" % int(_upgrade_offer.get("next", 2))
+	b.draw_string_outline(_heading, Vector2(39., baseline), label, LEFT, -1, fs, 2, Color(DARK, .86))
+	b.draw_string(_heading, Vector2(39., baseline), label, LEFT, -1, fs, INK)
+	var cost := int(_upgrade_offer.get("cost", 0))
+	if cost <= 0:
+		var free_fs := 15
+		var fw := _heading.get_string_size("免费", LEFT, -1, free_fs).x
+		var fx := b.size.x - 12. - fw
+		var fy := roundf(b.size.y * .5 + (_heading.get_ascent(free_fs) - _heading.get_descent(free_fs)) * .5)
+		b.draw_string_outline(_heading, Vector2(fx, fy), "免费", LEFT, -1, free_fs, 2, Color(DARK, .86))
+		b.draw_string(_heading, Vector2(fx, fy), "免费", LEFT, -1, free_fs, ink)
+	else:
+		var num := str(cost)
+		var nw := maxf(16., _heading.get_string_size(num, LEFT, -1, fs).x)
+		var nx := b.size.x - 12. - nw
+		b.draw_string_outline(_heading, Vector2(nx, baseline), num, LEFT, -1, fs, 2, Color(DARK, .86))
+		b.draw_string(_heading, Vector2(nx, baseline), num, LEFT, -1, fs, ink)
+		SC_ICONS.draw_t2(b, Rect2(nx - 23., 13., 20., 20.), &"energy", ink)
+
+func _make_xp_plate() -> void:
+	var plate := Control.new()
+	plate.name = "XpPlate"
+	plate.position = XP_PLATE_RECT.position
+	plate.size = XP_PLATE_RECT.size
+	plate.mouse_filter = Control.MOUSE_FILTER_STOP
+	plate.mouse_default_cursor_shape = Control.CURSOR_HELP
+	plate.tooltip_text = ""
+	plate.set_meta(&"hover_label", "商店等级与经验")
+	plate.set_meta(&"hover_place", "right")
+	plate.draw.connect(_draw_xp_plate)
+	add_child(plate)
+	plate.hide()
+	_xp_plate = plate
+
+
+func _sync_xp_plate() -> void:
+	if _xp_plate == null:
+		return
+	var show_it := not _state.is_empty() and not is_selector_open() and _upgrade_offer.has("level") and is_visible_in_tree()
+	_xp_plate.visible = show_it
+	if show_it:
+		_xp_plate.queue_redraw()
+	if _ring_layer != null:
+		_ring_layer.visible = not _state.is_empty() and not is_selector_open() and is_visible_in_tree()
+		_ring_layer.queue_redraw()
+	var stats_visible := not _state.is_empty() and not is_selector_open() and is_visible_in_tree()
+	if _resource_hit != null:
+		_resource_hit.visible = stats_visible
+		_resource_hit.queue_redraw()
+	if _secret_hit != null:
+		_secret_hit.visible = stats_visible
+		_secret_hit.queue_redraw()
+	queue_redraw()
+
+
+func _make_stat_hits() -> void:
+	_resource_hit = Control.new()
+	_resource_hit.name = "ResourceTip"
+	_resource_hit.position = RESOURCE_HIT_RECT.position
+	_resource_hit.size = RESOURCE_HIT_RECT.size
+	_resource_hit.mouse_filter = Control.MOUSE_FILTER_STOP
+	_resource_hit.mouse_default_cursor_shape = Control.CURSOR_HELP
+	_resource_hit.tooltip_text = ""
+	_resource_hit.set_meta(&"hover_place", "right")
+	_resource_hit.draw.connect(_draw_resource_item)
+	add_child(_resource_hit)
+	_resource_hit.hide()
+	_secret_hit = Control.new()
+	_secret_hit.name = "SecretTip"
+	_secret_hit.position = SECRET_HIT_RECT.position
+	_secret_hit.size = SECRET_HIT_RECT.size
+	_secret_hit.mouse_filter = Control.MOUSE_FILTER_STOP
+	_secret_hit.mouse_default_cursor_shape = Control.CURSOR_HELP
+	_secret_hit.tooltip_text = ""
+	_secret_hit.set_meta(&"hover_place", "right")
+	_secret_hit.draw.connect(_draw_secret_item)
+	add_child(_secret_hit)
+	_secret_hit.hide()
+
+
+# 在子控件画布上画垂直居中单行文字（_text 只画在 HUD 根节点上，不能用于子控件）。
+func _draw_text_on(ctrl: Control, box: Rect2, value: String, px: int, color: Color,
+		alignment: HorizontalAlignment = RIGHT) -> void:
+	while px > 10 and _heading.get_string_size(value, LEFT, -1, px).x > box.size.x:
+		px -= 1
+	var y := box.get_center().y + (_heading.get_ascent(px) - _heading.get_descent(px)) * .5
+	var at := Vector2(box.position.x, roundf(y))
+	ctrl.draw_string_outline(_heading, at, value, alignment, box.size.x, px, 2, Color(DARK, .88))
+	ctrl.draw_string(_heading, at, value, alignment, box.size.x, px, color)
+
+
+# 圆形头像外圈：金属环 + 顶部起顺时针的商店经验弧（经验弧替代旧等级牌，不再遮挡脸部）。
+func _draw_ring_layer() -> void:
+	var c := PORTRAIT_CENTER
+	var r := PORTRAIT_RADIUS
+	_ring_layer.draw_arc(c, r + 1.5, 0., TAU, 96, Color("08121d", .96), 6., true)
+	_ring_layer.draw_arc(c, r + 1.5, 0., TAU, 96, Color("3d647c", .95), 2.6, true)
+	_ring_layer.draw_arc(c, r - 1.2, 0., TAU, 96, Color(ICE, .26), 1., true)
+	if not _upgrade_offer.is_empty():
+		var need := int(_upgrade_offer.get("need", 0))
+		var xp := int(_upgrade_offer.get("xp", 0))
+		var ratio := 1.0 if need <= 0 else clampf(float(xp) / float(maxi(1, need)), 0., 1.)
+		if ratio > 0.:
+			var arc_ink := TICK if need <= 0 or xp >= need else ICE
+			_ring_layer.draw_arc(c, r + 1.5, -PI * .5, -PI * .5 + TAU * ratio, 96, arc_ink, 3.8, true)
+	# 顶部 12 点钟方向小刻度，标明经验弧起点。
+	_ring_layer.draw_line(c + Vector2(0., -r - 6.), c + Vector2(0., -r - 2.), Color(ICE, .8), 1.5, true)
+	if _upgrade_ready and not _locked and not is_selector_open():
+		var pulse := .42 + .38 * (.5 + .5 * sin(_upgrade_time * 3.2))
+		_ring_layer.draw_arc(c, r + 6., 0., TAU, 96, Color(TICK, pulse), 1.8, true)
+
+
+# 右侧第 1 行：核心资源图标 + 数值（文字说明收进悬浮标签与 tooltip）。
+func _draw_resource_item() -> void:
+	if _state.is_empty():
+		return
+	var id: String = str(_state.get("id", ""))
+	var hive := id == KITS.MOTHERHIVE
+	_resource_hit.draw_colored_polygon(SURFACE.chamfer_path(Rect2(0., 6., 28., 28.), 4.), Color("060d16", .78))
+	var icon_rim := SURFACE.chamfer_path(Rect2(.5, 6.5, 27., 27.), 4.)
+	icon_rim.append(icon_rim[0])
+	_resource_hit.draw_polyline(icon_rim, Color(HUD_RIM, .7), 1.)
+	var icon := Rect2(3., 9., 22., 22.)
+	var value := ""
+	var vcolor := INK
+	if hive:
+		var portrait := EveShipArt.portrait(&"drone_nest")
+		if portrait != null:
+			EveShipArt.draw_portrait(_resource_hit, icon, portrait, Color.WHITE, EveShipArt.used_rect(&"drone_nest"))
+		else:
+			SC_ICONS.draw_t2(_resource_hit, icon, &"hive", ICE)
+		value = str(int(_state.get("hive_level", 0)))
+	elif id == KITS.EMPRESS:
+		SC_ICONS.draw_t3(_resource_hit, icon, &"arrow_up", ICE)
+		value = "+%d" % int(_state.get("boost", 0))
+		vcolor = ICE
+	elif id == KITS.MERCHANT:
+		SC_ICONS.draw_t2(_resource_hit, icon, &"coin", TICK)
+		value = "%d/4" % int(_state.get("investment", 0))
+		vcolor = TICK
+	elif id == KITS.MIMIC:
+		SC_ICONS.draw_t2(_resource_hit, icon, &"coin", TICK)
+		value = str(int(_state.get("active_cost", 0)))
+		vcolor = TICK
+	else:
+		SC_ICONS.draw_t2(_resource_hit, icon, &"protocol", ICE)
+		var honours: Array = _state.get("honours", [])
+		var thresholds: Array = _state.get("thresholds", [])
+		value = "%d/%d" % [honours.size(), thresholds.size()]
+		vcolor = ICE
+	_draw_text_on(_resource_hit, Rect2(32., 0., 44., 40.), value, 20, vcolor, LEFT)
+
+
+# 右侧第 2 行：秘技图标牌（可发牌时金色呼吸）+ 进度 + 微缩三段条。
+func _draw_secret_item() -> void:
+	if _state.is_empty():
+		return
+	var id: String = str(_state.get("id", ""))
+	var hive := id == KITS.MOTHERHIVE
+	var goal := int(_state.get("goal", 0))
+	var progress := int(_state.get("progress", 0))
+	var cards := int(_state.get("cards", 0))
+	var ready := bool(_state.get("secret_ready", false))
+	var chip := Rect2(0., 7., 36., 36.)
+	_secret_hit.draw_colored_polygon(SURFACE.chamfer_path(chip, 5.), Color("081522", .90))
+	var rim_col := Color(STEEL, .38)
+	if ready or cards > 0:
+		var pulse := .55 + .35 * (.5 + .5 * sin(Time.get_ticks_msec() * .004))
+		rim_col = Color(TICK, pulse)
+	var chip_rim := SURFACE.chamfer_path(chip.grow(-.5), 5.)
+	chip_rim.append(chip_rim[0])
+	_secret_hit.draw_polyline(chip_rim, rim_col, 1.2, false)
+	var secret_icon := Rect2(6., 13., 24., 24.)
+	match id:
+		KITS.MOTHERHIVE: SC_ICONS.draw_t2(_secret_hit, secret_icon, &"protocol", INK if ready else STEEL)
+		KITS.COMMAND: SC_ICONS.draw_t2(_secret_hit, secret_icon, &"victory", ICE)
+		KITS.GATE: SC_ICONS.draw_t3(_secret_hit, secret_icon, &"shield", ICE)
+		KITS.MERCHANT, KITS.MIMIC, KITS.WARP: SC_ICONS.draw_t3(_secret_hit, secret_icon, &"skill", ICE)
+		_: SC_ICONS.draw_t3(_secret_hit, secret_icon, &"level", ICE)
+	if cards > 0:
+		_secret_hit.draw_rect(Rect2(21., 3., 20., 15.), Color("1c1505", .95), true)
+		_secret_hit.draw_rect(Rect2(21., 3., 20., 15.), Color(TICK, .65), false, 1.)
+		_draw_text_on(_secret_hit, Rect2(21., 3., 20., 15.), str(cards), 10, TICK, HORIZONTAL_ALIGNMENT_CENTER)
+	if hive:
+		_draw_text_on(_secret_hit, Rect2(40., 2., 40., 28.), "%d/3" % progress, 15, ICE, RIGHT)
+	elif goal > 0:
+		_draw_text_on(_secret_hit, Rect2(40., 2., 40., 28.), "%d/%d" % [progress, goal], 15, ICE, RIGHT)
+	else:
+		_draw_text_on(_secret_hit, Rect2(40., 2., 40., 28.), "完成", 12, STEEL, RIGHT)
+	var thresholds: Array = _state.get("thresholds", [])
+	var honours: Array = _state.get("honours", [])
+	if not hive and thresholds.size() == 1:
+		var ratio := 1.0 if goal <= 0 else clampf(float(progress) / float(maxi(1, goal)), 0., 1.)
+		_secret_hit.draw_colored_polygon(SURFACE.chamfer_path(Rect2(40., 34., 40., 4.), 1.5), Color("233746", .85))
+		if ratio > 0.:
+			_secret_hit.draw_colored_polygon(SURFACE.chamfer_path(Rect2(40., 34., maxf(3., 40. * ratio), 4.), 1.5), ICE)
+		return
+	for i in 3:
+		var reached: bool = (progress > i if hive else (goal == 0 or (i < thresholds.size() and thresholds[i] in honours)))
+		var segment := Rect2(40. + i * 14., 34., 12., 4.)
+		_secret_hit.draw_colored_polygon(SURFACE.chamfer_path(segment, 1.5), ICE if reached else Color("233746", .85))
+
+
+func _update_hud_tooltips() -> void:
+	if _resource_hit == null or _secret_hit == null:
+		return
+	if _state.is_empty():
+		_resource_hit.tooltip_text = ""
+		_secret_hit.tooltip_text = ""
+		return
+	var id: String = str(_state.get("id", ""))
+	var resource_label := "已获秘技"
+	var resource_text := ""
+	var secret_text := ""
+	var goal := int(_state.get("goal", 0))
+	var progress := int(_state.get("progress", 0))
+	if id == KITS.MOTHERHIVE:
+		resource_label = "母巢等级"
+		resource_text = "母巢等级 %d\n每回合自然 +2 级，上轮战斗胜利额外 +4 级；协议、超频等效果可继续加级。" % int(_state.get("hive_level", 0))
+		var branches: Array = _state.get("branches", [])
+		secret_text = "自动升级设施（秘技）\n每 3 回合获得 1 张【协议升级】牌；当前进度 %d/3 回合，满 3 回合发牌后重置。\n可在 %d 个协议中选择 1 个装载。" % [progress, branches.size()]
+	elif id == KITS.EMPRESS:
+		resource_label = "晋升加成"
+		resource_text = "晋升加成 +%d\n当前【王之财富】为随机友舰提供的永久等级加成；本局每次封爵使下次提升多 1 级。" % int(_state.get("boost", 0))
+	elif id == KITS.MERCHANT:
+		resource_label = "投资进度"
+		resource_text = "投资进度 %d / 4\n每次合流或主动使用【小额回报】计数 +1，满 4 次获得一张【小额投资】。" % int(_state.get("investment", 0))
+	elif id == KITS.MIMIC:
+		resource_label = "复制费用"
+		resource_text = "复制费用 %d 能量\n主动施放【复制】消耗的能量；每施放 4 次，费用 +1。" % int(_state.get("active_cost", 0))
+	else:
+		var honours: Array = _state.get("honours", [])
+		var thresholds: Array = _state.get("thresholds", [])
+		resource_text = "已获秘技 %d / %d\n完成对应的秘技任务目标后获得秘技牌。" % [honours.size(), thresholds.size()]
+	if secret_text.is_empty():
+		var secret_name := str(_state.get("secret_name", "秘技"))
+		var secret_desc := str(_state.get("secret_desc", ""))
+		var label := str(_state.get("progress_label", "进度"))
+		if goal > 0:
+			secret_text = "%s（秘技）\n%s\n当前进度：%s %d / %d，达到目标获得秘技牌。" % [secret_name, secret_desc, label, progress, goal]
+		else:
+			secret_text = "%s（秘技）\n%s\n当前进度：%s %d / %d（本局秘技目标已全部完成）。" % [secret_name, secret_desc, label, progress, goal]
+	_resource_hit.tooltip_text = resource_text
+	_resource_hit.accessibility_name = resource_text.replace("\n", "  ·  ")
+	_resource_hit.set_meta(&"hover_label", resource_label)
+	_secret_hit.tooltip_text = secret_text
+	_secret_hit.accessibility_name = secret_text.replace("\n", "  ·  ")
+	_secret_hit.set_meta(&"hover_label", str(_state.get("secret_name", "秘技")))
+
+
+func _draw_xp_plate() -> void:
+	var plate := _xp_plate
+	if plate == null or _upgrade_offer.is_empty():
+		return
+	var level := clampi(int(_upgrade_offer.get("level", _state.get("level", 1))), 1, 6)
+	var need := int(_upgrade_offer.get("need", 0))
+	var xp := int(_upgrade_offer.get("xp", 0))
+	var maxed := need <= 0
+	var label := ("Lv.%d  满级" % level) if maxed else ("Lv.%d  %d/%d" % [level, xp, need])
+	var hot := _upgrade_ready and not _locked and not is_selector_open()
+	var ink := TICK if (maxed or hot) else ICE
+	var face := Rect2(Vector2.ZERO, plate.size).grow(-.5)
+	plate.draw_colored_polygon(SURFACE.chamfer_path(face, 6.), Color("050c14", .93))
+	var rim := SURFACE.chamfer_path(face, 6.)
+	rim.append(rim[0])
+	plate.draw_polyline(rim, Color(ink, .72 if hot else .46), 1., false)
+	var text_w := plate.size.x - (14. if hot else 0.)
+	var fs := 13
+	var baseline := roundf(plate.size.y * .5 + (_heading.get_ascent(fs) - _heading.get_descent(fs)) * .5)
+	plate.draw_string_outline(_heading, Vector2(0., baseline), label, HORIZONTAL_ALIGNMENT_CENTER, text_w, fs, 2, Color(DARK, .88))
+	plate.draw_string(_heading, Vector2(0., baseline), label, HORIZONTAL_ALIGNMENT_CENTER, text_w, fs, TICK if maxed else INK)
+	if hot:
+		var pulse := .58 + .42 * (.5 + .5 * sin(_upgrade_time * 3.2))
+		SC_ICONS.draw_t2(plate, Rect2(plate.size.x - 19., (plate.size.y - 14.) * .5, 14., 14.), &"arrow_up", Color(TICK, pulse))
 
 
 # The selector cards share the scan clock and pointer glint.
@@ -248,6 +705,9 @@ func set_selector_open(open: bool) -> void:
 		_boot()
 	else:
 		_protocol_card = {}
+	_sync_upgrade_button()
+	_sync_xp_plate()
+	selector_changed.emit(open)
 	queue_redraw()
 
 
@@ -264,6 +724,8 @@ func get_occluder_rects() -> Array[Rect2]:
 		return rects
 	var xf := get_global_transform_with_canvas()
 	rects.append(xf * Rect2(Vector2.ZERO, size))
+	if _upgrade_button != null and _upgrade_button.visible:
+		rects.append(xf * _upgrade_button.get_rect())
 	if is_selector_open():
 		rects.append(xf * _popup.get_rect())
 	return rects
@@ -283,6 +745,9 @@ func _refresh() -> void:
 		var branch: Dictionary = _branches[i] if button.visible else {}
 		button.accessibility_name = str(branch.get("name", ""))
 		_enable(button, available and button.visible and not bool(branch.get("owned", false)))
+	_update_hud_tooltips()
+	_sync_upgrade_button()
+	_sync_xp_plate()
 	queue_redraw()
 
 
@@ -327,7 +792,19 @@ func _process(delta: float) -> void:
 		var step := mini(BOOT.size() - 1, floori(_clock * 30.0 + .0001))
 		if _step != step:
 			_step = step
+	if _upgrade_ready:
+		_upgrade_time += delta
+	if _upgrade_pop > 0.:
+		_upgrade_pop = maxf(0., _upgrade_pop - delta / .55)
+	if _upgrade_button != null and _upgrade_button.visible:
+		_upgrade_button.queue_redraw()
 	if not _state.is_empty():
+		if _ring_layer != null and _ring_layer.visible:
+			_ring_layer.queue_redraw()
+		if _resource_hit != null and _resource_hit.visible:
+			_resource_hit.queue_redraw()
+		if _secret_hit != null and _secret_hit.visible:
+			_secret_hit.queue_redraw()
 		queue_redraw()
 
 
@@ -392,9 +869,9 @@ func _draw() -> void:
 		_draw_popup()
 		draw_set_transform(Vector2.ZERO)
 		return
-	_draw_frame()
-	_draw_level_badge()
-	_draw_progress()
+	# 无硬边大面板：只在整组读数背后垫一层柔和暗色径向渐隐，保证星云背景下可读。
+	if _backdrop != null:
+		draw_texture_rect(_backdrop, Rect2(-24., -16., 248., 160.), false)
 	if _promotion:
 		_draw_promotion(_promotion)
 
@@ -404,41 +881,6 @@ func _draw_panel(box: Rect2, cut: float, fill: Color, border: Color) -> void:
 	var rim := SURFACE.chamfer_path(box.grow(-.5), cut)
 	rim.append(rim[0])
 	draw_polyline(rim, border, 1., false)
-
-
-func _draw_frame() -> void:
-	_draw_panel(Rect2(Vector2.ZERO, size), 8., Color("060d16", .88), HUD_RIM)
-	draw_rect(Rect2(9, 1, size.x - 18., 2), Color(ICE, .46))
-	draw_rect(Rect2(100, 12, 1, size.y - 24.), HUD_RIM)
-	draw_rect(Rect2(108, 60, 156, 1), Color(HUD_RIM, .25))
-
-
-func _draw_level_badge() -> void:
-	var level := int(_state.level)
-	var awake := bool(_state.awakened)
-	var color := TICK if awake else INK
-	var center := Vector2(130, 33)
-	var crest_size := 42.
-	if _promotion:
-		var strength := _promotion.envelope()
-		var flash := _promotion.flare() * strength
-		crest_size *= 1. + .12 * flash
-		color = color.lerp(_promotion.ink, strength).lerp(INK, flash)
-		draw_circle(center, crest_size * .5, Color(_promotion.ink, .18 * flash), true, -1., true)
-	RANK_CREST.draw_centered(self, center, crest_size, clampi(level, 1, 6), 6, true, false, 1.)
-	var numeral := Rect2(156, 10, 24, 46)
-	if awake:
-		draw_circle(numeral.get_center(), 16., Color(TICK, .06), true, -1., true)
-		draw_circle(numeral.get_center(), 11., Color(TICK, .09), true, -1., true)
-	_text(numeral, str(level), 24, color, HORIZONTAL_ALIGNMENT_CENTER)
-	# Preserve the two unique awakened-only readouts inside the header row.
-	if awake and _state.id == KITS.EMPRESS:
-		SC_ICONS.draw_t2(self, Rect2(190, 24, 18, 18), &"coin", TICK)
-		_text(Rect2(210, 10, 54, 46), "%d/65" % int(_state.wealth), 12, TICK, RIGHT)
-	elif awake and _state.id == KITS.MIMIC:
-		var copied := bool(_state.remote_used)
-		SC_ICONS.draw_t3(self, Rect2(246, 27, 14, 14), &"used" if copied else &"ready_pip",
-				STEEL if copied else TICK)
 
 
 func _draw_promotion(pulse: LEVEL_FX.CommanderPulse) -> void:
@@ -484,65 +926,6 @@ func _draw_promotion(pulse: LEVEL_FX.CommanderPulse) -> void:
 		var head := Vector2(x, y)
 		draw_line(head, head + Vector2.DOWN * 106., Color(ink, .36 * alpha), 1.5)
 		SURFACE.vernier_scale(self, head, Vector2.DOWN, 84., 12., 4, ink, .32 * alpha, 4., side)
-
-
-func _draw_progress() -> void:
-	var hive := not _branches.is_empty()
-	var honours: Array = _state.honours
-	var thresholds: Array = _state.thresholds
-	var primary := Rect2(108, 67, 22, 22)
-	var value: String
-	if hive:
-		var portrait := EveShipArt.portrait(&"drone_nest")
-		if portrait != null:
-			EveShipArt.draw_portrait(self, primary, portrait, Color.WHITE, EveShipArt.used_rect(&"drone_nest"))
-		else:
-			SC_ICONS.draw_t2(self, primary, &"hive", ICE)
-		value = str(int(_state.hive_level))
-	elif int(_state.boost) > 0:
-		SC_ICONS.draw_t3(self, primary, &"arrow_up", ICE)
-		value = "+%d" % int(_state.boost)
-	elif _state.id == KITS.MERCHANT:
-		SC_ICONS.draw_t2(self, primary, &"coin", TICK)
-		value = "%d / 4" % int(_state.investment)
-	elif _state.id == KITS.MIMIC:
-		SC_ICONS.draw_t2(self, primary, &"coin", TICK)
-		value = str(int(_state.active_cost))
-	else:
-		SC_ICONS.draw_t2(self, primary, &"protocol", ICE)
-		value = "%d / %d" % [honours.size(), thresholds.size()]
-	_text(Rect2(134, 66, 130, 24), value, 16, INK if hive else ICE, RIGHT)
-
-	var goal := int(_state.goal)
-	var progress := int(_state.progress)
-	var secret := Rect2(110, 102, 16, 16)
-	match _state.id:
-		KITS.MOTHERHIVE: SC_ICONS.draw_t2(self, secret, &"protocol", STEEL)
-		KITS.COMMAND: SC_ICONS.draw_t2(self, secret, &"victory", STEEL)
-		KITS.GATE: SC_ICONS.draw_t3(self, secret, &"shield", STEEL)
-		KITS.MERCHANT, KITS.MIMIC, KITS.WARP: SC_ICONS.draw_t3(self, secret, &"skill", STEEL)
-		_: SC_ICONS.draw_t3(self, secret, &"level", STEEL)
-	var bar := Rect2(130, 107, 92, 5)
-	if goal > 0:
-		var readout := "%d / %d" % [progress, goal]
-		# Leave space for three-digit objectives without shrinking the numerals.
-		var width := ceilf(_heading.get_string_size(readout, LEFT, -1, 13).x)
-		bar.size.x = minf(bar.size.x, 264. - width - 5. - bar.position.x)
-		_text(Rect2(134, 95, 130, 29), readout, 13, STEEL, RIGHT)
-	else:
-		SC_ICONS.draw_t3(self, Rect2(248, 102, 16, 16), &"check", ICE)
-	if thresholds.size() == 1:
-		var ratio := clampf(float(progress) / float(thresholds[0]), 0., 1.)
-		draw_colored_polygon(SURFACE.chamfer_path(bar, 2.), EDGE)
-		bar.size.x = roundf(bar.size.x * ratio)
-		if bar.size.x > 0.:
-			draw_colored_polygon(SURFACE.chamfer_path(bar, 2.), ICE)
-		return
-	var segment_width := floorf((bar.size.x - 8.) / 3.)
-	for i in 3:
-		var reached: bool = goal == 0 or (progress > i if hive else thresholds[i] in honours)
-		var segment := Rect2(bar.position + Vector2(i * (segment_width + 4.), 0), Vector2(segment_width, 5))
-		draw_colored_polygon(SURFACE.chamfer_path(segment, 2.), ICE if reached else EDGE)
 
 
 func _draw_popup() -> void:

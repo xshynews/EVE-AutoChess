@@ -32,7 +32,7 @@ const crypto = require('crypto');
 const PORT = parseInt(process.argv[2] || process.env.PORT || '27101', 10);
 const HOST = process.env.HOST || '127.0.0.1';
 const ROOM_TTL_MS = 30 * 60 * 1000;   // 房间闲置 30 分钟回收
-const MAX_GUESTS = 4;                 // 斗地主 3 人，留一个余量
+const MAX_GUESTS = 5;                 // 房主 1 + 加入者 5 = 6 席（星舰万象棋 6 人；斗地主只用 3 席）
 const MAX_CONNS = 200;                // 粗暴的连接上限，防止被打爆内存
 
 const T_HELLO_HOST = 1;

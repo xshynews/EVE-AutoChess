@@ -900,7 +900,21 @@ func configure(data: Dictionary, energy: int, matching: bool, in_stock: bool = t
 			var hint := "拖至我方舰船施放" if str(data.get("target_mode", "none")) == "ally_ship" else "拖入战场或点击立即生效"
 			if data.get("id") == "protocol" and data.has("commander_id"):
 				hint = "打出后选择一项协议，取消保留此牌"
-			tooltip_text = "%s    %d 费 · %s\n%s\n%s" % [_designation, _effective_level, _tag, str(data.get("desc", "")), hint]
+			if cat == "effect" or data.get("is_effect_card", false):
+				# 网站效应牌：商店印章显示购买星币价，入手牌后印章显示品阶（打出不再耗能）。
+				var type_cn := str(data.get("type_cn", data.get("type", "通用")))
+				_tag = "效应牌" if type_cn == "通用" else ("效应·" + type_cn)
+				_upgraded = false
+				elite = false
+				affordable = true if in_hand else (energy >= int(data.get("cost", data.get("buy_cost", 0))))
+				_seal = ("%d阶" % clampi(int(data.get("tier", 1)), 1, 6)) if (in_hand or auction) else ("%d币" % int(data.get("cost", data.get("buy_cost", 0))))
+				if in_hand:
+					hint = ("点击/拖至我方舰船施放（不耗能量）" if str(data.get("target_mode", "none")) == "ally_ship" else "点击立即生效（不耗能量）")
+					tooltip_text = "%s    %s\n%s\n%s" % [_designation, _tag, str(data.get("desc", "")), hint]
+				else:
+					tooltip_text = "%s    %d阶效应牌 · 售价 %d 星币\n%s" % [_designation, clampi(int(data.get("tier", 1)), 1, 6), int(data.get("cost", data.get("buy_cost", 0))), str(data.get("desc", ""))]
+			else:
+				tooltip_text = "%s    %d 费 · %s\n%s\n%s" % [_designation, _effective_level, _tag, str(data.get("desc", "")), hint]
 		else:
 			var sage := META.is_sage_guard(data)
 			var item: Dictionary = META.SAGE_GUARD_COPY if sage else data
@@ -1644,10 +1658,12 @@ func _header(layout: Dictionary, _strip: bool, alpha: float, scan_hi: Color,
 	var badge := chamfer_path(meter, 6.)
 	if kind == "tactic":
 		var right_tag: String = "%d费" % _effective_level
+		if ship.get("is_effect_card", false) or str(ship.get("category", "")) == "effect":
+			right_tag = ("%d阶" % clampi(int(ship.get("tier", 1)), 1, 6)) if (in_hand or auction) else ("%d币" % int(ship.get("cost", ship.get("buy_cost", 0))))
 		_ink.draw_colored_polygon(badge, Color("07121f", .96 * alpha))
 		badge.append(badge[0])
 		_ink.draw_polyline(badge, Color(rim, .94 * alpha), 2., true)
-		_label(meter.grow(-3.), right_tag, 26, Color(rim.lerp(Color.WHITE, .48), alpha), BOLD, CENTER)
+		_label(meter.grow(-3.), right_tag, 24 if right_tag.length() >= 2 and not right_tag.ends_with("费") else 26, Color(rim.lerp(Color.WHITE, .48), alpha), BOLD, CENTER)
 		return
 	RANK_CREST.draw_centered(_ink, meter.get_center(), 36., tier, 5, true, false, alpha)
 
