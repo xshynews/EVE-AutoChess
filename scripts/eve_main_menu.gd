@@ -1316,8 +1316,10 @@ func _on_upd_progressed(pct: float, done: int, total: int, allow_dismiss: bool) 
 	if not is_inside_tree() or _upd == null:
 		return
 	var p = _ensure_update_panel()
-	# 首次进度可能是「观察老 EveUpdater 下载」来的（面板还没开过）⇒ 补一次 show_progress
-	if not p.is_open():
+	# 首次进度可能是「观察老 EveUpdater 下载」或玩家点了「立即更新」⇒ 只要还不在进度态就切过去。
+	# ⚠️ 询问页开着时 is_open() 也是 true；2026-12-29 实测只判断 is_open() 会让面板停在
+	#   「发现新版本」页不切换，玩家以为「立即更新」没反应（其实已在后台下载，随后「稍后」关掉页面就突然变已就绪）。
+	if not p.is_progress():
 		p.show_progress(String(_upd.cur_ver), String(_upd.new_ver), allow_dismiss)
 	p.set_progress(pct, done, total)
 

@@ -397,6 +397,12 @@ func is_open() -> bool:
 	return visible
 
 
+## 2026-12-29：给主菜单判断当前是否已在进度态用。
+## 询问页打开时 is_open() 也是 true，不能只凭 is_open() 判断要不要切到进度页。
+func is_progress() -> bool:
+	return _mode == Mode.PROGRESS
+
+
 func open() -> void:
 	visible = true
 	move_to_front()
