@@ -441,8 +441,9 @@ func _ready() -> void:
 	_hud.arrive()
 	_banner.announce(BANNER.Phase.PREP, _round, _hud.CLOCK)
 	EveUiAudio.play("round.prep")
-	_build_tuning_bar()
-	if not _online_active: TUNING.start_fetch(self, false, Callable(self, "_on_tuning_refreshed"))
+	if TUNING.dev_enabled():
+		_build_tuning_bar()
+		if not _online_active: TUNING.start_fetch(self, false, Callable(self, "_on_tuning_refreshed"))
 
 
 func _exit_tree() -> void:
@@ -583,12 +584,12 @@ func _combat_panel_contrast() -> void:
 func _process(delta: float) -> void:
 	_sync_royalty_monument()
 	if _tuning_bar != null and is_instance_valid(_tuning_bar):
-		_tuning_bar.visible = not _online_active and not _match_ended
+		_tuning_bar.visible = TUNING.dev_enabled() and not _online_active and not _match_ended
 		_tuning_ui_t += delta
 		if _tuning_ui_t >= 0.5:
 			_tuning_ui_t = 0.0
 			_tuning_label.text = TUNING.summary_text()
-	if not _online_active and not fighting and not _match_ended:
+	if TUNING.dev_enabled() and not _online_active and not fighting and not _match_ended:
 		_tuning_poll += delta
 		if _tuning_poll >= 5.0:
 			_tuning_poll = 0.0
@@ -714,7 +715,7 @@ func _build_tuning_bar() -> void:
 
 
 func _on_tuning_refreshed(changed: bool) -> void:
-	if _online_active or not is_instance_valid(_match):
+	if _online_active or not TUNING.dev_enabled() or not is_instance_valid(_match):
 		if is_instance_valid(_tuning_label): _tuning_label.text = TUNING.summary_text()
 		return
 	_match.refresh_tuning_cards()

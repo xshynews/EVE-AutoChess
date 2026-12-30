@@ -26,6 +26,10 @@ const LIMITS := {
 const SHIP_KEYS := ["hp", "dmg", "atkSpeed", "skillSpeed", "moveSpeed", "range"]
 
 static var online_lock := false
+## 正式导出包里默认完全关闭调参（无按钮、不联网、不应用缓存）。
+## 开发者若要测导出包，可在本机放 user://sc_tuning_dev.flag 或设环境变量 EVE_SC_TUNING=1。
+const DEV_FLAG_PATH := "user://sc_tuning_dev.flag"
+static var test_dev_mode := -1   # 仅自动化测试用：-1 自动判定 / 0 模拟正式导出包 / 1 模拟开发模式
 static var _data: Dictionary = {}
 static var _inited := false
 static var _inflight := false
@@ -48,8 +52,16 @@ static func _ensure() -> void:
 					_data = sanitize_tuning(t, false)
 
 
+static func dev_enabled() -> bool:
+	if test_dev_mode == 0: return false
+	if test_dev_mode == 1: return true
+	if OS.has_feature("editor") or OS.is_debug_build(): return true
+	if OS.get_environment("EVE_SC_TUNING") == "1": return true
+	return FileAccess.file_exists(DEV_FLAG_PATH)
+
+
 static func is_active() -> bool:
-	if online_lock: return false
+	if online_lock or not dev_enabled(): return false
 	_ensure()
 	return true
 
@@ -219,6 +231,7 @@ static func apply_to_ship(ship, ship_id: String) -> void:
 
 
 static func summary_text() -> String:
+	if not dev_enabled(): return ""
 	if online_lock: return "联机模式使用标准参数"
 	if _data.is_empty(): return "原版参数（未拉取/无覆盖）"
 	var g: Dictionary = _data.get("global", DEFAULT_GLOBAL)
@@ -231,6 +244,7 @@ static func summary_text() -> String:
 
 ## 拉取线上参数；非 force 时做 4.5 秒节流并合并回调。请求在 SceneTree root 上执行，场景销毁不中断。
 static func start_fetch(anchor: Node, force := false, callback := Callable()) -> bool:
+	if not dev_enabled() or online_lock: return false
 	if anchor == null or not is_instance_valid(anchor) or not anchor.is_inside_tree(): return false
 	if callback.is_valid() and not _pending_cbs.has(callback): _pending_cbs.append(callback)
 	_ensure()

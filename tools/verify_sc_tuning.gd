@@ -96,6 +96,28 @@ func _run() -> void:
 	root.remove_child(bscene)
 	bscene.queue_free()
 	await process_frame
+	# 5. Exported release build gating: no button, no network fetch, no overrides applied
+	TUNING.apply_tuning_dict({"rev": 99, "global": {"hp": 3.0, "dmg": 0.2, "battleTimeLimit": 120, "battleSpeed": 2.5}, "ships": {}}, false)
+	TUNING.test_dev_mode = 0  # 模拟导出正式版
+	var can_fetch := TUNING.start_fetch(root, true)
+	var rel_hp_m := TUNING.total_mult("omen", "hp")
+	var rel_dmg_m := TUNING.dmg_mult_for("omen")
+	var rel_bs := TUNING.battle_speed()
+	var rel_tl := TUNING.battle_time_limit()
+	_ok(not TUNING.dev_enabled() and not can_fetch and absf(rel_hp_m - 1.0) < 0.001 and absf(rel_dmg_m - 1.0) < 0.001 and absf(rel_bs - 1.0) < 0.001 and absf(rel_tl - 45.0) < 0.001,
+		"release export mode: fetch blocked, all multipliers vanilla even if cache exists")
+	var ps_rel: PackedScene = load("res://scenes/starchess/sc_battle.tscn")
+	var b_rel: Node = ps_rel.instantiate()
+	root.add_child(b_rel)
+	await process_frame
+	await process_frame
+	var bar_rel: Control = b_rel.get("_tuning_bar")
+	_ok(bar_rel == null or not is_instance_valid(bar_rel) or not bar_rel.visible, "release export mode: tuning UI bar is never created/visible")
+	root.remove_child(b_rel)
+	b_rel.queue_free()
+	await process_frame
+	TUNING.test_dev_mode = -1
+	TUNING.reset_to_defaults(false)
 	TUNING.reset_to_defaults(false)
 	print("RESULT passed=%d failed=%d" % [pass_n, fail_n])
 	quit(1 if fail_n > 0 else 0)
