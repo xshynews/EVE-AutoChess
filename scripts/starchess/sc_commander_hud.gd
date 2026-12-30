@@ -549,7 +549,7 @@ func _update_hud_tooltips() -> void:
 		resource_text = "投资进度 %d / 4\n每次合流或主动使用【小额回报】计数 +1，满 4 次获得一张【小额投资】。" % int(_state.get("investment", 0))
 	elif id == KITS.MIMIC:
 		resource_label = "复制费用"
-		resource_text = "复制费用 %d 能量\n主动施放【复制】消耗的能量；每施放 4 次，费用 +1。" % int(_state.get("active_cost", 0))
+		resource_text = "复制费用 %d 能量\n主动施放【复制手操】获得【复制】牌，复制上次手动打出的舰船；复制出的舰船打出后回到待复制状态。每施放 4 次，费用 +1。" % int(_state.get("active_cost", 0))
 	else:
 		var honours: Array = _state.get("honours", [])
 		var thresholds: Array = _state.get("thresholds", [])

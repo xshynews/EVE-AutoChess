@@ -258,8 +258,10 @@ static func check_tech_upgrade(state: Dictionary, unit: Dictionary, _random: Ran
 static func _promote(state: Dictionary, unit: Dictionary, defer_return: bool, inherited := false) -> Object:
 	if unit.get("tech_upgraded", false) or unit.get("summon", false) or unit.get("nest", false):
 		return null
-	var progress := maxi(int(unit.get("copies", 1)), int(unit.get("tech_progress", 0)))
-	if (progress < 3 and not inherited) or not HULLS.has(_id(unit)): return null
+	var copies := int(unit.get("copies", 1))
+	var progress := maxi(copies, int(unit.get("tech_progress", 0)))
+	# 升 T2 回手要求真实同名舰船达到 3 艘，避免支援/定时进度把两艘船的进度凑满后提前回手。
+	if (progress < 3 and not inherited) or (not inherited and copies < 3) or not HULLS.has(_id(unit)): return null
 	unit.id = _id(unit)
 	var systems := _systems(state)
 	if systems == null:

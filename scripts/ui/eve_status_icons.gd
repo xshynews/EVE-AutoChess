@@ -101,11 +101,19 @@ func on_skill(e: Dictionary) -> void:
 				casts[id].links[e.target_id] = true
 
 
-static func entry(remaining := INF, duration := INF, stacks := 1) -> Dictionary:
+static func _stack_count(value: Variant) -> int:
+	if value is Array:
+		return maxi(1, (value as Array).size())
+	if value is int or value is float or value is bool:
+		return maxi(1, int(value))
+	return 1
+
+
+static func entry(remaining := INF, duration := INF, stacks: Variant = 1) -> Dictionary:
 	var fraction := 1.0
 	if is_finite(duration) and duration > 0.0:
 		fraction = clampf(remaining / duration, 0.0, 1.0)
-	return {"fraction":fraction, "stacks":stacks}
+	return {"fraction":fraction, "stacks":_stack_count(stacks)}
 
 
 ## Effect membership comes from the live receiver, including cleanse, depleted

@@ -74,21 +74,15 @@ class LotCard extends CARD:
 		super._label(Rect2(x + 20, cy - 9, stride - 22, 18), value, 13, Color(TEXT, alpha), _figures)
 
 	func _title(layout: Dictionary, strip: bool, alpha: float, flash: float, frost: float) -> void:
+		# 舰船拍品不显示护盾/装甲/结构数值行（按需求去掉卡面红框属性区），只保留效应牌卡名。
 		if ship.get("is_effect_card", false):
 			super._title(layout, strip, alpha, flash, frost)
-			return
-		var cy: float = layout.title.get_center().y
-		_stat(0, cy, &"shield", str(ship.get("shield", 0)), alpha)
-		_stat(1, cy, &"armor", str(ship.get("armor", 0)), alpha)
-		_stat(2, cy, &"hull", str(ship.get("hull", 0)), alpha)
 
 	func _effect(layout: Dictionary, strip: bool, alpha: float, scan_hi: Color, flash: float, frost: float) -> void:
 		if ship.get("is_effect_card", false):
 			super._effect(layout, strip, alpha, scan_hi, flash, frost)
 			return
-		_stat(0, layout.tag.get_center().y, &"dmg_shield", str(ship.get("dmg_shield", 0)), alpha)
-		_stat(1, layout.tag.get_center().y, &"dmg_armor", str(ship.get("dmg_armor", 0)), alpha)
-		_stat(2, layout.tag.get_center().y, &"range", str(ship.get("range", 0)), alpha)
+		# 保留卡面下方的技能/效果描述，去掉闪电伤害与射程图标数值行。
 		_draw_prose(layout, strip, alpha, scan_hi, flash, frost)
 
 

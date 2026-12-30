@@ -108,6 +108,12 @@ static func _blend(dst: Color, src: Color, t: float) -> Color:
 	return dst.lerp(src, clampf(t, 0.0, 1.0))
 
 
+func crown_world() -> Vector3:
+	if _badge != null and is_instance_valid(_badge) and is_inside_tree():
+		return _badge.global_position
+	return global_position + Vector3(0.0, _tower_h, 0.0)
+
+
 func sync_display(show_it: bool, level: int) -> void:
 	if visible != show_it: visible = show_it
 	if not show_it or _label == null: return

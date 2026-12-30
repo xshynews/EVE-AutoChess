@@ -18,9 +18,10 @@ const INDEX_RAIL := Rect2(96, 893, 1424, 112)
 const PORTRAIT_WIDTH := 66.
 const RAIL_GAP := 8.
 const LAUNCH_PLATE := Rect2(1552, 922, 260, 62) # 开始游戏保持在右下原位（⛔ 不要再动）
-## 右侧竖排两个大按钮（2026-12-29）：上「注册账号」，下「联机大厅」，位于红框区域（右对齐开始按钮右缘）。
+## 右侧竖排三个大按钮（2026-12-30）：上「注册账号」，中「联机大厅」，下「编辑本地ID」，位于红框区域（右对齐开始按钮右缘）。
 const ACCOUNT_PLATE := Rect2(1600, 552, 212, 84)
 const MULTIPLAYER_PLATE := Rect2(1600, 648, 212, 84)
+const LOCAL_ID_PLATE := Rect2(1600, 744, 212, 84)
 const MENU_PLATE := Rect2(1500, 166, 100, 38)
 const CODEX_PLATE := Rect2(1612, 166, 100, 38)
 const SETTINGS_PLATE := Rect2(1724, 166, 100, 38)
@@ -147,6 +148,7 @@ var _account
 var _account_button: Button
 var _mp
 var _mp_button: Button
+var _local_id_button: Button
 var _reopen_mp_after_login := false
 var _back: Button
 var _codex_button: Button
@@ -236,6 +238,7 @@ func _ready() -> void:
 	_go.modulate.a = 0.
 	_account_button = _portal_button("Account", ACCOUNT_PLATE, "注册账号", "注册账号 / 登录与账号资料", _open_account, false)
 	_mp_button = _portal_button("Multiplayer", MULTIPLAYER_PLATE, "联机大厅", "联机大厅", _open_multiplayer, true)
+	_local_id_button = _portal_button("LocalId", LOCAL_ID_PLATE, "编辑本地ID", "编辑本地席位 ID（仅本地）", _open_seat_profile, false)
 	_back = button("MainMenu", MENU_PLATE, "返回主菜单", _settings.back_to_menu, "", ICE_STEEL)
 	_codex_button = button("Codex", CODEX_PLATE, "图鉴", _open_codex, "", ICE_STEEL)
 	_settings_button = button("Settings", SETTINGS_PLATE, "设置  [Esc]", _settings.toggle, "", ICE_WHITE)
@@ -313,6 +316,12 @@ func _open_multiplayer() -> void:
 	if _launching or _settings.visible or _account.visible or _mp == null:
 		return
 	_mp.open_panel()
+
+
+func _open_seat_profile() -> void:
+	if _launching or _settings.visible or (_account != null and _account.visible) or (_mp != null and _mp.visible):
+		return
+	SEAT_PROFILE_PANEL.open_for(get_tree(), 0)
 
 
 func _on_mp_closed() -> void:
@@ -431,6 +440,8 @@ func _layout() -> void:
 	_account_button.size = ACCOUNT_PLATE.size
 	_mp_button.position = origin + MULTIPLAYER_PLATE.position
 	_mp_button.size = MULTIPLAYER_PLATE.size
+	_local_id_button.position = origin + LOCAL_ID_PLATE.position
+	_local_id_button.size = LOCAL_ID_PLATE.size
 	_back.position = origin + MENU_PLATE.position
 	_codex_button.position = origin + CODEX_PLATE.position
 	_settings_button.position = origin + SETTINGS_PLATE.position
@@ -883,10 +894,8 @@ class StarChessPanel extends "res://scripts/ui/panels/eve_settings.gd":
 # Shared by both StarChess scenes. Keep the modal outside the fitted battle surface.
 class SettingsMenu extends CanvasLayer:
 	const Surface := preload("res://scripts/starchess/sc_surface.gd")
-	const SEAT_PROFILE_PANEL := preload("res://scripts/starchess/sc_seat_profile_panel.gd")
 	var _panel := StarChessPanel.new()
 	var _shade := ColorRect.new()
-	var _profile_btn: Button
 	var _audio: EveAudio
 
 	func _init(audio: EveAudio) -> void:
@@ -907,25 +916,6 @@ class SettingsMenu extends CanvasLayer:
 		_panel.layout_key = "starchess_settings"
 		_panel.show_status_text = false
 		_shade.add_child(_panel)
-		_profile_btn = Button.new()
-		_profile_btn.text = "编辑席位 ID 与头像（仅本地）"
-		_profile_btn.size = Vector2(280, 36)
-		_profile_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		_profile_btn.add_theme_font_override("font", preload("res://assets/fonts/XingjianSansSC-Bold.otf"))
-		_profile_btn.add_theme_font_size_override("font_size", 14)
-		_profile_btn.add_theme_color_override("font_color", Color("dceef8"))
-		var pstyle := StyleBoxFlat.new()
-		pstyle.bg_color = Color("0f2031", .96)
-		pstyle.border_color = Color("68b5d6", .5)
-		pstyle.set_border_width_all(1)
-		pstyle.set_corner_radius_all(4)
-		_profile_btn.add_theme_stylebox_override("normal", pstyle)
-		var phover := pstyle.duplicate() as StyleBoxFlat
-		phover.bg_color = Color("1a3852", .98)
-		_profile_btn.add_theme_stylebox_override("hover", phover)
-		_profile_btn.add_theme_stylebox_override("pressed", phover)
-		_profile_btn.pressed.connect(func() -> void: SEAT_PROFILE_PANEL.open_for(get_tree(), 0))
-		_shade.add_child(_profile_btn)
 		# The panel persists both values. EveAudio updates the shared UI buses too.
 		_panel.volume_changed.connect(_audio.set_volume)
 		_panel.mute_toggled.connect(_audio.set_muted)
@@ -943,8 +933,6 @@ class SettingsMenu extends CanvasLayer:
 		var origin := ((_shade.size - Surface.BASE) * .5).round()
 		var width := clampf(Surface.BASE.x * .5, 420., 1000.)
 		_panel.set_window_rect(origin.x + (Surface.BASE.x - width) * .5, origin.y + 70., width, 560.)
-		if _profile_btn != null:
-			_profile_btn.position = Vector2(origin.x + Surface.BASE.x * .5 - 140., origin.y + 646.)
 
 	func toggle() -> void:
 		if visible:

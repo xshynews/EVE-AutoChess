@@ -62,7 +62,7 @@ var _card_fx: SURFACE
 @onready var game = owner
 @onready var shop_layer := SURFACE.new()
 @onready var hand_layer := SURFACE.new()
-var shop_open := false
+var shop_open := true
 var shop_box: Control
 var prob_box: Control
 var box_shop_zone: Button
@@ -1422,8 +1422,8 @@ func collapse(combat: bool, show_hand := false, deal := true) -> void:
 	hand_layer.size = DOCK.size
 	_layout_hand(HAND_SCALE)
 	# A winning receipt lands directly on the page holding the new ship.
-	# 加速轨道不直接显示：整备（含抢头彩归来）保持收起，由玩家点击右下双区框左区打开。
-	shop_open = false
+	# 进游戏与每次整备（含抢头彩归来）默认展开加速轨道；玩家仍可点击右下双区框手动切换。
+	shop_open = true
 	_sync_controls()
 	_swap_layers(deal)
 	_sync_enemy_bars()

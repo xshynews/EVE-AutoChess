@@ -50,6 +50,7 @@ func _run() -> void:
 	_step_movement_rules()
 	_step_t2_copy()
 	_step_round_timers()
+	_step_aug30_rules()
 	await _step_commanders()
 	# Release the looping score and persistent UI voices before closing the mixer.
 	if is_instance_valid(_scene):
@@ -122,14 +123,18 @@ func _step_battle_buy() -> void:
 	s._life[5] = 15
 	_ok(hud._hp_color(5) == hud.CRITICAL, "生命降至四分之一触发警示色")
 	s._life[5] = 60
-	_ok(not deck.shop_open and not deck.shop_layer.visible and deck.hand_layer.is_visible_in_tree()
-			and deck.shop_box.is_visible_in_tree() and not deck.toggle.visible and not deck.fleet.visible,
-			"整备默认收起加速轨道，右下星币框与底部手牌常驻、旧开关与0/5隐藏")
+	_ok(deck.shop_open and deck.shop_layer.is_visible_in_tree() and deck.shop_box.is_visible_in_tree(),
+			"进游戏整备默认打开加速轨道（%s）" % str(deck.shop_open))
+	_ok(s.get("_royalty_meteor_fx") != null, "已挂载艾玛皇权流星特效节点")
 	_ok(shop != null and shop.size() == 4,
 			"商店 4 张卡（实际 %d）" % (shop.size() if shop != null else -1))
+	# 默认已打开时点击左区切回手牌，再点一次重新打开轨道
 	deck.box_shop_zone.pressed.emit()
 	await _wait(.55)
-	_ok(deck.shop_open and deck.shop_layer.is_visible_in_tree(), "点击右下双区框左侧数字打开加速轨道")
+	_ok(not deck.shop_open, "点击右下双区框左侧可切回手牌层")
+	deck.box_shop_zone.pressed.emit()
+	await _wait(.55)
+	_ok(deck.shop_open and deck.shop_layer.is_visible_in_tree(), "再次点击右下双区框左侧重新打开加速轨道")
 	var e0 := int(s.get("_energy"))
 	var hand0 := (s.get("_hand") as Array).size()
 	var card: Node = shop[0]
@@ -258,7 +263,8 @@ func _step_merge() -> void:
 	copy.erase("_entry_settled")
 	hand.append(copy)
 	s.call("_refresh_all", true)
-	s._deck.toggle.pressed.emit()
+	if s._deck.shop_open:
+		s._deck.toggle.pressed.emit()
 	await _wait(.55)
 	var holder: Array = s.get("_deck").hand
 	var idx_in_hand: int = s._ref_index(s.hand_cards(), copy)
@@ -326,9 +332,19 @@ func _step_combat_hand() -> void:
 	game.set_process(false)
 	game._hud._toasts.clear()
 	game._round = 8
+	var ai_alive: Array = range(1, game._life.size()).filter(func(i): return game._life[i] > 0)
+	var expected_opponent: int = ai_alive[(game._round - 1) % ai_alive.size()]
+	var target_ai: Dictionary = game._seats[expected_opponent]
+	if not target_ai.units.is_empty():
+		# 预置一张场上同名船进 AI 手牌，保证 _deploy_hand 走真实合流链路，不受随机商店影响
+		target_ai.hand.append(game._match._fresh(str(target_ai.units[0].id)))
 	game._prepare_enemies()
-	var event: Dictionary = game._hud._toasts[game.opponent].back()
-	_ok(event.ship == game.enemies[0].id and EveShipArt.has_portrait(event.ship),
+	var toasts: Array = game._hud._toasts.get(game.opponent, [])
+	var merge_toast: Dictionary = {}
+	for t in toasts:
+		if (t as Dictionary).has("ship"):
+			merge_toast = t
+	_ok(not merge_toast.is_empty() and merge_toast.get("ship") == game.enemies[0].id and EveShipArt.has_portrait(merge_toast.get("ship", "")),
 			"AI 合流使用对应舰船立绘")
 	while game._hand.size() < deck.PAGE + 1:
 		game._hand.append(game.ADAPTER.find_card("osprey"))
@@ -519,7 +535,7 @@ func _step_battle_round() -> void:
 			"正赛归零进入 15s 加时（加速 %.1f× / 治疗 -75%%），R3 时限 45s / 准备 30s" % game._overtime_speed())
 	game.finish_battle()
 	var desk = game._desk
-	var energy_before_auction: int = game._energy
+	var energy_after_auction_grant: int = game._energy
 	_ok(game._round == 3 and desk != null and arena.background.visible and not arena.unit_hud.visible,
 			"第3回合结束后进入独立抢头彩环节，当前回合号保持第3回合不占用回合数")
 	_ok(desk.book.stage == 1 and desk.book.seats.size() == 6 and not deck.visible,
@@ -533,8 +549,9 @@ func _step_battle_round() -> void:
 		facs_seen[str(lot.ship.get("faction_cn", ""))] = true
 	_ok(lots_ok, "第一次抢头彩全部拍品为舰船、品阶≤4、无附加模块")
 	_ok(facs_seen.size() == 4, "第一次抢头彩四个势力全覆盖（实际 %d）" % facs_seen.size())
-	_ok(int(desk.book.seats[0].coin) == energy_before_auction,
-			"抢头彩独立环节不预发第4回合收入，出价只用当前星币")
+	var energy_income_4: int = game.energy_income(4)
+	_ok(int(desk.book.seats[0].coin) == energy_after_auction_grant and energy_after_auction_grant >= energy_income_4,
+			"进入抢头彩钱包已含预发的第4回合星币（%d，第4回合收入 %d）" % [int(desk.book.seats[0].coin), energy_income_4])
 	desk.auto_tick = false
 	desk.book.seats[0].coin = 99
 	for s_i in range(1, desk.book.seats.size()):
@@ -545,10 +562,14 @@ func _step_battle_round() -> void:
 	_ok(game._round == 3 and game._desk != null, "抢头彩结算完仍在独立环节，未提前进入第4回合")
 	var prize: Dictionary = game._hand.back()
 	_ok(not prize.has("module_power") and not prize.has("module"), "中标舰船不再携带拍卖模块加成")
+	var expected_balance := int(desk.book.receipts.get(0, {}).get("balance", int(desk.book.seats[0].coin)))
+	var free_before_resume := int(game._free_rerolls)
 	desk.resume.pressed.emit()
 	await _wait(.15)
-	_ok(game._round == 4 and game._desk == null and game._free_rerolls <= 1,
-			"点击返回整备后进入第4回合，且抢头彩不再赠送额外免费刷新（实际免费次数 %d）" % game._free_rerolls)
+	_ok(game._round == 4 and game._desk == null and game._free_rerolls >= free_before_resume,
+			"点击返回整备后进入第4回合，免费刷新跨拍卖保留且可叠加失败新增次数（实际免费次数 %d）" % game._free_rerolls)
+	_ok(game._energy == expected_balance,
+			"抢头彩归来不重复发第4回合收入，星币等于出价扣款加分红后的余额（%d）" % game._energy)
 	var prize_idx: int = game._hand.find(prize)
 	game._on_deploy(prize_idx if prize_idx >= 0 else game._hand.size() - 1)
 	game._on_battle()
@@ -818,8 +839,106 @@ func _step_round_timers() -> void:
 	_ok(sim2.finished and sim2.winner_team == -1,
 			"加时打满仍未分胜负时按平局收场（winner=-1，结算各扣 3）")
 
+	# 反甲（armor_shred）把每层到期时间存成 Array，状态图标必须按层数显示，不能把 Array 当 int 传。
+	var STATUS := preload("res://scripts/ui/eve_status_icons.gd")
+	var status = STATUS.new()
+	var victim := EveShipDatabase.instantiate_by_id("tempest", 0, 92005)
+	victim.skill_effects[&"armor_shred"] = {"until": 100.0, "value": 4.0, "serial": 1,
+			"stacks": [80.0, 90.0], "points": 2}
+	var effects: Dictionary = status.active(victim, 50.0)
+	var shred_state: Dictionary = effects.get("armor_shred", {})
+	_ok(int(shred_state.get("stacks", 0)) == 2,
+			"armor_shred 的 Array 层数在状态图标里正常显示为 2 层（不会因类型报错闪退）")
+
 
 ## ── 指挥官表：必须在 scripts/ 下，不能依赖 data/（data 有 .gdignore 不进包）
+func _step_aug30_rules() -> void:
+	print("[aug30] 免费刷新累计 / 3艘合流门槛 / 威洛普复制扣费与记忆 / 拍卖均分红")
+	const MS = preload("res://scripts/starchess/sc_match_systems.gd")
+	const CMDS = preload("res://scripts/starchess/sc_commander_kits.gd")
+	const TACT = preload("res://scripts/data/sc_tactical_cards.gd")
+	const AUCTION = preload("res://scripts/core/eve_auction_system.gd")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261230
+
+	# ① 免费刷新累计：失败 +1 叠加，普通次数跨回合保留；「过期不候」限定次数过期清零
+	var ms = MS.new()
+	var st: Dictionary = ms.new_seat(1, "")
+	st.settled_round = 1
+	st.last_win = false
+	st.free_rerolls = 3
+	st.free_rerolls_expiring = 1
+	ms.on_round_start(st, 2, rng)
+	_ok(int(st.free_rerolls) == 3 and int(st.free_rerolls_expiring) == 0,
+			"免费刷新累计：未用2次保留 + 失败新增1次 - 1次过期不候清零（实际 %d）" % int(st.free_rerolls))
+	st.settled_round = 2
+	st.last_win = true
+	ms.on_round_start(st, 3, rng)
+	_ok(int(st.free_rerolls) == 3, "胜利回合不清空未用免费刷新，仍可跨回合累计")
+
+	# ② 同名 2 艘合流不升 T2 回手；支援进度凑满 3 也不回手；第 3 艘合流才升 T2 回手
+	var s2: Dictionary = ms.new_seat(1, "")
+	var u: Dictionary = ms._fresh("punisher")
+	u.cell = Vector2i(0, 0)
+	s2.units.append(u)
+	var c2: Dictionary = ms._fresh("punisher")
+	ms.merge_units(s2, u, c2, rng)
+	ms.finish_t2_return(s2)
+	_ok(s2.units.has(u) and not s2.hand.has(u) and int(u.get("copies", 0)) == 2 and not u.get("tech_upgraded", false),
+			"两艘同名船合流后仍在场上（copies=2），不升 T2 回手")
+	ms._progress(s2, u, 1, false)
+	_ok(s2.units.has(u) and not s2.hand.has(u), "两艘船即使科技进度被额外补满也不提前回手")
+	var c3: Dictionary = ms._fresh("punisher")
+	ms.merge_units(s2, u, c3, rng)
+	ms.finish_t2_return(s2)
+	_ok(s2.hand.has(u) and not s2.units.has(u) and u.get("tech_upgraded", false) and u.t2,
+			"第3艘同名船合流后升 T2 并回手（t2=%s）" % str(u.get("t2")))
+
+	# ③ 威洛普复制：初始扣 1 星币、每 4 次 +1；复制记录为最后打出的船，复制船打出后回到待复制
+	var kit: Dictionary = CMDS.new_state(CMDS.MIMIC, 0, 123)
+	_ok(CMDS.active_cost(kit) == 1, "威洛普复制手操初始扣费为 1 能量（不再免费）")
+	kit.casts = 4
+	_ok(CMDS.active_cost(kit) == 2, "威洛普复制手操每施放 4 次费用 +1（4次后=%d）" % CMDS.active_cost(kit))
+	kit.casts = 0
+	var sm: Dictionary = ms.new_seat(0, CMDS.MIMIC)
+	sm.kit = kit
+	sm.coins = 10
+	_ok(TACT.mirror_target(kit).is_empty() and not CMDS.can_cast(kit, sm.units), "未打出船记录时处于待复制状态，不可凭空复制")
+	var card_a: Dictionary = ms._fresh("punisher")
+	TACT.remember_ship(kit, card_a, false)
+	var card_b: Dictionary = ms._fresh("tempest")
+	TACT.remember_ship(kit, card_b, false)
+	_ok(TACT.mirror_target(kit) == "tempest", "连续打出多艘船时复制最后打出的那艘（%s）" % TACT.mirror_target(kit))
+	var ok_copy: bool = ms._commander_copy(sm, "copy_ship", rng, {})
+	var copied: Dictionary = sm.hand[sm.hand.size() - 1] if not sm.hand.is_empty() else {}
+	_ok(ok_copy and not sm.hand.is_empty() and copied.get("_mirror_copy", false) and TACT.mirror_target(kit) == "tempest",
+			"使用【复制】获得上次舰船镜像牌，记录暂保留等待打出")
+	TACT.remember_ship(kit, copied, false)
+	_ok(TACT.mirror_target(kit).is_empty(), "复制出的舰船打出后回到待复制状态（last_ship 清空）")
+	TACT.remember_ship(kit, card_a, false)
+	TACT.remember_ship(kit, copied, false)
+	_ok(TACT.mirror_target(kit) == "punisher", "已打出的旧复制牌撤回重打不会吞掉新记录的舰船")
+
+	# ④ 拍卖分红：星币汇聚平均分配，向下取整可为 0，余数补足到最多那一份且总账守恒
+	var rows: Array = []
+	for i in 6:
+		rows.append({"id": i, "hp": 60 - i, "coin": 10 + i})
+	var book = AUCTION.new(rows, 3, 77, Callable(), 1)
+	book.pool = 5
+	var d5: Dictionary = book.dividends()
+	var sum5 := 0
+	for k in d5: sum5 += int(d5[k])
+	var d5_sorted: Array = d5.values()
+	d5_sorted.sort()
+	_ok(sum5 == 5 and d5_sorted == [0, 1, 1, 1, 1, 1], "池5币6人：向下取整可为0，余数补1（合计5）")
+	book.pool = 14
+	var d14: Dictionary = book.dividends()
+	var sum14 := 0
+	for k in d14: sum14 += int(d14[k])
+	_ok(sum14 == 14 and int(d14[5]) == 3 and int(d14[4]) == 3 and int(d14[0]) == 2,
+			"池14币6人：每人保底2，余2补给星币最多的玩家（合计14）")
+
+
 func _step_commanders() -> void:
 	print("[8] 指挥官表：4 条 / 字段齐全 / 不依赖 data/")
 	const CMD := preload("res://scripts/starchess/sc_commanders.gd")

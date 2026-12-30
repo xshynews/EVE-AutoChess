@@ -209,31 +209,27 @@ func bid(id: int, index: int, increment := 1) -> bool:
 	bid_accepted.emit(index, id, old, extension)
 	return true
 
-## Hamilton allocation. Inverse-HP weights, deterministic ties, no rounding sink.
+## 平均分红：奖池星币平均分给所有参与拍卖的玩家，向下取整（可为 0）；
+## 余数按每人补 1 的方式补足到最多那一份，星币最多者优先（平则生命高者优先，再按席位号）。
 func dividends() -> Dictionary:
-	# The HP product is a common denominator for all six inverse-HP weights.
-	var hp_product: int = 1
-	for player: Dictionary in seats.values():
-		hp_product *= int(player.hp)
-	var weights: Dictionary[int, int] = {}
-	var total: int = 0
-	for id: int in seats:
-		@warning_ignore("integer_division")
-		weights[id] = hp_product / int(seats[id].hp)
-		total += weights[id]
 	var shares: Dictionary[int, int] = {}
-	var remainders: Array[Dictionary] = []
-	var left := pool
+	var n := seats.size()
+	if n <= 0:
+		return shares
+	var total_pool: int = maxi(0, int(pool))
+	@warning_ignore("integer_division")
+	var base: int = total_pool / n
+	var left: int = total_pool - base * n
+	var order: Array[Dictionary] = []
 	for id: int in seats:
-		var numerator: int = pool * weights[id]
-		@warning_ignore("integer_division")
-		shares[id] = numerator / total
-		left -= shares[id]
-		remainders.append({"id":id, "rem":numerator % total})
-	remainders.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return a.id < b.id if a.rem == b.rem else a.rem > b.rem)
-	for i in left:
-		shares[remainders[i].id] += 1
+		shares[id] = base
+		order.append({"id":id, "coin":int(seats[id].get("coin", 0)), "hp":int(seats[id].get("hp", 0))})
+	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if a.coin != b.coin: return a.coin > b.coin
+		if a.hp != b.hp: return a.hp > b.hp
+		return a.id < b.id)
+	for i in mini(left, order.size()):
+		shares[int(order[i].id)] = int(shares[int(order[i].id)]) + 1
 	return shares
 
 func tick(delta: float) -> void:

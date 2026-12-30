@@ -910,6 +910,7 @@ func configure(data: Dictionary, energy: int, matching: bool, in_stock: bool = t
 				_seal = ("%d阶" % clampi(int(data.get("tier", 1)), 1, 6)) if (in_hand or auction) else ("%d币" % int(data.get("cost", data.get("buy_cost", 0))))
 				if in_hand:
 					hint = ("点击/拖至我方舰船施放（不耗能量）" if str(data.get("target_mode", "none")) == "ally_ship" else "点击立即生效（不耗能量）")
+					hint += "\n右键手牌或拖至商店、底部回收区出售（回收 0 能量，仅清理手牌）"
 					tooltip_text = "%s    %s\n%s\n%s" % [_designation, _tag, str(data.get("desc", "")), hint]
 				else:
 					tooltip_text = "%s    %d阶效应牌 · 售价 %d 星币\n%s" % [_designation, clampi(int(data.get("tier", 1)), 1, 6), int(data.get("cost", data.get("buy_cost", 0))), str(data.get("desc", ""))]

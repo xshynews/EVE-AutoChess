@@ -34,6 +34,7 @@ const DESK := preload("res://scripts/ui/panels/eve_auction_panel.gd")
 const HOVER_CAPTION := preload("res://scripts/starchess/sc_hover_caption.gd")
 const PAUSE_CONTROLLER := preload("res://scripts/starchess/sc_pause_controller.gd")
 const ROYALTY_MONUMENT := preload("res://scripts/starchess/sc_royalty_monument.gd")
+const ROYALTY_METEOR_FX := preload("res://scripts/starchess/sc_royalty_meteor_fx.gd")
 const TUNING := preload("res://scripts/starchess/sc_tuning.gd")
 const SkillMeta := preload("res://scripts/starchess/sc_skill_meta.gd")
 
@@ -64,6 +65,7 @@ const COMBAT_INTRO_HOLD := 1.4
 const CELL_TACTICS := ["target_cell", "spring", "rift"]
 
 var _royalty_monument: Node3D = null
+var _royalty_meteor_fx: Node2D = null
 var _tuning_bar: ColorRect = null
 var _tuning_label: Label = null
 var _tuning_poll := 0.0
@@ -236,6 +238,7 @@ var _paused := false
 var _warning_icons: Array = []
 var _desk: DESK
 var _last_auction := 0
+var _auction_income_for_round := -1
 var _in_standalone_auction := false
 var _auction_stage := 1
 var _auction_prize_ship := false
@@ -341,6 +344,9 @@ func _ready() -> void:
 	_trigger_fx.manual_clock = true
 	_canvas.add_child(_trigger_fx)
 	_trigger_fx.setup(arena)
+	_royalty_meteor_fx = ROYALTY_METEOR_FX.new()
+	_canvas.add_child(_royalty_meteor_fx)
+	_royalty_meteor_fx.setup(arena)
 	arena.unit_hud._cast_fx = _trigger_fx
 	arena.unit_hud.ui_occluders = _collect_ui_occluders
 	_canvas.add_child(_tactical_rail)
@@ -996,9 +1002,10 @@ func _play_events(s: Dictionary, fleet: Array) -> void:
 	if s.events.is_empty():
 		return
 	var cues: Array = []
+	var royalty_events: Array = []
 	for event: Dictionary in s.events:
 		var tag: String = event.get("tag", "")
-		# Basic contacts already have weapon audio, impacts and numbers.
+		# 基础接触已有武器音效、命中与数字。
 		if tag == "普攻":
 			continue
 		var idx := int(event.get("unit_index", -1))
@@ -1017,8 +1024,51 @@ func _play_events(s: Dictionary, fleet: Array) -> void:
 			_:
 				continue
 		cues.append(event)
+		if event.get("kind", "") == "royalty" and not (event.get("target_indices", []) as Array).is_empty():
+			royalty_events.append(event)
 	_trigger_fx.play_batch(cues, fleet)
+	_spawn_royalty_meteors(s, fleet, royalty_events)
 	s.events.clear()
+
+
+## 艾玛皇权分配等级时，从皇权纪念碑向每艘被赋予等级的舰船发出金色流星（同一艘船同批合并）。
+func _spawn_royalty_meteors(s: Dictionary, fleet: Array, royalty_events: Array) -> void:
+	if _royalty_meteor_fx == null or royalty_events.is_empty() or s.get("seat", 0) != 0:
+		return
+	# 注意：战斗首帧 _play_events 早于纪念碑淡入（visible 尚为 false），不做 visible 拦截；
+	# 流星本身有 base_delay，起飞时碑顶金标已显示。
+	if _royalty_monument == null or not is_instance_valid(_royalty_monument):
+		return
+	var amounts := {}
+	var order: Array[int] = []
+	for event: Dictionary in royalty_events:
+		for idx_v in event.get("target_indices", []):
+			var idx := int(idx_v)
+			if idx < 0 or idx >= fleet.size():
+				continue
+			if not amounts.has(idx):
+				amounts[idx] = 0
+				order.append(idx)
+			amounts[idx] = int(amounts[idx]) + maxi(0, int(event.get("delta_level", 0)))
+	if order.is_empty():
+		return
+	var banner_wait := maxf(0.0, BANNER.DURATION - _banner.age) if _banner.phase == BANNER.Phase.BATTLE else BANNER.DURATION
+	var base_delay := (maxf(_combat_intro, banner_wait) + 0.3) if fighting else 0.2
+	var from_world: Vector3 = _royalty_monument.crown_world() if _royalty_monument.has_method("crown_world") \
+			else _royalty_monument.global_position + Vector3(0.0, 16.0, 0.0)
+	var items: Array = []
+	for idx in order:
+		var ship: Variant = fleet[idx]
+		var visual: Node = arena.get_ship_visual(int(ship.get("id"))) if ship != null else null
+		var world_pos := Vector3.INF
+		if visual != null and visual.has_method("fx_center_world"):
+			world_pos = visual.fx_center_world()
+		elif ship is Node3D and is_instance_valid(ship):
+			world_pos = (ship as Node3D).global_position
+		if world_pos == Vector3.INF and visual == null:
+			continue
+		items.append({"visual": visual, "world": world_pos, "amount": maxi(1, int(amounts[idx]))})
+	_royalty_meteor_fx.play_meteors(from_world, items, base_delay, 0.16)
 
 
 func _on_skill_event(event: Dictionary) -> void:
@@ -1373,6 +1423,7 @@ func _on_reroll() -> void:
 	if not s.get("free_track_active", false):
 		if s.free_rerolls > 0:
 			s.free_rerolls -= 1
+			s.free_rerolls_expiring = maxi(0, int(s.get("free_rerolls_expiring", 0)) - 1)
 		elif not _match.spend(s, REROLL_COST):
 			_reject("能量不足", Vector2i(-1, -1), "shop.insufficient")
 			return
@@ -1874,6 +1925,7 @@ func _on_deploy(idx: int, cell := Vector2i(-1, -1)) -> void:
 		var previous: int = unit.get("level", 1)
 		var visual_idx := _ref_index(hand_cards(), card)
 		_hand.remove_at(idx)
+		MATCH_SYSTEMS.Tokens.remember_ship(s.kit, card, false)
 		_merge(s, i, card, _rng)
 		# Resolve indexed merge cues against the old fleet before its slots shift.
 		if _match.finish_t2_return(s):
@@ -1902,6 +1954,7 @@ func _on_deploy(idx: int, cell := Vector2i(-1, -1)) -> void:
 		_field.assign_cell(card, _units)
 	_units.append(card)
 	_hand.remove_at(idx)
+	MATCH_SYSTEMS.Tokens.remember_ship(s.kit, card, false)
 	EveUiAudio.play("fleet.deploy")
 	_field.stage()
 	_field.surge(card, card.level)
@@ -2083,7 +2136,7 @@ func _prepare_enemies() -> void:
 		s.hp = _life[seat]
 		s.coins = _opponent_energy[seat]
 		# Auction wallets already include income. Ordinary income precedes the debt check.
-		if _round > 1 and _last_auction != _round and s.get("ai_round", 0) < _round \
+		if _round > 1 and _last_auction != _round and _auction_income_for_round != _round and s.get("ai_round", 0) < _round \
 				and s.get("auction_reward_round", 0) != _round and not s.get("eliminated", false):
 			s.coins += energy_income(_round)
 		_begin_seat_round(s, rng)
@@ -2543,7 +2596,9 @@ func _round_to_auction_stage(round_num: int) -> int:
 func _enter_next_round_prep(skipped := false) -> void:
 	_round += 1
 	time_left = _prep_time_limit()
-	_energy += energy_income(_round)
+	# 抢头彩入场时已预发下一回合星币，正式开整备不再重复发放同一笔收入。
+	if _auction_income_for_round != _round:
+		_energy += energy_income(_round)
 	_seats[0].coins = _energy
 	if not skipped:
 		EveUiAudio.play("economy.income")
@@ -2570,6 +2625,17 @@ func _auction(stage := 1) -> void:
 	_auction_prize_ship = false
 	_inspector.dismiss()
 	_inspector.clear_preview()
+	# 进入抢头彩即按下一回合（R4/R8/R12）标准给所有存活玩家发星币；正式进该回合整备时不重复发放。
+	var next_round_no := _round + 1
+	var auction_income := energy_income(next_round_no)
+	_auction_income_for_round = next_round_no
+	_energy += auction_income
+	_seats[0].coins = _energy
+	_seats[0].energy = _energy
+	for ai_i in range(1, _life.size()):
+		if _life[ai_i] > 0:
+			_opponent_energy[ai_i] += auction_income
+			_seats[ai_i].coins = _opponent_energy[ai_i]
 	var rows := []
 	var level_map := {}
 	for i in _life.size():
@@ -2579,7 +2645,7 @@ func _auction(stage := 1) -> void:
 		if i == 0:
 			for unit in _units:
 				likes.append(unit.faction_cn)
-		# 独立抢头彩不预发下一回合收入，双方只用当前剩余星币出价。
+		# 钱包已包含上面预发的下一回合收入，抢头彩结束后直接按该钱包结算余款与分红。
 		var credit := _match._effects(_seats[i], "credit")
 		rows.append({"id": i, "name": "%02d" % (i + 1), "hp":_life[i], "ai": i>0,
 				"level": int(_seats[i].level),

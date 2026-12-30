@@ -329,7 +329,9 @@ func refresh_shop(s: Dictionary, slots: int, rng: RandomNumberGenerator, automat
 func reroll_shop(s: Dictionary, slots: int, rng: RandomNumberGenerator) -> bool:
 	if s.get("shop_locked",false) or slots<=0: return false
 	s.free_refresh = s.get("free_rerolls",0)>0
-	if s.free_refresh: s.free_rerolls -= 1
+	if s.free_refresh:
+		s.free_rerolls -= 1
+		s.free_rerolls_expiring = maxi(0, int(s.get("free_rerolls_expiring",0)) - 1)
 	elif not spend(s,1): return false
 	refresh_shop(s,slots,rng)
 	return true
@@ -1245,7 +1247,8 @@ func _progress(s: Dictionary, u: Dictionary, amount := 1, defer_return := false,
 		inherited_upgrade := false) -> void:
 	if is_motherhive(u) or u.get("summon",false) or u.get("tech_upgraded",false): return
 	u.tech_progress = 3 if inherited_upgrade else mini(3,u.get("tech_progress",0)+amount)
-	if u.tech_progress < 3: return
+	# 升 T2 回手必须攒满 3 艘同名舰船（已升 T2 卡的继承突破除外），两艘合流或额外进度不触发回手。
+	if u.tech_progress < 3 or (not inherited_upgrade and _copies(u) < 3): return
 	var design := SkillMeta.design(u.id)
 	u.tech_upgraded = true
 	u.break_type = design.get("break_type","T2")
@@ -1329,8 +1332,11 @@ func on_keyword(s: Dictionary, keyword: String, rng: RandomNumberGenerator) -> v
 
 
 static func can_sell_tactic(token: Dictionary) -> bool:
-	return token.get("id","") in CORE_IDS \
-		and not token.get("unsellable",false) and not token.has("commander_id")
+	# 效应牌（商店/拍卖/效果奖励拿到的卡）也允许回收；与核心牌同口径，回收价 0，只清手牌。
+	# 指挥官专属卡 unsellable / commander_id 保持不可回收。
+	var effect_card: bool = bool(token.get("is_effect_card", false)) or str(token.get("category", "")) == "effect"
+	return (token.get("id", "") in CORE_IDS or effect_card) \
+		and not token.get("unsellable", false) and not token.has("commander_id")
 
 
 func sell_tactic(s: Dictionary, idx: int, rng: RandomNumberGenerator) -> bool:
@@ -1601,9 +1607,12 @@ func on_round_start(s: Dictionary, round_no: int, rng: RandomNumberGenerator) ->
 	_stamp_cores(s)
 	s.started_round = round_no
 	s.round = round_no
-	# 王者式免费刷新：上回合战斗失败 +1；可叠加。抢头彩为独立环节，不占用回合也不送免费刷新。
+	# 免费刷新跨回合累计：上回合失败额外 +1，不清空已有次数；仅「过期不候」的未用限定次数回合末清零。
 	var previous_lost: bool = s.get("settled_round", -1) == round_no - 1 and not s.get("last_win", false)
-	s.free_rerolls = 1 if previous_lost else 0
+	s.free_rerolls = maxi(0, int(s.get("free_rerolls", 0)) - int(s.get("free_rerolls_expiring", 0)))
+	s.free_rerolls_expiring = 0
+	if previous_lost:
+		s.free_rerolls += 1
 	# 王者式：每过1回合自然获得1点棋手经验，可直接抵扣升级所需能量。
 	if round_no > 1:
 		s.xp = int(s.get("xp", 0)) + 1

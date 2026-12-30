@@ -747,7 +747,9 @@ func _round(ctx: Dictionary) -> void:
 	# The keyword engine publishes each actual prep, including repeats.
 	for e in sys._effects(s,"round_start"):
 		if e.has("if_no_ship_played") and rested: sys._count(s,"coins",e.coins)
-		if e.has("free_rerolls"): s.free_rerolls += e.free_rerolls
+		if e.has("free_rerolls"):
+			s.free_rerolls += e.free_rerolls
+			if e.get("expires", false): s.free_rerolls_expiring = int(s.get("free_rerolls_expiring", 0)) + int(e.free_rerolls)
 		if e.has("royalty_per_commander_level"): sys._count(s,"amarr_royalty",s.level*e.royalty_per_commander_level)
 		if e.has("xp"):
 			if s.level >= 6: sys._count(s,"coins",e.coins_if_max)
@@ -1019,12 +1021,28 @@ func _distribute_royalty(units: Array) -> void:
 		var bonus := mini(e.limit,levels)
 		amarr[0].temp_level += bonus
 		sys._support_event(s,"royalty",{"u":amarr[0],"amount":bonus},rng)
+		_push_royalty_alloc_fx(s, units, amarr[0], bonus)
 		levels -= bonus
 	for i in eligible.size():
 		var share := floori(float(levels)/eligible.size()) + int(i < levels%eligible.size())
 		var distributed := mini(levels >> 1,share)
 		eligible[i].temp_level += distributed
-		if distributed: sys._support_event(s,"royalty",{"u":eligible[i],"amount":distributed},rng)
+		if distributed:
+			sys._support_event(s,"royalty",{"u":eligible[i],"amount":distributed},rng)
+			_push_royalty_alloc_fx(s, units, eligible[i], distributed)
+
+
+## 给战斗开始视觉层提供「皇权池分配到具体舰船」的目标索引事件（cards 与 units 顺序一一对应）。
+func _push_royalty_alloc_fx(s: Dictionary, units: Array, target_u: Dictionary, amount: int) -> void:
+	if amount <= 0 or int(s.get("seat", 0)) != 0:
+		return
+	var idx := units.find(target_u)
+	if idx < 0:
+		return
+	s.get_or_add("events", []).append({
+		"kind": "royalty", "unit_index": idx, "target_indices": [idx],
+		"label": "艾玛皇权", "tag": "艾玛皇权", "delta_level": amount, "alloc": true,
+	})
 
 
 func _attack(ship: EveShip) -> void:
