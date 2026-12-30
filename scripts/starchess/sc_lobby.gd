@@ -5,6 +5,7 @@ const KITS := preload("res://scripts/starchess/sc_commander_kits.gd")
 const STAGE_3D := preload("res://scripts/starchess/sc_commander_stage.gd")
 const HARDWARE := preload("res://scripts/starchess/sc_hardware_icons.gd")
 const ACCOUNT := preload("res://scripts/starchess/sc_account_panel.gd")
+const SEAT_PROFILE_PANEL := preload("res://scripts/starchess/sc_seat_profile_panel.gd")
 const MP := preload("res://scripts/starchess/sc_multiplayer_panel.gd")
 const CODEX_SCRIPT := "res://scripts/starchess/sc_codex.gd"
 const CODEX_SCENE := "res://scenes/starchess/sc_codex.tscn"
@@ -454,6 +455,8 @@ func _faction_cold(idx: int) -> Color:
 
 
 func _input(event: InputEvent) -> void:
+	if SEAT_PROFILE_PANEL.is_open():
+		return
 	if _account != null and _account.visible:
 		if SettingsMenu.is_cancel(event):
 			get_viewport().set_input_as_handled()
@@ -880,8 +883,10 @@ class StarChessPanel extends "res://scripts/ui/panels/eve_settings.gd":
 # Shared by both StarChess scenes. Keep the modal outside the fitted battle surface.
 class SettingsMenu extends CanvasLayer:
 	const Surface := preload("res://scripts/starchess/sc_surface.gd")
+	const SEAT_PROFILE_PANEL := preload("res://scripts/starchess/sc_seat_profile_panel.gd")
 	var _panel := StarChessPanel.new()
 	var _shade := ColorRect.new()
+	var _profile_btn: Button
 	var _audio: EveAudio
 
 	func _init(audio: EveAudio) -> void:
@@ -902,6 +907,25 @@ class SettingsMenu extends CanvasLayer:
 		_panel.layout_key = "starchess_settings"
 		_panel.show_status_text = false
 		_shade.add_child(_panel)
+		_profile_btn = Button.new()
+		_profile_btn.text = "编辑席位 ID 与头像（仅本地）"
+		_profile_btn.size = Vector2(280, 36)
+		_profile_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		_profile_btn.add_theme_font_override("font", preload("res://assets/fonts/XingjianSansSC-Bold.otf"))
+		_profile_btn.add_theme_font_size_override("font_size", 14)
+		_profile_btn.add_theme_color_override("font_color", Color("dceef8"))
+		var pstyle := StyleBoxFlat.new()
+		pstyle.bg_color = Color("0f2031", .96)
+		pstyle.border_color = Color("68b5d6", .5)
+		pstyle.set_border_width_all(1)
+		pstyle.set_corner_radius_all(4)
+		_profile_btn.add_theme_stylebox_override("normal", pstyle)
+		var phover := pstyle.duplicate() as StyleBoxFlat
+		phover.bg_color = Color("1a3852", .98)
+		_profile_btn.add_theme_stylebox_override("hover", phover)
+		_profile_btn.add_theme_stylebox_override("pressed", phover)
+		_profile_btn.pressed.connect(func() -> void: SEAT_PROFILE_PANEL.open_for(get_tree(), 0))
+		_shade.add_child(_profile_btn)
 		# The panel persists both values. EveAudio updates the shared UI buses too.
 		_panel.volume_changed.connect(_audio.set_volume)
 		_panel.mute_toggled.connect(_audio.set_muted)
@@ -919,6 +943,8 @@ class SettingsMenu extends CanvasLayer:
 		var origin := ((_shade.size - Surface.BASE) * .5).round()
 		var width := clampf(Surface.BASE.x * .5, 420., 1000.)
 		_panel.set_window_rect(origin.x + (Surface.BASE.x - width) * .5, origin.y + 70., width, 560.)
+		if _profile_btn != null:
+			_profile_btn.position = Vector2(origin.x + Surface.BASE.x * .5 - 140., origin.y + 646.)
 
 	func toggle() -> void:
 		if visible:

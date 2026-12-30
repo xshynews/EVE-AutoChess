@@ -10,6 +10,7 @@ extends Node
 ##   godot --headless --path . res://tools/verify_starchess.tscn
 
 const BATTLE := "res://scenes/starchess/sc_battle.tscn"
+const BATTLE_SCRIPT := preload("res://scripts/starchess/sc_battle.gd")
 const LOBBY := "res://scenes/starchess/sc_lobby.tscn"
 const CARD := preload("res://scripts/starchess/sc_shop_card.gd")
 
@@ -46,6 +47,9 @@ func _run() -> void:
 	await _step_milestones()
 	await _step_combat_hand()
 	_step_effects()
+	_step_movement_rules()
+	_step_t2_copy()
+	_step_round_timers()
 	await _step_commanders()
 	# Release the looping score and persistent UI voices before closing the mixer.
 	if is_instance_valid(_scene):
@@ -454,8 +458,8 @@ func _step_battle_round() -> void:
 	game._banner.age = game.BANNER.DURATION
 	game._process(game.COMBAT_INTRO_HOLD)
 	game._process(.1)
-	_ok(sim.tick == 3 and not field.speed.visible and is_equal_approx(game.speed, 1.0),
-			"1x fixed clock advances cleanly with retired 2x speed control hidden")
+	_ok(sim.tick == 3 and not field.speed.visible and is_equal_approx(game.speed, 1.0)
+			and sim.no_timeout, "1x fixed clock advances cleanly with retired 2x speed control hidden + timeout draw mode")
 	var saw_skill := false
 	var saw_death := false
 	var saw_healing := false
@@ -507,6 +511,12 @@ func _step_battle_round() -> void:
 			"skip during incoming volley commits loss once")
 	game._on_deploy(0)
 	game._on_battle()
+	game._begin_overtime()
+	_ok(game.in_overtime and is_equal_approx(game.overtime_left, EveBattleSimulator.OVERTIME_SECONDS)
+			and game._sim.overtime_mode and game._sim.healing_multiplier() == EveBattleSimulator.OVERTIME_HEAL_MULT
+			and is_equal_approx(game._overtime_speed(), EveBattleSimulator.OVERTIME_SPEED_START)
+			and is_equal_approx(game._battle_time_limit(), 45.0) and is_equal_approx(game._prep_time_limit(), 30.0),
+			"正赛归零进入 15s 加时（加速 %.1f× / 治疗 -75%%），R3 时限 45s / 准备 30s" % game._overtime_speed())
 	game.finish_battle()
 	var desk = game._desk
 	var energy_before_auction: int = game._energy
@@ -701,6 +711,112 @@ func _step_effects() -> void:
 		if str(h.name).contains("策略") or int(h.tier) < 4:
 			high_clean = false
 	_ok(not high_pool.is_empty() and high_clean, "赛点高阶效应牌池为非策略4~5阶池（%d张）" % high_pool.size())
+
+
+## ── 移动规则：进入射程停船开火、路线被挡侧向绕行 ──
+func _step_movement_rules() -> void:
+	print("[7a] 移动规则：射程内停船 / 挡路绕行")
+	var sim := EveBattleSimulator.new()
+	var a := EveShipDatabase.instantiate_by_id("rupture", 0, 91001)
+	var b := EveShipDatabase.instantiate_by_id("tempest", 1, 91002)
+	a.body.position = Vector3.ZERO
+	b.body.position = Vector3(0, 0, -a.optimal_range * 0.8)
+	sim.setup([a], [b])
+	for i in 60:
+		sim.step(EveBattleSimulator.FIXED_STEP)
+	_ok(a.body.position.distance_to(Vector3.ZERO) < 80.0 and a.body.velocity.length() < 20.0,
+			"敌方进入射程后断崖级原地停船开火（位移 %.1f / 速度 %.1f）" % [
+				a.body.position.distance_to(Vector3.ZERO), a.body.velocity.length()])
+	var sim2 := EveBattleSimulator.new()
+	var mover := EveShipDatabase.instantiate_by_id("rupture", 0, 91003)
+	var blocker := EveShipDatabase.instantiate_by_id("tempest", 0, 91004)
+	var far := EveShipDatabase.instantiate_by_id("tempest", 1, 91005)
+	mover.body.position = Vector3.ZERO
+	blocker.body.position = Vector3(0, 0, -3000)
+	far.body.position = Vector3(0, 0, -60000)
+	sim2.setup([mover, blocker], [far])
+	var lateral := 0.0
+	for i in 45:
+		sim2.step(EveBattleSimulator.FIXED_STEP)
+		lateral = maxf(lateral, absf(mover.body.position.x))
+	_ok(lateral > 300.0, "前进路线被友舰挡住时侧向绕行（最大横移 %.0f m）" % lateral)
+
+
+## ── T2 舰船：升级后整段替换基础舰效果，不做追加 ──
+func _step_t2_copy() -> void:
+	print("[7b] T2 舰船效果替换与详情描述")
+	const META := preload("res://scripts/starchess/sc_card_meta_view.gd")
+	var base := {"id": "tempest", "name": "狂暴级", "t2": false, "break_type": "T2"}
+	var t2 := {"id": "tempest", "name": "恶狼级", "t2": true, "break_type": "T2", "tech_upgraded": true}
+	var base_proto: Dictionary = META.protocols(base)
+	var t2_proto: Dictionary = META.protocols(t2)
+	_ok(str(t2_proto.effect) == str(META.ship("tempest").t2_effect)
+			and not str(t2_proto.effect).contains("【技能升级】")
+			and str(t2_proto.effect) != str(base_proto.effect),
+			"恶狼级协议效果整段替换狂暴级（不追加【技能升级】）")
+	_ok(META.skill_name(t2) == "堡垒形态" and META.skill_text(t2).contains("堡垒形态")
+			and not META.skill_text(t2).contains("连续射击")
+			and META.skill_text(base).contains("连续射击"),
+			"恶狼级详情技能替换为堡垒形态，不再显示狂暴级突击形态")
+	var tip := CARD.details(t2)
+	_ok(tip.contains("堡垒形态") and not tip.contains("连续射击") and not tip.contains("【技能升级】"),
+			"T2 详情 tooltip 使用替换后的技能描述")
+	var append_leak := false
+	var t2_without_copy := []
+	for id: String in META.SHIPS:
+		var row: Dictionary = META.SHIPS[id]
+		if str(row.get("break_type", "")) != "T2":
+			continue
+		var upgraded := {"id": id, "name": str(row.get("t2_name", "")), "t2": true, "break_type": "T2"}
+		if str(META.protocols(upgraded).effect).contains("【技能升级】"):
+			append_leak = true
+		if row.has("t2_skill") and (str(row.t2_skill).is_empty() or str(row.t2_skill) == str(row.get("skill_text", ""))):
+			t2_without_copy.append(id)
+	_ok(not append_leak, "全部 T2 舰船协议效果均为替换，无旧版【技能升级】追加")
+	_ok(t2_without_copy.is_empty(), "T2 技能替换文案均完整且区别于基础舰（%s）" % str(t2_without_copy))
+	var mael: Dictionary = META.protocols({"id": "maelstrom", "name": "死亡漩涡级舰队型", "t2": true, "break_type": "T2"})
+	_ok(str(mael.effect) == "【核心】牌提升的等级+2", "死亡漩涡级舰队型 T2 协议效果已替换为【核心】牌提升的等级+2")
+
+
+## ── 回合时间：王者备战表 / 分段战斗时限 / 加时减疗与强制平局 ──
+func _step_round_timers() -> void:
+	print("[7c] 回合时间与加时规则")
+	var prep_expect := [30.0, 30.0, 30.0, 45.0, 50.0, 55.0, 55.0, 70.0, 70.0,
+		70.0, 70.0, 85.0, 80.0, 75.0, 75.0, 75.0, 75.0, 65.0, 65.0]
+	var prep_ok := true
+	for i in prep_expect.size():
+		if not is_equal_approx(BATTLE_SCRIPT.prep_time_for_round(i + 1), float(prep_expect[i])):
+			prep_ok = false
+	_ok(prep_ok, "备战时间对齐王者 S2 表（R1 30 / R4 45 / R12 85 / R18+ 65）")
+	var battle_ok := true
+	var battle_expect := {1: 45.0, 3: 45.0, 4: 60.0, 10: 60.0, 11: 75.0, 18: 75.0}
+	for r in battle_expect.keys():
+		if not is_equal_approx(BATTLE_SCRIPT.battle_time_for_round(int(r)), float(battle_expect[r])):
+			battle_ok = false
+	_ok(battle_ok, "正赛战斗时限分段：前期 R1-3 45s / 中期 R4-10 60s / 后期 R11+ 75s")
+
+	var sim := EveBattleSimulator.new()
+	var a := EveShipDatabase.instantiate_by_id("rupture", 0, 92001)
+	var b := EveShipDatabase.instantiate_by_id("tempest", 1, 92002)
+	sim.setup([a], [b])
+	sim.set_time_limit(45.0)
+	sim.set_no_timeout(true)
+	sim.set_overtime(true)
+	sim.step(EveBattleSimulator.FIXED_STEP)
+	a.hp[&"shield"] = 0.0
+	var gained: float = a._repair_layer(a, &"shield", 40.0)
+	_ok(sim.healing_multiplier() == EveBattleSimulator.OVERTIME_HEAL_MULT
+			and absf(a.healing_scale - 0.25) < 0.001 and absf(gained - 10.0) < 0.1,
+			"加时治疗 -75%%（40 点修盾只回 %.1f）" % gained)
+	var sim2 := EveBattleSimulator.new()
+	var c := EveShipDatabase.instantiate_by_id("rupture", 0, 92003)
+	var d := EveShipDatabase.instantiate_by_id("tempest", 1, 92004)
+	sim2.setup([c], [d])
+	sim2.set_time_limit(45.0)
+	sim2.set_no_timeout(true)
+	sim2.force_draw()
+	_ok(sim2.finished and sim2.winner_team == -1,
+			"加时打满仍未分胜负时按平局收场（winner=-1，结算各扣 3）")
 
 
 ## ── 指挥官表：必须在 scripts/ 下，不能依赖 data/（data 有 .gdignore 不进包）

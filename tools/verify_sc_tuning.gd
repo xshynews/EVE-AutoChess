@@ -58,12 +58,12 @@ func _run() -> void:
 	_ok(absf(TUNING.battle_speed() - 1.5) < 0.001 and absf(TUNING.battle_time_limit() - 90.0) < 0.001, "battle_speed=1.5 and battle_time_limit=90 effective", "")
 
 	# 2. online_lock returns pure vanilla
-	TUNING.online_lock = true
+	TUNING.set_online_lock(true)
 	var dmg_online: float = ms1.modify_incoming_damage(sim_t1.skills, ab_sim, vic_sim, 100.0)
 	var om_online: float = float(Adapter.find_card("abaddon").hp)
 	_ok(absf(dmg_online - 100.0) < 0.01 and absf(om_online - base_hp) < 0.01 and absf(TUNING.battle_speed() - 1.0) < 0.001,
-		"online_lock bypasses all tuning overrides (online match purity)", "dmg=%.1f hp=%.1f" % [dmg_online, om_online])
-	TUNING.online_lock = false
+		"online_lock ignores dev overrides and uses production baseline", "dmg=%.1f hp=%.1f" % [dmg_online, om_online])
+	TUNING.set_online_lock(false)
 
 	# 3. Real simulator pacing test: slow preset keeps more HP after 14s than vanilla (before 21s ramp)
 	var vanilla_rem := _sim_remaining_fraction(false, 14.0)
@@ -99,13 +99,14 @@ func _run() -> void:
 	# 5. Exported release build gating: no button, no network fetch, no overrides applied
 	TUNING.apply_tuning_dict({"rev": 99, "global": {"hp": 3.0, "dmg": 0.2, "battleTimeLimit": 120, "battleSpeed": 2.5}, "ships": {}}, false)
 	TUNING.test_dev_mode = 0  # 模拟导出正式版
+	TUNING.reload_production_baseline()
 	var can_fetch := TUNING.start_fetch(root, true)
 	var rel_hp_m := TUNING.total_mult("omen", "hp")
 	var rel_dmg_m := TUNING.dmg_mult_for("omen")
 	var rel_bs := TUNING.battle_speed()
 	var rel_tl := TUNING.battle_time_limit()
 	_ok(not TUNING.dev_enabled() and not can_fetch and absf(rel_hp_m - 1.0) < 0.001 and absf(rel_dmg_m - 1.0) < 0.001 and absf(rel_bs - 1.0) < 0.001 and absf(rel_tl - 45.0) < 0.001,
-		"release export mode: fetch blocked, all multipliers vanilla even if cache exists")
+		"release export mode: fetch blocked, dev overrides ignored, built-in production baseline (atk0.7/move0.8/time45/speed1.0) applies")
 	var ps_rel: PackedScene = load("res://scenes/starchess/sc_battle.tscn")
 	var b_rel: Node = ps_rel.instantiate()
 	root.add_child(b_rel)

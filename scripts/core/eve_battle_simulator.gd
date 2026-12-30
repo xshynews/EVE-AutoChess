@@ -50,6 +50,11 @@ const SUDDEN_DEATH_MAX_MULT := 5.0
 const OVERTIME_RAMP := 0.4
 const SUDDEN_DEATH_HARD_CAP := 20.0
 const HARD_STOP_MULT := 3.0
+# 星舰万象棋加时赛：固定 15 秒，模拟速度从 1.5× 逐渐加速到 3×，治疗 -75%。
+const OVERTIME_SECONDS := 15.0
+const OVERTIME_HEAL_MULT := 0.25
+const OVERTIME_SPEED_START := 1.5
+const OVERTIME_SPEED_END := 3.0
 
 
 func time_limit_seconds() -> float:
@@ -69,10 +74,30 @@ func set_time_limit(seconds: float) -> void:
 
 ## 新手模式关闭硬判，保留加速收尾。
 var no_timeout: bool = false
+## 星舰万象棋加时：开启后所有治疗 ×0.25；由战斗场景在正赛归零时打开。
+var overtime_mode: bool = false
 
 
 func set_no_timeout(on: bool) -> void:
 	no_timeout = on
+
+
+func set_overtime(on: bool) -> void:
+	overtime_mode = on
+	var heal := OVERTIME_HEAL_MULT if on else 1.0
+	for ship in ships:
+		ship.healing_scale = heal
+
+
+func healing_multiplier() -> float:
+	return OVERTIME_HEAL_MULT if overtime_mode else 1.0
+
+
+## 加时打满仍未分胜负：按王范规则判平局（双方各扣 3 点由结算层处理）。
+func force_draw() -> void:
+	if finished:
+		return
+	_finish(-1)
 
 
 ## 设置敌方思考等级（0~3）。由难度档决定，开打前调用。
@@ -205,6 +230,7 @@ func setup(own_ships: Array[EveShip], enemy_ships: Array[EveShip]) -> void:
 	tick = 0
 	finished = false
 	winner_team = -1
+	overtime_mode = false
 	_accum = 0.0
 	_target_switches = 0
 	# ★ 2026-10-27：阵型/集火状态也要重置 —— 复用同一个模拟器重开一局时，
@@ -228,6 +254,7 @@ func setup(own_ships: Array[EveShip], enemy_ships: Array[EveShip]) -> void:
 		s.weapon_timer = s.weapon_cycle * (0.25 + 0.5 * float((s.id * 7) % 13) / 13.0)
 		s.last_fire_at = -999.0
 		s.recovery_scale = 1.0
+		s.healing_scale = 1.0
 		s.target_id = -1
 		s.locked = false
 		s.lock_elapsed = 0.0
@@ -334,17 +361,24 @@ func _advance_one_tick(dt: float) -> void:
 
 	# --- 2. 电容 + 修理 ---
 	var recovery := 1.0 - .65 * smoothstep(CLASH_SECONDS, CLEANUP_SECONDS, elapsed)
+	var heal_cut := healing_multiplier()
 	for ship in ships:
 		if not ship.alive:
 			continue
 		ship.recovery_scale = recovery * (1. + float(ship.skill_memory.get("mods",{}).get("recovery",0.)))
+		ship.healing_scale = heal_cut
 		_update_capacitor(ship, dt)
+		var shield_before := float(ship.hp.get(&"shield", 0.0))
+		var armor_before := float(ship.hp.get(&"armor", 0.0))
 		EveCombatCore.repair(
 			ship.hp, ship.max_hp, ship.passive_shield * ship.recovery_factor(&"shield"),
 			ship.active_shield * ship.recovery_factor(&"shield"),
 			ship.active_armor * ship.recovery_factor(&"armor"),
 			ship.cap_dry or ship.skill_effects.has("stun"), dt
 		)
+		if heal_cut < 0.9999:
+			ship.hp[&"shield"] = shield_before + (float(ship.hp[&"shield"]) - shield_before) * heal_cut
+			ship.hp[&"armor"] = armor_before + (float(ship.hp[&"armor"]) - armor_before) * heal_cut
 
 	# 全队自修完成后，再按各层剩余比例分配后勤。先修后射，保持同帧顺序。
 	_replenish_own_ships(ships, dt)
@@ -1134,13 +1168,28 @@ func _firing_position(s: EveShip, target: EveShip) -> Vector3:
 
 func _move_fleet(dt: float) -> void:
 	var orders: Dictionary[int, Vector3] = {}
+	var holding: Dictionary[int, bool] = {}
 	for s in ships:
 		if not s.alive or skills.motion(s, dt):
 			continue
 		var target: EveShip = _ship_by_id.get(s.target_id)
-		orders[s.id] = _firing_position(s, target)
+		if _enemy_in_fire_position(s):
+			# Once an enemy is in range, hold this spot and fight; don't keep
+			# sliding to the old station edge while shots are already available.
+			orders[s.id] = s.body.position
+			holding[s.id] = true
+		else:
+			orders[s.id] = _firing_position(s, target)
+	# Steer around ships blocking the straight route instead of ramming through.
+	for id: int in orders.keys():
+		if holding.has(id):
+			continue
+		var s: EveShip = _ship_by_id.get(id)
+		if s != null:
+			orders[id] = _avoid_blocking_ships(s, orders[id])
 	# Keep skill displacements authoritative. Separate neighbouring stations
 	# using the same snapshot on both sides, including exact spawn overlaps.
+	# A ship that is already holding and firing is never pushed backwards.
 	for i in ships.size():
 		var a := ships[i]
 		if not a.alive:
@@ -1161,9 +1210,9 @@ func _move_fleet(dt: float) -> void:
 				if dir.dot(order) < 0.:
 					dir = Vector3.LEFT if diff.x < 0. else Vector3.RIGHT
 			var push := dir * (gap - diff.length()) * 1.6
-			if orders.has(a.id):
+			if orders.has(a.id) and not holding.has(a.id):
 				orders[a.id] += push
-			if orders.has(b.id):
+			if orders.has(b.id) and not holding.has(b.id):
 				orders[b.id] -= push
 	var entry := 1. - smoothstep(1.0, 2.5, elapsed)
 	var finish := smoothstep(escalation_start(), CLEANUP_SECONDS, elapsed)
@@ -1180,6 +1229,56 @@ func _move_fleet(dt: float) -> void:
 			var dir := target.body.position - s.body.position
 			dir.y = 0.
 			s.body.aim_dir = dir.normalized()
+
+
+## True when any live enemy is inside the ship's effective engagement reach.
+## Mirrors the reach used by the firing-position controller so a ship stops
+## at the same distance where its weapons (and ability approach) are usable.
+func _enemy_in_fire_position(s: EveShip) -> bool:
+	var reach := minf(s.optimal_range * .94, skills.approach_range(s))
+	if reach <= 0.0:
+		return false
+	for other in ships:
+		if other == null or not other.alive or other.team == s.team or other.body == null:
+			continue
+		if s.body.position.distance_squared_to(other.body.position) <= reach * reach:
+			return true
+	return false
+
+
+## Offset a movement destination sideways when another ship stands in the
+## straight corridor ahead, so the mover curves around it.
+func _avoid_blocking_ships(s: EveShip, destination: Vector3) -> Vector3:
+	var from := s.body.position
+	var delta := destination - from
+	delta.y = 0.
+	var total := delta.length()
+	if total < 400.0:
+		return destination
+	var fwd := delta / total
+	var right := Vector3(-fwd.z, 0., fwd.x)
+	var best_along := INF
+	var shift := 0.0
+	for other in ships:
+		if other == s or other == null or not other.alive or other.body == null:
+			continue
+		var rel := other.body.position - from
+		rel.y = 0.
+		var along := rel.dot(fwd)
+		if along < 0.0 or along > total + 800.0 or along >= best_along:
+			continue
+		var lateral := rel.dot(right)
+		var clearance := maxf(1500.0, s.body.radius + other.body.radius + 1100.0)
+		if absf(lateral) >= clearance:
+			continue
+		var side := signf(lateral)
+		if absf(side) < 0.01:
+			side = 1.0 if ((s.id + other.id) & 1) == 0 else -1.0
+		best_along = along
+		shift = clampf(lateral + side * clearance, -clearance * 2.5, clearance * 2.5)
+	if absf(shift) <= 0.01:
+		return destination
+	return from + delta + right * shift
 
 
 

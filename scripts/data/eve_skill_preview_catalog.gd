@@ -1,4 +1,5 @@
 extends RefCounted
+const SkillMeta := preload("res://scripts/starchess/sc_skill_meta.gd")
 
 ## ships_52.json（第 2 版）的只读快照。图鉴与技能表对小鹰级使用了不同的主键。
 # BEGIN generated
@@ -115,7 +116,9 @@ const PREVIEWS := {
 
 
 static func ship_data(id: String) -> Dictionary:
-	return SHIPS.get("merlin" if id == "condor" else id, {})
+	var row: Dictionary = SHIPS.get("merlin" if id == "condor" else id, {})
+	if row.is_empty(): return row
+	return SkillMeta.apply_to_design(row, id)
 
 
 static func game_id(id: String) -> String:

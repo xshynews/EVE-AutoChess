@@ -715,7 +715,7 @@ void fragment() {
 			var peak := maxf(stats.atk, stats.atk_armor)
 			var hp_scale := maxf(850., maxf(stats.shield, structure) * 1.12)
 			_stat_bars = [peak / maxf(125., peak * 1.12), stats.shield / hp_scale, structure / hp_scale]
-		_build_skill(row)
+		_build_skill(row, data)
 		_update_progress()
 		_expand_right.accessibility_description = _skill_title + "\n" + _next_hint
 		_bonus_copy = bonus.strip_edges()
@@ -1065,12 +1065,19 @@ void fragment() {
 		values.time = _metrics.get("持续", "")
 		return EFFECT_LINES[key].format(values)
 
-	func _build_skill(row: Dictionary) -> void:
-		_skill_title = str(row.get("skill_name", "战术模块")).replace("I型", "一型")
+	func _build_skill(row: Dictionary, data: Dictionary = {}) -> void:
 		var copy := str(row.get("skill_text", ""))
 		var base := RULES.for_level(str(key), 1)
-		_metrics = _skill_metrics(base, copy)
-		copy = _effect_lines(base, copy)
+		var replacement := META.t2_skill(data) if not data.is_empty() else ""
+		if not replacement.is_empty():
+			# T2 replaces only the base hull's skill copy; the upgrade route stays.
+			_skill_title = META.skill_name(data).replace("I型", "一型")
+			copy = replacement
+			_metrics = _skill_metrics({}, copy)
+		else:
+			_skill_title = str(row.get("skill_name", "战术模块")).replace("I型", "一型")
+			_metrics = _skill_metrics(base, copy)
+			copy = _effect_lines(base, copy)
 		_layer_readout = ""
 		if _live:
 			_layer_readout = "对盾 %.1f    对甲 %.1f\n护盾 %d    装甲 %d    结构 %d" % [

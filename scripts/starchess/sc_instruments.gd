@@ -221,20 +221,28 @@ func _make_clock(battle: bool) -> Surface:
 
 func _draw_clock(face: Surface, battle: bool) -> void:
 	if battle and game.fighting and _engagement > .5 and game.result.is_empty():
-		var seconds := maxi(0, ceili(game.time_left))
-		var value := "%02d:%02d" % [floori(seconds / 60.), seconds % 60]
 		var ink := TEXT
-		if game.time_left <= 5.:
-			ink = CRITICAL.lerp(TEXT, .30 * pow(1. - fposmod(-game.time_left, 1.), 3.))
-		if game.time_left <= 0. and _urgency() > 0.:
-			value = "+%02d   ×%.1f" % [floori(game.combat_time - game._battle_time_limit()), game._sim.damage_multiplier()]
+		var ratio := 0.0
+		var value := ""
+		if game.in_overtime:
+			var remain := maxf(0.0, game.overtime_left)
+			var elapsed := maxf(0.0, EveBattleSimulator.OVERTIME_SECONDS - remain)
+			value = "+%02d   ×%.1f" % [floori(elapsed), game._sim.damage_multiplier()]
+			ink = CRITICAL
+			ratio = clampf(remain / EveBattleSimulator.OVERTIME_SECONDS, 0., 1.)
+		else:
+			var seconds := maxi(0, ceili(game.time_left))
+			value = "%02d:%02d" % [floori(seconds / 60.), seconds % 60]
+			ratio = clampf(game.time_left / game._battle_time_limit(), 0., 1.)
+			if game.time_left <= 5.:
+				ink = CRITICAL.lerp(TEXT, .30 * pow(1. - fposmod(-game.time_left, 1.), 3.))
 		SC_ICONS.draw_t3(face, Rect2(876, 15, 18, 18), &"clock", ink)
 		_etched_str(face, _font_num, 898., 24., 124., value, 21, ink, CENTER)
 		face.draw_rect(Rect2(876., 40., 168., 1.), Color(SLATE, .34))
-		face.draw_rect(Rect2(876., 40., roundf(168. * clampf(game.time_left / game._battle_time_limit(), 0., 1.)), 1.), ink)
+		face.draw_rect(Rect2(876., 40., roundf(168. * ratio), 1.), ink)
 		return
 	var alarm := AMBER.lerp(CRITICAL, _urgency()) if battle else ACCENT
-	face.countdown(CLOCK, game.time_left, game._battle_time_limit() if battle else game.PREP_TIME, 344, alarm)
+	face.countdown(CLOCK, game.time_left, game._battle_time_limit() if battle else game._prep_time_limit(), 344, alarm)
 
 
 func arrive() -> void:
@@ -602,11 +610,10 @@ func _header() -> void:
 	_etched_str(self, _font_title, 956., 14. + 6. * (1. - roll), 36., round_str, 15,
 			Color(TEXT.lerp(phase, .22), roll), CENTER)
 	var urgency := _urgency()
-	if urgency > 0. and game.time_left <= 0.:
-		var extra := floori(game.combat_time - game._battle_time_limit())
+	if urgency > 0. and game.time_left <= 0. and game._sim:
 		_etched_str(self, _font_num, 744., 52., 104., "×%.1f" % game._sim.damage_multiplier(), 16, CRITICAL, RIGHT)
 		SC_ICONS.draw_t3(self, Rect2(1072, 43, 18, 18), &"clock", CRITICAL)
-		_etched_str(self, _font_num, 1094., 52., 100., "+%02d" % extra, 15, CRITICAL, LEFT)
+		_etched_str(self, _font_num, 1094., 52., 100., "加时%02d" % maxi(0, ceili(game.overtime_left)), 15, CRITICAL, LEFT)
 	if game.time_left > 0. and game.time_left <= 5. and (not game.fighting or game.result.is_empty()):
 		var pulse := pow(1. - fposmod(-game.time_left, 1.), 3.)
 		for side: float in [-1., 1.]:

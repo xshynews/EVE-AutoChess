@@ -12,10 +12,14 @@ const MOTHERHIVE_PNG := "res://assets/ships/drone_nest.png"
 const COMMAND_PROBES := preload("res://scripts/starchess/sc_command_probe.gd")
 const FORMATION := [Vector2i(7,5), Vector2i(8,3), Vector2i(8,7), Vector2i(7,1),
 		Vector2i(7,9), Vector2i(10,5), Vector2i(9,1), Vector2i(9,9)]
-const PREP_FOCUS := Vector3(0, 0, 12.5)
+const PREP_FOCUS := Vector3(0, 0, 8.0)
+# 参考《王者万象棋》实拍实测（1898×1064 截图：盘面约 59.5% 宽 × 63.9% 高、中心约 y=49.4%；中央圆盘椭圆比 0.71~0.74 → 俯仰约 46~48°）：
+# 备战镜头不再 70.5° 高俯视小盘面，改为 47° 俯仰 + 更近的 zoom，使我方 11×11 盘面实拍约 59.4% 宽 × 58.1% 高、中心 y=49.3%。
+const PREP_PITCH := 0.82          # 47.0°，原 1.23 rad = 70.5°
+const PREP_ZOOM := 1.60           # 原 1.0，盘面占屏从 31.5% 宽升到 ~59.4%
 const PUSH_TIME := .65
 const COMBAT_DISTANCE := .54
-const COMBAT_PITCH := 1.08
+const COMBAT_PITCH := 0.82       # 与备战同 47°，原 1.08 rad = 61.9°（对齐参考俯仰）
 # Back-calculated from >=50% board area staying visible at 16:9 top-down
 # (dist >= ~39.7 / height >= ~39.6 world units at 1080p max_range=83).
 const MAX_ZOOM := 3.18
@@ -461,7 +465,7 @@ func frame_view(reset_pose := true) -> void:
 	orbit.set_max_range(83. * fit)
 	if reset_pose:
 		_push_age = PUSH_TIME
-		orbit.drive_pose(0., 1.23, 1., PREP_FOCUS)
+		orbit.drive_pose(0., PREP_PITCH, PREP_ZOOM, PREP_FOCUS)
 	else:
 		orbit.apply_to_camera()
 

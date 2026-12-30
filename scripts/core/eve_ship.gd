@@ -144,6 +144,8 @@ var skill_barriers: Array[Dictionary] = []
 
 # Sustained pressure limits repeated refills while preserving repair bonuses.
 var recovery_scale := 1.0
+## 额外治疗倍率（星舰万象棋加时赛 -75% 治疗）；只乘回血/修盾/修甲，不碰屏障。
+var healing_scale := 1.0
 
 
 func recovery_factor(layer: StringName) -> float:
@@ -359,6 +361,8 @@ func apply_stats(stats: Dictionary) -> void:
 	logistics_cycle = maxf(0.1, float(stats.get("logistics_cycle", 2.0)))
 	logistics_timer = logistics_cycle
 	repaired_total = 0.0
+	recovery_scale = 1.0
+	healing_scale = 1.0
 
 	cap_max = float(stats.get("cap_max", 0.0))
 	cap = cap_max
@@ -576,7 +580,7 @@ func _repair_layer(target: EveShip, layer: StringName, amount: float) -> float:
 	if cap <= 0.0:
 		return 0.0
 	var before := float(target.hp.get(layer, 0.0))
-	target.hp[layer] = minf(cap, before + amount * target.recovery_factor(layer))
+	target.hp[layer] = minf(cap, before + amount * target.recovery_factor(layer) * target.healing_scale)
 	var gained := float(target.hp[layer]) - before
 	repaired_total += gained
 	return gained

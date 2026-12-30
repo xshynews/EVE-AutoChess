@@ -35,6 +35,7 @@ const HOVER_CAPTION := preload("res://scripts/starchess/sc_hover_caption.gd")
 const PAUSE_CONTROLLER := preload("res://scripts/starchess/sc_pause_controller.gd")
 const ROYALTY_MONUMENT := preload("res://scripts/starchess/sc_royalty_monument.gd")
 const TUNING := preload("res://scripts/starchess/sc_tuning.gd")
+const SkillMeta := preload("res://scripts/starchess/sc_skill_meta.gd")
 
 const PLAYER_NAMES := CONTEXT.PLAYER_NAMES
 const ONLINE_TRANSPORT := preload("res://scripts/net/eve_ws_transport.gd")
@@ -48,8 +49,16 @@ const START_ENERGY := 6
 const REROLL_COST := 1
 const MERGE_BONUS := ADAPTER.MERGE_BONUS
 const BOARD_CAP := MATCH_SYSTEMS.BASE_BOARD_CAP
-const PREP_TIME := 45.0
-const BATTLE_TIME := 45.0
+# 准备时间按《王者万象棋》S2 备战表（秒）：R1-3 30 / R4 45 / R5 50 / R6-7 55 /
+# R8-11 70 / R12 85 / R13 80 / R14-17 75 / R18+ 65。
+const PREP_TIME := 30.0
+const PREP_SCHEDULE := [30.0, 30.0, 30.0, 45.0, 50.0, 55.0, 55.0, 70.0,
+		70.0, 70.0, 70.0, 85.0, 80.0, 75.0, 75.0, 75.0, 75.0]
+const PREP_TIME_LATE := 65.0
+# 正赛战斗时限分三段：前期 R1-3 45s / 中期 R4-10 60s / 后期 R11+ 75s。
+const BATTLE_TIME_EARLY := 45.0
+const BATTLE_TIME_MID := 60.0
+const BATTLE_TIME_LATE := 75.0
 const RESULT_TIME := 1.8
 const COMBAT_INTRO_HOLD := 1.4
 const CELL_TACTICS := ["target_cell", "spring", "rift"]
@@ -58,6 +67,8 @@ var _royalty_monument: Node3D = null
 var _tuning_bar: ColorRect = null
 var _tuning_label: Label = null
 var _tuning_poll := 0.0
+var _tuning_local_t := 0.0
+var _tuning_sync_btn: Button = null
 var _tuning_ui_t := 0.0
 
 
@@ -256,6 +267,8 @@ var speed: float:
 	get:
 		return 1.0
 var combat_time := 0.0
+var in_overtime := false
+var overtime_left := 0.0
 var result := ""
 var damage := {}
 var fighting := false:
@@ -311,7 +324,7 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	var settings := EveSettingsStore.load_all()
 	_online_active = bool(CONTEXT.online_mode)
-	TUNING.online_lock = _online_active
+	TUNING.set_online_lock(_online_active)
 	if _online_active:
 		_online_role = str(CONTEXT.online_role)
 		_online_my_slot = int(CONTEXT.online_slot)
@@ -426,6 +439,7 @@ func _ready() -> void:
 		_seats.append(seat)
 	if _online_active:
 		_online_setup_network()
+	time_left = _prep_time_limit()
 	if not _start_prep():
 		return
 	resized.connect(_resize)
@@ -447,7 +461,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	TUNING.online_lock = false
+	TUNING.set_online_lock(false)
 	if _sim:
 		_keywords.unbind_combat_hooks(_sim)
 	# An abandoned battle has no successor to crossfade into. Release even
@@ -589,7 +603,13 @@ func _process(delta: float) -> void:
 		if _tuning_ui_t >= 0.5:
 			_tuning_ui_t = 0.0
 			_tuning_label.text = TUNING.summary_text()
-	if TUNING.dev_enabled() and not _online_active and not fighting and not _match_ended:
+			if is_instance_valid(_tuning_sync_btn): _tuning_sync_btn.text = "重载本地" if TUNING.local_file_active else "同步线上"
+	if TUNING.dev_enabled() and not _online_active:
+		_tuning_local_t += delta
+		if _tuning_local_t >= 1.0:
+			_tuning_local_t = 0.0
+			if TUNING.check_local_file(): _on_tuning_refreshed(true)
+	if TUNING.dev_enabled() and not TUNING.local_file_active and not _online_active and not fighting and not _match_ended:
 		_tuning_poll += delta
 		if _tuning_poll >= 5.0:
 			_tuning_poll = 0.0
@@ -662,8 +682,54 @@ func _sync_royalty_monument() -> void:
 	_royalty_monument.sync_display(show_it, int(s.get("amarr_royalty", 0)))
 
 
+static func prep_time_for_round(round_no: int) -> float:
+	var r := maxi(1, round_no)
+	if r <= PREP_SCHEDULE.size():
+		return float(PREP_SCHEDULE[r - 1])
+	return PREP_TIME_LATE
+
+
+static func battle_time_for_round(round_no: int) -> float:
+	var r := maxi(1, round_no)
+	if r <= 3:
+		return BATTLE_TIME_EARLY
+	if r <= 10:
+		return BATTLE_TIME_MID
+	return BATTLE_TIME_LATE
+
+
+func _prep_time_limit() -> float:
+	return prep_time_for_round(_round)
+
+
 func _battle_time_limit() -> float:
-	return TUNING.battle_time_limit()
+	# 开发调参的 battleTimeLimit 只在确实改离默认 45s 时才覆盖分段时限；
+	# 线上默认值 45s 不再把 R4+ 的 60/75s 压回去。
+	if TUNING.is_active() and TUNING.has_battle_time_override():
+		return TUNING.battle_time_limit()
+	return battle_time_for_round(_round)
+
+
+func _overtime_speed() -> float:
+	var progress := 1.0 - clampf(overtime_left / EveBattleSimulator.OVERTIME_SECONDS, 0.0, 1.0)
+	return lerpf(EveBattleSimulator.OVERTIME_SPEED_START,
+			EveBattleSimulator.OVERTIME_SPEED_END, progress)
+
+
+func _overtime_sim_seconds() -> float:
+	var avg := (EveBattleSimulator.OVERTIME_SPEED_START
+			+ EveBattleSimulator.OVERTIME_SPEED_END) * 0.5
+	return EveBattleSimulator.OVERTIME_SECONDS * avg * TUNING.battle_speed()
+
+
+func _begin_overtime() -> void:
+	if in_overtime:
+		return
+	in_overtime = true
+	overtime_left = EveBattleSimulator.OVERTIME_SECONDS
+	if _sim:
+		_sim.set_overtime(true)
+	_hud.queue_redraw()
 
 
 func _build_tuning_bar() -> void:
@@ -686,8 +752,8 @@ func _build_tuning_bar() -> void:
 	b_open.pressed.connect(func(): OS.shell_open(TUNING.PAGE_URL))
 	panel.add_child(b_open)
 	var b_sync := Button.new()
-	b_sync.text = "同步"
-	b_sync.tooltip_text = "立即从服务器拉取最新调参参数"
+	b_sync.text = "重载本地"
+	b_sync.tooltip_text = "本地文件模式：立即重读本机调参文件；非本地模式：拉取线上参数"
 	b_sync.position = Vector2(106, 5)
 	b_sync.size = Vector2(64, 25)
 	b_sync.add_theme_font_size_override("font_size", 13)
@@ -724,6 +790,10 @@ func _on_tuning_refreshed(changed: bool) -> void:
 		var fresh: Dictionary = ADAPTER.find_card(str(u.get("id", "")))
 		if fresh.is_empty(): continue
 		for k in display_keys: u[k] = fresh[k]
+		var d := SkillMeta.design(str(u.get("id", "")))
+		if not d.is_empty():
+			u["t2_name"] = d.get("t2_name", u.get("t2_name", ""))
+			u["break_type"] = d.get("break_type", u.get("break_type", "T2"))
 	if changed and not fighting and is_instance_valid(_field) and not bool(_field.get("_dragging")):
 		_field.stage()
 	if is_instance_valid(_tactical_rail): _sync_rail()
@@ -2073,6 +2143,9 @@ func _on_battle() -> void:
 	_deck.settle_card_fx()
 	fighting = true
 	time_left = _battle_time_limit()
+	combat_time = 0.0
+	in_overtime = false
+	overtime_left = 0.0
 	_combat_intro = COMBAT_INTRO_HOLD
 	result = ""
 	damage.clear()
@@ -2094,6 +2167,9 @@ func _on_battle() -> void:
 	_sim.set_seed(hash([CONTEXT.seed_value, _round, opponent]))
 	_sim.setup(_field.allies, _field.hostiles)
 	_sim.set_time_limit(_battle_time_limit())
+	# 星舰万象棋超时不再按 3× 时限强行比血量：正赛结束后 15s 加时，
+	# 加时打满仍未分胜负由 _advance_combat 强制平局（双方各扣 3）。
+	_sim.set_no_timeout(true)
 	_match.on_combat_start(_sim, own, other, _rng)
 	CMDS_KITS.attach_combat(_sim, own.kit, other.kit)
 	_sync_summons()
@@ -2170,7 +2246,18 @@ func _advance_combat(delta: float) -> void:
 		return
 	_field.clear_enemy_reveal()
 	var count := _sim.ships.size()
-	if not _step_simulation(delta * TUNING.battle_speed()):
+	var real_dt := maxf(0.0, delta)
+	var sim_scale := TUNING.battle_speed()
+	if in_overtime:
+		overtime_left = maxf(0.0, overtime_left - real_dt)
+		combat_time += real_dt
+		sim_scale *= _overtime_speed()
+	else:
+		time_left = maxf(0.0, time_left - real_dt)
+		combat_time += real_dt
+		if time_left <= 0.0:
+			_begin_overtime()
+	if not _step_simulation(real_dt * sim_scale):
 		return
 	if _sim.ships.size() != count:
 		_sync_summons()
@@ -2180,6 +2267,8 @@ func _advance_combat(delta: float) -> void:
 	_play_events(_seats[0], _field.allies)
 	_play_events(_seats[opponent], _field.hostiles)
 	_update_meter()
+	if in_overtime and overtime_left <= 0.0 and not _sim.finished:
+		_sim.force_draw()
 	if _sim.finished:
 		_resolve()
 
@@ -2204,8 +2293,6 @@ func _update_meter() -> void:
 	if _sim.finished or floori(combat_time * 5.) != floori(_sim.elapsed * 5.):
 		for card in _seats[0].supports:
 			_tactical_rail.update_support_telemetry(card.id, _match.get_card_live_telemetry(0, card.id))
-	combat_time = _sim.elapsed
-	time_left = maxf(0., _battle_time_limit() - combat_time)
 	# Fast-forward skips visual spawns. The simulator retains dead bodies too.
 	for s: EveShip in _sim.ships:
 		if s.team != 0:
@@ -2242,8 +2329,13 @@ func finish_battle() -> void:
 			for link in channel.get_connections():
 				if link.callable.get_object() in viewers:
 					channel.disconnect(link.callable)
-		if not _step_simulation(_battle_time_limit() * EveBattleSimulator.HARD_STOP_MULT + 1., true):
+		var max_total := _battle_time_limit() + _overtime_sim_seconds()
+		var skip_left := maxf(0.0, max_total - _sim.elapsed + 0.25)
+		if not _step_simulation(skip_left, true):
 			return
+		if not _sim.finished:
+			_sim.set_overtime(true)
+			_sim.force_draw()
 		_update_meter()
 		_resolve(true)
 	_advance_round(skipped)
@@ -2411,6 +2503,8 @@ func _advance_round(skipped := false) -> void:
 	if _sim and not _sim.finished:
 		_keywords.unbind_combat_hooks(_sim)
 	_sim = null
+	in_overtime = false
+	overtime_left = 0.0
 	if _online_active:
 		if _online_role == "guest":
 			_online_guest_after_battle(skipped)
@@ -2448,7 +2542,7 @@ func _round_to_auction_stage(round_num: int) -> int:
 
 func _enter_next_round_prep(skipped := false) -> void:
 	_round += 1
-	time_left = PREP_TIME
+	time_left = _prep_time_limit()
 	_energy += energy_income(_round)
 	_seats[0].coins = _energy
 	if not skipped:
@@ -2652,7 +2746,7 @@ func _online_on_connected() -> void:
 
 func _online_on_host_ready() -> void:
 	if _online_active and _online_role == "host" and _online_connected:
-		_online_send({"t": "ROUND_START", "round": _round, "prep": PREP_TIME, "lives": _life.duplicate(), "initial": true})
+		_online_send({"t": "ROUND_START", "round": _round, "prep": _prep_time_limit(), "lives": _life.duplicate(), "initial": true})
 
 
 func _online_on_connect_failed() -> void:
@@ -2997,7 +3091,7 @@ func _online_host_broadcast_round_start() -> void:
 	_online_fleets.clear()
 	_online_results.clear()
 	_online_last_battle_round = 0
-	_online_send({"t": "ROUND_START", "round": _round, "prep": PREP_TIME, "lives": _life.duplicate()})
+	_online_send({"t": "ROUND_START", "round": _round, "prep": _prep_time_limit(), "lives": _life.duplicate()})
 
 
 func _online_guest_start_battle(d: Dictionary) -> void:
@@ -3059,12 +3153,12 @@ func _online_apply_round_start(d: Dictionary) -> void:
 	_online_waiting_next = false
 	_online_pending_start = {}
 	var next_round := int(d.get("round", _round + 1))
-	_online_begin_guest_round(next_round, float(d.get("prep", PREP_TIME)))
+	_online_begin_guest_round(next_round, float(d.get("prep", prep_time_for_round(next_round))))
 
 
 func _online_begin_guest_round(next_round: int, prep_seconds: float) -> void:
 	_round = next_round
-	time_left = minf(PREP_TIME, maxf(5.0, prep_seconds))
+	time_left = minf(prep_time_for_round(next_round), maxf(5.0, prep_seconds))
 	_energy += energy_income(next_round)
 	_seats[0].coins = _energy
 	EveUiAudio.play("economy.income")

@@ -8,6 +8,7 @@ const TOKEN_TABLE := "res://scripts/data/sc_tactical_cards.gd"
 const EMPIRES := {"加达里":"caldari", "米玛塔尔":"minmatar", "艾玛":"amarr", "盖伦特":"gallente"}
 const STRATEGIES := ["ship_upgrade", "cap_mgmt", "ship_select", "temp_armor_plate"]
 const CELL_METERS := 6000.0
+const SkillMeta := preload("res://scripts/starchess/sc_skill_meta.gd")
 
 # ships_52.json v2 picks, merlin -> condor. Empty T2 entries use upgradeText.
 # name, faction, cost, t2Name, kwEffects, t2Kw, resKw, resEffect
@@ -114,6 +115,7 @@ static func ship_design(id: String) -> Dictionary:
 		"t2_name":r[3], "break_type":"REFIT" if id == "abaddon" else "T2",
 		"keywords":r[4].keys(), "kw_effects":r[4], "t2_kw":r[5], "res_kw":r[6], "res_effect":r[7]}
 	row.merge(_designs.get(id, {}), true)
+	row = SkillMeta.apply_to_design(row, id)
 	row.t2_name = str(row.t2_name).strip_edges()
 	return row.duplicate(true)
 

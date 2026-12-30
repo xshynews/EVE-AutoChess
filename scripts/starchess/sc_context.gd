@@ -253,6 +253,154 @@ static func transition(source: Control, path: String, duration := .32) -> void:
 	await transit.cross(source, path, duration)
 
 
+# ── 席位 ID 与本地头像（只存本机 user://，不上传服务器）──────────────────
+# 存储格式：user://starchess_seat_profiles.json -> {"names": {"0": "玩家自定义名", "2": "..."}}
+# 自定义头像：user://starchess_avatars/seat_<i>.png（128×128 正方形 PNG），按文件是否存在生效。
+const SEAT_PROFILE_PATH := "user://starchess_seat_profiles.json"
+const SEAT_AVATAR_DIR := "user://starchess_avatars"
+# 头像录入标准：源图 ≤ 2MB、边长 ≤ 8192，仅收 PNG / JPG / WebP；统一居中裁正方形再缩到 128×128。
+const AVATAR_MAX_BYTES := 2 * 1024 * 1024
+const AVATAR_MAX_SIDE := 8192
+const AVATAR_SIZE := 128
+const AVATAR_EXTS := ["png", "jpg", "jpeg", "webp"]
+static var _seat_prof_cache: Dictionary = {}
+static var _seat_prof_loaded := false
+static var _seat_tex_cache := {}
+
+
+static func _seat_prof_data() -> Dictionary:
+	if not _seat_prof_loaded:
+		_seat_prof_loaded = true
+		_seat_prof_cache = {"names": {}}
+		if FileAccess.file_exists(SEAT_PROFILE_PATH):
+			var f := FileAccess.open(SEAT_PROFILE_PATH, FileAccess.READ)
+			if f != null:
+				var parsed = JSON.parse_string(f.get_as_text())
+				f.close()
+				if parsed is Dictionary and parsed.get("names") is Dictionary:
+					_seat_prof_cache["names"] = parsed["names"]
+	return _seat_prof_cache
+
+
+static func _save_seat_prof_data() -> void:
+	var f := FileAccess.open(SEAT_PROFILE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(_seat_prof_data(), "  "))
+		f.close()
+
+
+static func seat_name(seat: int) -> String:
+	var idx := clampi(seat, 0, PLAYER_NAMES.size() - 1)
+	var names: Dictionary = _seat_prof_data().get("names", {})
+	var custom := str(names.get(str(idx), "")).strip_edges()
+	if not custom.is_empty():
+		return custom
+	if idx == 0 and not account_token.is_empty():
+		var disp := str(account_user.get("display_id", "")).strip_edges()
+		if not disp.is_empty():
+			return disp
+	return str(PLAYER_NAMES[idx])
+
+
+static func set_seat_name(seat: int, value: String) -> void:
+	var idx := clampi(seat, 0, PLAYER_NAMES.size() - 1)
+	var data := _seat_prof_data()
+	var names: Dictionary = data["names"]
+	var clean := value.strip_edges()
+	if clean.length() > 16:
+		clean = clean.substr(0, 16)
+	if clean.is_empty():
+		names.erase(str(idx))
+	else:
+		names[str(idx)] = clean
+	_save_seat_prof_data()
+
+
+static func seat_avatar_path(seat: int) -> String:
+	return "%s/seat_%d.png" % [SEAT_AVATAR_DIR, clampi(seat, 0, PLAYER_NAMES.size() - 1)]
+
+
+static func seat_avatar_texture(seat: int) -> Texture2D:
+	# 联机对局统一显示默认指挥官头像：不读取本机玩家上传的头像（头像只留本机、不参与联机）。
+	if online_mode:
+		return null
+	var key := clampi(seat, 0, PLAYER_NAMES.size() - 1)
+	if _seat_tex_cache.has(key):
+		return _seat_tex_cache[key]
+	var path := seat_avatar_path(key)
+	if not FileAccess.file_exists(path):
+		return null
+	var img := Image.load_from_file(path)
+	if img == null or img.is_empty():
+		return null
+	var tex := ImageTexture.create_from_image(img)
+	_seat_tex_cache[key] = tex
+	return tex
+
+
+static func save_seat_avatar_from_file(seat: int, src_path: String) -> Dictionary:
+	var key := clampi(seat, 0, PLAYER_NAMES.size() - 1)
+	if not FileAccess.file_exists(src_path):
+		return {"ok": false, "error": "找不到该图片文件。"}
+	var ext := src_path.get_extension().to_lower()
+	if ext not in AVATAR_EXTS:
+		return {"ok": false, "error": "仅支持 PNG / JPG / WebP 图片。"}
+	var src_size := 0
+	var probe := FileAccess.open(src_path, FileAccess.READ)
+	if probe != null:
+		src_size = probe.get_length()
+		probe.close()
+	if src_size <= 0:
+		return {"ok": false, "error": "无法读取该图片文件。"}
+	if src_size > AVATAR_MAX_BYTES:
+		return {"ok": false, "error": "图片超过 2MB 上限（当前 %.2fMB），请压缩后再上传。" % (float(src_size) / 1048576.0)}
+	var img := Image.load_from_file(src_path)
+	if img == null or img.is_empty():
+		return {"ok": false, "error": "无法解析该图片，请换一张 PNG / JPG / WebP 图片。"}
+	if img.get_width() > AVATAR_MAX_SIDE or img.get_height() > AVATAR_MAX_SIDE:
+		return {"ok": false, "error": "图片边长超过 %d 像素上限，请缩小后再上传。" % AVATAR_MAX_SIDE}
+	if mini(img.get_width(), img.get_height()) < 16:
+		return {"ok": false, "error": "图片尺寸太小（至少 16×16 像素）。"}
+	if img.is_compressed():
+		img.decompress()
+	# 标准裁切：居中取最大正方形 -> 统一缩放到 128×128。
+	var side := mini(img.get_width(), img.get_height())
+	var origin := Vector2i((img.get_width() - side) / 2, (img.get_height() - side) / 2)
+	var square := img.get_region(Rect2i(origin, Vector2i(side, side)))
+	square.resize(AVATAR_SIZE, AVATAR_SIZE, Image.INTERPOLATE_LANCZOS)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SEAT_AVATAR_DIR))
+	var err := square.save_png(seat_avatar_path(key))
+	if err != OK:
+		return {"ok": false, "error": "保存头像失败（错误码 %d）。" % err}
+	_seat_tex_cache.erase(key)
+	_seat_prof_data()
+	_save_seat_prof_data()
+	return {"ok": true, "error": ""}
+
+
+static func clear_seat_avatar(seat: int) -> void:
+	var key := clampi(seat, 0, PLAYER_NAMES.size() - 1)
+	var dst := seat_avatar_path(key)
+	if FileAccess.file_exists(dst):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(dst))
+	_seat_tex_cache.erase(key)
+
+
+static func reset_seat_profile(seat: int) -> void:
+	set_seat_name(seat, "")
+	clear_seat_avatar(seat)
+
+
+static func reset_all_seat_profiles() -> void:
+	_seat_prof_cache = {"names": {}}
+	_seat_tex_cache.clear()
+	for i in PLAYER_NAMES.size():
+		var dst := seat_avatar_path(i)
+		if FileAccess.file_exists(dst):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(dst))
+	_save_seat_prof_data()
+
+
 # Both natural settlement and skip publish the final meter before releasing
 # the simulator. Keep this ledger on the match, independent of UI visibility.
 static func record_result(battle: Node) -> void:

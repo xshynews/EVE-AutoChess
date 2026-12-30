@@ -15,6 +15,7 @@ const CATALOG := preload("res://scripts/starchess/sc_match_catalog.gd")
 const ADAPTER := preload("res://scripts/starchess/sc_ship_adapter.gd")
 const SYSTEMS := preload("res://scripts/starchess/sc_match_systems.gd")
 const DESIGNS := preload("res://scripts/data/sc_ship_design_table.gd")
+const SkillMeta := preload("res://scripts/starchess/sc_skill_meta.gd")
 const SHOP := preload("res://scripts/starchess/sc_shop_card.gd")
 const HARDWARE := preload("res://scripts/starchess/sc_hardware_icons.gd")
 const SURFACE := preload("res://scripts/starchess/sc_surface.gd")
@@ -341,7 +342,7 @@ static func _ship(ship: Dictionary) -> Entry:
 		entry.meta = "指挥官专属"
 		entry.sections[ship.trigger] = ship.effect
 		return entry
-	var design: Dictionary = DESIGNS.get_ship(SHOP.hull_key(ship))
+	var design: Dictionary = SkillMeta.design(SHOP.hull_key(ship))
 	entry.tag = "%s  /  %d 阶%s" % [entry.group, entry.tier, design.tier_name]
 	var words := PackedStringArray(design.keywords)
 	var resonance := str(design.res_kw)
@@ -355,11 +356,13 @@ static func _ship(ship: Dictionary) -> Entry:
 	# These summaries disagree with the T2 triggers used by both the shop and keyword engine.
 	if design.id in ["bantam", "talwar"]:
 		upgrade = ""
-	for kw: String in design.t2_kw:
-		var effect := str(design.t2_kw[kw]).strip_edges()
-		if not upgrade.contains(effect):
-			var prefix := "【%s】" % kw
-			upgrade += "\n" + prefix + effect.trim_prefix(prefix)
+	# 如果调参改写了 T2 变化文案，就把它当完整文本用，不再追加原表的旧 t2_kw 造成文字残留。
+	if not SkillMeta.has_override(str(design.get("id", "")), "upgradeText"):
+		for kw: String in design.t2_kw:
+			var effect := str(design.t2_kw[kw]).strip_edges()
+			if not upgrade.contains(effect):
+				var prefix := "【%s】" % kw
+				upgrade += "\n" + prefix + effect.trim_prefix(prefix)
 	var t2_name := str(design.t2_name).strip_edges()
 	var label := "改装" if design.break_type == "REFIT" else "T2   ·   " + t2_name
 	entry.sections[label] = upgrade.strip_edges()

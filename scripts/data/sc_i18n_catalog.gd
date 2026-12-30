@@ -3,6 +3,7 @@ extends RefCounted
 ## Star Chess display names only. Gameplay keeps the original IDs and Chinese
 ## trigger keys. Chinese card names come from the same tables as the simulation.
 const DESIGNS := preload("res://scripts/data/sc_ship_design_table.gd")
+const SkillMeta := preload("res://scripts/starchess/sc_skill_meta.gd")
 const EQUIPMENT := preload("res://scripts/data/sc_equip_table.gd")
 const TACTICS := preload("res://scripts/data/sc_tactical_cards.gd")
 const SUPPORT := preload("res://scripts/data/sc_support_table.gd")
@@ -877,7 +878,7 @@ static func ship_name(id: String, is_t2: bool, lang: String) -> String:
 		return ui_term(key, lang)
 	if _english(lang) and SHIP_NAMES_EN.has(key):
 		return str(SHIP_NAMES_EN[key][int(is_t2)])
-	var row: Dictionary = DESIGNS.get_ship(key)
+	var row: Dictionary = SkillMeta.design(key)
 	if row.is_empty():
 		return id
 	if is_t2:

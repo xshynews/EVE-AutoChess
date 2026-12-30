@@ -273,7 +273,7 @@ func _read_standings() -> void:
 		entry.rank = i + 1
 		entry.seat = seat
 		if seat >= 0:
-			entry.name = str(entry.get("name", CONTEXT.PLAYER_NAMES[seat]))
+			entry.name = CONTEXT.seat_name(seat)
 			var pilot := _pilot if seat == 0 else seat
 			if seat < CONTEXT.player_picks.size():
 				pilot = ROSTER.pick_index(CONTEXT.player_picks[seat], pilot)

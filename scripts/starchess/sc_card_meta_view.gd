@@ -2,7 +2,7 @@ extends RefCounted
 
 const Design := preload("res://scripts/data/sc_ship_design_table.gd")
 const EquipmentTable := preload("res://scripts/data/sc_equip_table.gd")
-const SKILL_UPGRADES := ["corax", "burst", "slasher", "maller", "coercer", "harbinger"]
+const SkillMeta := preload("res://scripts/starchess/sc_skill_meta.gd")
 
 ## Presentation copy compiled from ships_52 / equipment v2.1. Keys follow the hull art.
 ## Each face has two intentional lines. Slot effects and listeners stay independent.
@@ -13,6 +13,7 @@ const SHIPS := {
 		"res_kw": "", "res_effect": "", "t2_res_effect": "",
 		"skill_name": "震爆弹", "cap": [24, 40], "skill_text": "发射一枚震爆弹，对敌人造成100+50%对盾伤害，并降低敌方舰船50%的要害伤害，效果持续5秒",
 		"stages": ["震爆弹造成的伤害提升到150+150%对盾伤害", "第二次发射震爆弹时，多发射一枚", "震爆弹的伤害提升到150+200%对盾伤害，降低敌人100%的要害伤害，持续效果延长到10秒"],
+		"t2_skill": "发射一枚震爆弹，对敌人造成100+50%对盾伤害，并降低敌方舰船50%的要害伤害，持续5秒；震爆弹可额外多发射一枚。",
 		"captions": [["震爆弹削弱要害伤害", "降低50%，持续5秒"], ["施放震爆弹时", "额外发射1枚"]],
 	},
 	"kestrel": {
@@ -37,6 +38,7 @@ const SHIPS := {
 		"res_kw": "入场", "res_effect": "舰船触发2次【入场】效果后，海燕级的电容量上限永久-5且等级+1", "t2_res_effect": "舰船触发2次【入场】效果后，海燕级的电容量上限永久-5且等级+1",
 		"skill_name": "舰船瘫痪", "cap": [27, 45], "skill_text": "发射一枚EMP导弹，瘫痪敌方舰船1秒，造成100+100%的对盾伤害",
 		"stages": ["EMP导弹伤害提升至100+150%", "第5次攻击必定发射EMP导弹，瘫痪时间延长到2秒，造成的伤害提升至100+200%对盾伤害", "EMP导弹无效时间延长到4秒，造成的伤害提升到200+300%对盾伤害"],
+		"t2_skill": "EMP导弹改为发射一枚影响3×3格范围的拦截泡：范围内敌方舰船5秒内不可移动，并受到EMP导弹伤害；控制时间随海燕级等级提升。",
 		"captions": [["入场触发2次后+1级", "电容上限永久-5"], ["EMP改为3×3拦截泡", "禁移5秒，随等级延长"]],
 	},
 	"corax": {
@@ -45,6 +47,7 @@ const SHIPS := {
 		"res_kw": "", "res_effect": "", "t2_res_effect": "",
 		"skill_name": "导弹改造", "cap": [27, 45], "skill_text": "导弹攻击加强对甲攻击，造成150对盾攻击+50%对甲攻击，并恢复自身40点护盾值",
 		"stages": ["造成的伤害提升至200对盾伤害+100%对甲伤害，恢复护盾值提升至80点", "自身生命值低于50%时，造成的伤害提升至250对盾伤害+150%对甲伤害", "自身生命值低于30%时，造成的伤害提升至300对盾伤害+300%对甲伤害"],
+		"t2_skill": "导弹攻击加强对甲攻击，造成150对盾攻击+50%对甲攻击，并恢复自身40点护盾值；攻击周期变为1秒，对甲伤害额外+50点。",
 		"captions": [["自身与随机2艘友舰", "等级+1"], ["自身与随机2艘友舰", "等级+2"]],
 	},
 	"moa": {
@@ -53,6 +56,7 @@ const SHIPS := {
 		"res_kw": "", "res_effect": "", "t2_res_effect": "",
 		"skill_name": "裂解导弹", "cap": [30, 50], "skill_text": "发射一枚裂解导弹，每枚裂解导弹可对敌人造成80%对盾攻击的伤害，且可回收裂解产生的残骸回复距离敌人最近的友军80%对盾攻击的护盾值，持续10秒",
 		"stages": ["裂解导弹的伤害提升到120%对盾攻击，对友军护盾值提升到120%对盾伤害", "发射3枚裂解导弹，且对3艘最近的友军舰船生效", "伤害提升到200%对盾攻击，对友军护盾值提升到200%对盾伤害，且对距离敌人最近的5艘友军舰船生效"],
+		"t2_skill": "发射一枚裂解导弹，对敌人造成80%对盾攻击伤害，并回收残骸为最近友军回复80%对盾攻击的护盾值，持续10秒；被裂解导弹击中的敌方舰船要害率降低50%。",
 		"captions": [["全体加达里舰船", "等级+1"], ["全体加达里舰船", "等级+2"]],
 	},
 	"caracal": {
@@ -93,6 +97,7 @@ const SHIPS := {
 		"res_kw": "", "res_effect": "", "t2_res_effect": "",
 		"skill_name": "远程护盾回冲/支援射击", "cap": [24, 40], "skill_text": "远程护盾回冲：按攻速对己方场上护盾值最低的舰船恢复20+50%对盾伤害的护盾值。\n支援射击：爆发级进行一轮齐射，造成50+150%护盾伤害。",
 		"stages": ["恢复护盾值提升至50+75%对盾伤害，伤害提升至75+175%护盾伤害。", "恢复2艘舰船护盾。", "每次技能释放后增加15%射击速度。"],
+		"t2_skill": "每次射击为己方护盾值最低的2艘舰船各恢复相当于对盾伤害15%的护盾。\n主动技能改为对己方护盾值最低的2艘舰船各恢复相当于对盾伤害200%的护盾。",
 		"captions": [["为最近的米玛塔尔舰", "使用1张【核心】"], ["为最近2艘米玛塔尔舰", "使用1张【起义】"]],
 	},
 	"rifter": {
@@ -101,6 +106,7 @@ const SHIPS := {
 		"res_kw": "殉爆", "res_effect": "每当你拥有【殉爆】效果的舰船被击毁，本回合裂谷级的攻击速度+20%。", "t2_res_effect": "每当你拥有【殉爆】效果的舰船被击毁，本回合裂谷级的攻击速度+20%。",
 		"skill_name": "胜利突进", "cap": [24, 40], "skill_text": "裂谷级朝2格内总血量最低的敌方突进，对命中敌人造成80+300%对盾伤害。",
 		"stages": ["突进对途中碰撞的敌方舰船造成100+200%对盾伤害。", "突进后攻击速度提升30%，持续3秒。", "突击提升至200+500%对盾伤害，击毁敌方后，朝2格内总血量最低的敌方再次突进。"],
+		"t2_skill": "裂谷级朝2格内总血量最低的敌方突进，对命中敌人造成80+300%对盾伤害。\n技能造成的伤害会恢复猎狼级30%护盾值。",
 		"captions": [["己方殉爆舰阵亡时", "本回合攻速+20%"], ["技能造成伤害时", "回复自身30%护盾"]],
 	},
 	"slasher": {
@@ -109,6 +115,7 @@ const SHIPS := {
 		"res_kw": "", "res_effect": "", "t2_res_effect": "",
 		"skill_name": "微型立体炸弹", "cap": [24, 40], "skill_text": "伐木者级激活微型立体炸弹，对周围1格的敌方造成2次50+50%护盾伤害。",
 		"stages": ["技能伤害提升至造成100+100%护盾伤害。", "战斗中首次被击败后复生，并且拥有50%最高护盾、装甲、结构值。", "复生后拥有100%最高护盾、装甲、结构值，对周围1格敌方造成1秒眩晕并造成15%最高护盾、装甲、结构值的伤害。"],
+		"t2_skill": "激活微型立体炸弹，对周围1格的敌方造成2次50+50%护盾伤害。\n每3秒对周围2格内的敌舰造成1次10%对盾伤害。",
 		"captions": [["自身等级", "永久+2"], ["自身等级", "永久+4"]],
 	},
 	"stabber": {
@@ -117,6 +124,7 @@ const SHIPS := {
 		"res_kw": "谐波", "res_effect": "对刺客级使用【核心】时，其攻击速度永久+5%。", "t2_res_effect": "对刺客级使用【核心】时，其攻击速度永久+5%。",
 		"skill_name": "快速射击", "cap": [30, 50], "skill_text": "刺客级获得1层超载效果，增加自身40%基础攻击速度，持续5秒，若已经达到攻速上限，则增加10+3%对盾伤害，最多叠加3次。",
 		"stages": ["基础攻速增益提升至100%。", "每3次攻击触发1次精准射击，对目标造成100+150%攻击力护盾伤害", "攻击必定触发精准射击，并且每10次攻击触发瘫痪射击，额外造成0.5秒瘫痪效果。"],
+		"t2_skill": "获得1层超载效果：基础攻击速度+40%，持续5秒；攻速已达上限时改为对盾伤害+10+3%，最多叠加3次。\n每次快速射击后射程+1。",
 		"captions": [["对自身使用【核心】", "攻击速度永久+5%"], ["每次快速射击后", "自身射程+1格"]],
 	},
 	"rupture": {
@@ -157,6 +165,7 @@ const SHIPS := {
 		"res_kw": "殉爆", "res_effect": "每当你拥有的【殉爆】舰船牌阵亡时，本回合长尾鲛级的电容量上限-10。", "t2_res_effect": "每当你拥有的【殉爆】舰船牌阵亡时，本回合长尾鲛级的电容量上限-10。",
 		"skill_name": "瞄准射击", "cap": [27, 45], "skill_text": "朝最远的敌方（舰船牌优先）射击。子弹对首名命中敌人造成50+700%护盾伤害。",
 		"stages": ["瞄准射击伤害提升至200+800%护盾攻击力。", "瞄准射击在击败敌人后会继续行进但伤害衰减30%，最多衰减60%。", "瞄准射击的伤害不再衰减。"],
+		"t2_skill": "朝最远的敌方（舰船牌优先）射击，对首名命中敌人造成50+700%护盾伤害。\n瞄准射击对命中的敌方造成1秒瘫痪效果。",
 		"captions": [["己方殉爆舰阵亡时", "本回合电容上限-10"], ["瞄准射击命中时", "使目标瘫痪1秒"]],
 	},
 	"tempest": {
@@ -165,6 +174,8 @@ const SHIPS := {
 		"res_kw": "谐波", "res_effect": "本回合每使用5张【核心牌】，获得1次复生。", "t2_res_effect": "本回合每使用5张【核心牌】，获得1次复生。",
 		"skill_name": "突击形态", "cap": [36, 60], "skill_text": "对目标发起7次连续射击，每段造成20+80%护盾伤害。",
 		"stages": ["伤害提升至30+120%护盾伤害。", "连续射击持续至目标阵亡。", "若目标被击败，将立即回满电容量，并冲锋至随机敌人处。"],
+		"t2_skill_name": "堡垒形态",
+		"t2_skill": "开启堡垒模块进入堡垒形态：无法移动，自身免疫控制，获得30%全抗。\n堡垒形态下技能改为蓄力3秒，将所有敌人瘫痪2.5秒，并造成80+60%装甲伤害。",
 		"captions": [["自身临时等级+10", "每用5张核心可复生"], ["自身临时等级+20", "每用5张核心可复生"]],
 	},
 	"raven": {
@@ -217,7 +228,7 @@ const SHIPS := {
 	},
 	"maelstrom": {
 		"name": "死亡漩涡级", "t2_name": "死亡漩涡级舰队型", "break_type": "T2",
-		"tag": "入场", "effect": "获得1张【高级核心】", "t2_tag": "", "t2_effect": "",
+		"tag": "入场", "effect": "获得1张【高级核心】", "t2_tag": "入场", "t2_effect": "【核心】牌提升的等级+2",
 		"res_kw": "谐波", "res_effect": "【核心】牌提升的等级+1", "t2_res_effect": "【核心】牌提升的等级+2",
 		"skill_name": "无序火力覆盖", "cap": [36, 60], "skill_text": "持续引导8秒，每隔0.75秒随机选择1名敌人引爆，命中时造成100+75%护盾伤害，并使其恢复效果降低50%，持续6秒（不可叠加）。",
 		"stages": ["伤害提升至100+100%护盾伤害。", "引导结束时还会生成1个额外爆炸对所有敌人造成100+125%护盾伤害。", "持续引导到回合结束，并且每造成5次伤害后生成额外爆炸，对所有敌人造成100+125%护盾伤害。"],
@@ -237,6 +248,7 @@ const SHIPS := {
 		"res_kw": "", "res_effect": "", "t2_res_effect": "",
 		"skill_name": "无人机挂仓", "cap": [24, 40], "skill_text": "发射一架与自身等级相同的无人机，持续存在20秒，每架无人机承担5%特里斯坦受到的伤害。",
 		"stages": ["无人机承担的伤害上升到10%。", "每次可发射的无人机上升到2架。", "每次可发射的无人机上升到4架。"],
+		"t2_skill": "发射一架与自身等级相同的无人机，持续20秒，每架无人机承担5%特里斯坦受到的伤害。\n每次发射无人机，向最近的敌方舰船方向突进3格。",
 		"captions": [["发射2架无人机", "等级与自身相同"], ["发射2架同级无人机", "向最近敌舰突进3格"]],
 	},
 	"navitas": {
@@ -317,6 +329,7 @@ const SHIPS := {
 		"res_kw": "", "res_effect": "", "t2_res_effect": "",
 		"skill_name": "炽热射线", "cap": [30, 50], "skill_text": "超载激光炮朝敌人最多的方向施放炽热射线，持续3秒，对路径上的敌人每0.1秒造成5+10%装甲伤害。",
 		"stages": ["伤害提升至10+20%装甲伤害。", "炽热射线增加至3道，覆盖3格区域。", "每击败1名敌人会延长2秒炽热射线持续时间，并提升15%伤害。"],
+		"t2_skill": "超载激光炮朝敌人最多的方向施放炽热射线，持续3秒，对路径上的敌人每0.1秒造成5+10%装甲伤害。\n炽热射线额外造成3+5%护盾伤害。",
 		"captions": [["自身与艾玛皇权", "等级+2"], ["自身与艾玛皇权+2级", "连续触发2次"]],
 	},
 	"augoror": {
@@ -333,6 +346,7 @@ const SHIPS := {
 		"res_kw": "", "res_effect": "", "t2_res_effect": "",
 		"skill_name": "荣誉追击", "cap": [27, 45], "skill_text": "对前方目标进行3次打击，分别造成50+65%对盾伤害和2次65%对甲伤害。",
 		"stages": ["技能提升至5次打击，还会瘫痪目标敌人1.5秒。", "技能提升至7次打击，对甲伤害提升至100+150%。", "技能变为2目标2格范围。"],
+		"t2_skill": "对前方目标进行3次打击，分别造成50+65%对盾伤害和2次65%对甲伤害。\n对敌人造成伤害时获得【荣耀】层数（最多10层），每层使自身获得2%伤害减免。",
 		"captions": [["装备最多的友舰+2级", "艾玛皇权等级+1"], ["装备最多的友舰+2级", "皇权+1级，触发2次"]],
 	},
 	"abaddon": {
@@ -349,6 +363,7 @@ const SHIPS := {
 		"res_kw": "", "res_effect": "", "t2_res_effect": "",
 		"skill_name": "神圣反击", "cap": [33, 55], "skill_text": "获得免控以及持续6秒30%额外护盾。2秒后先驱者级对附近1格敌人反击，造成30点对盾伤害。",
 		"stages": ["提升至50%额外护盾。", "敌人额外受到1.5秒瘫痪效果。", "反击范围增加1格。"],
+		"t2_skill": "获得免控以及持续6秒的30%额外护盾，额外护盾持续至本回合战斗结束。2秒后对附近1格敌人反击，造成30点对盾伤害。",
 		"captions": [["随机选2艘艾玛舰船", "触发其【预备】效果"], ["随机选4艘艾玛舰船", "触发其【预备】效果"]],
 	},
 	"prophecy": {
@@ -357,6 +372,7 @@ const SHIPS := {
 		"res_kw": "", "res_effect": "", "t2_res_effect": "",
 		"skill_name": "游骑兵战术", "cap": [33, 55], "skill_text": "先知级每次普攻为自己累积1层游骑兵战术，当达到10/20层时，先知级的技能会获得进化。\n10层进化：若周围2格有敌人，则位移至敌人较少处，向目标发出1次精准射击，造成50+100%对甲伤害。\n20层进化：若周围2格有敌人，则位移至敌人较少处，向目标发出1次精准射击，每次造成100+100%对甲伤害。",
 		"stages": ["10层进化伤害提升至100+150%对甲伤害。\n20层进化伤害提升至150+200%对甲伤害。", "30层时，获得额外一次进化：每次普攻增加2点对甲伤害，并附带增加10%额外对盾伤害。", "开战时先知级绕场飞行，获得无限攻击距离，30层进化时普攻获得护盾穿透效果。"],
+		"t2_skill": "每次普攻累积1层游骑兵战术，达到10/20层时技能进化。\n10层进化：位移至敌人较少处并发射精准射击，造成50+100%对甲伤害。\n20层进化：位移至敌人较少处并发射精准射击，造成100+100%对甲伤害。\n开场获得30层进化效果。",
 		"captions": [["攻击速度提升", "自身等级×1%"], ["攻击速度提升", "自身等级×2%"]],
 	},
 	"thorax": {
@@ -526,7 +542,9 @@ static func canonical_id(id: String) -> String:
 
 
 static func ship(id: String) -> Dictionary:
-	return SHIPS.get(canonical_id(id), {})
+	var row: Dictionary = SHIPS.get(canonical_id(id), {})
+	if row.is_empty(): return row
+	return SkillMeta.apply_to_card_meta(row, id)
 
 
 static func refitted(data: Dictionary) -> bool:
@@ -557,13 +575,31 @@ static func protocols(data: Dictionary) -> Dictionary:
 	var listener := str(row.get(prefix + "res_effect", ""))
 	if refitted(data):
 		effect += str(row.effect)
-	if upgraded(data) and data.id in SKILL_UPGRADES:
-		effect += "\n【技能升级】" + str(Design.get_ship(data.id).upgrade_text)
 	# A supplied scenario protocol takes precedence over the catalog slot.
 	if data.has("effect") and not upgraded(data):
 		tag = str(data.get("trigger", tag))
 		effect = str(data.effect).trim_prefix(tag + "：").trim_prefix("【" + tag + "】").strip_edges()
 	return {"tag": tag, "effect": effect, "res_kw": res, "listener": listener}
+
+
+## A T2 form whose tech upgrade changes the active skill shows its own
+## complete description in place of the base hull's skill (never an addendum).
+static func t2_skill(data: Dictionary) -> String:
+	var row := ship(data.id)
+	return str(row.get("t2_skill", "")) if upgraded(data) else ""
+
+
+static func skill_name(data: Dictionary) -> String:
+	var row := ship(data.id)
+	if not t2_skill(data).is_empty():
+		return str(row.get("t2_skill_name", row.get("skill_name", "")))
+	return str(row.get("skill_name", ""))
+
+
+static func skill_text(data: Dictionary) -> String:
+	var row := ship(data.id)
+	var replacement := t2_skill(data)
+	return replacement if not replacement.is_empty() else str(row.get("skill_text", ""))
 
 
 static func equipment_role(item: Dictionary) -> String:

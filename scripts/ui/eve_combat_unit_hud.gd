@@ -10,6 +10,7 @@ const FONT := preload("res://scripts/ui/eve_font.gd")
 const SHATTER_SHADER := preload("res://scripts/ui/eve_bar_shatter.gdshader")
 const EQUIPMENT := preload("res://scripts/data/sc_equip_table.gd")
 const DESIGNS := preload("res://scripts/data/sc_ship_design_table.gd")
+const SkillMeta := preload("res://scripts/starchess/sc_skill_meta.gd")
 const HARDWARE := preload("res://scripts/starchess/sc_hardware_icons.gd")
 const JEWELS := {1: Color("8ca2b4"), 2: Color("7cc6e2"), 3: Color("e4c47e"), 4: Color("c3a8e6"), 5: Color("f0939b")}
 const T2_TINT := Color("c8bca0")
@@ -831,7 +832,7 @@ func _cast_started(event: Dictionary) -> void:
 	var ship := visual.ship
 	var tier := Level.tier(int(ship.get_meta(Level.META, 0)))
 	if not tier: return
-	var skill := str(event.get("skill_name", DESIGNS.get_ship(ship.ship_key).get("skill_name", ship.ship_name)))
+	var skill := str(event.get("skill_name", SkillMeta.design(str(ship.ship_key)).get("skill_name", ship.ship_name)))
 	var host := camera.get_parent() as EveBattleArena if is_instance_valid(camera) else null
 	if not combat or not host or not is_inside_tree():
 		notify_evolved_cast(ship.id, tier, skill)

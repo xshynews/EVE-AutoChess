@@ -7,6 +7,7 @@ const Table := preload("res://scripts/data/sc_support_table.gd")
 const Catalog := preload("res://scripts/starchess/sc_match_catalog.gd")
 const Adapter := preload("res://scripts/starchess/sc_ship_adapter.gd")
 const Designs := preload("res://scripts/data/sc_ship_design_table.gd")
+const SkillMeta := preload("res://scripts/starchess/sc_skill_meta.gd")
 const Tokens := preload("res://scripts/data/sc_tactical_cards.gd")
 const Keywords := preload("res://scripts/starchess/sc_keyword_engine.gd")
 const CardMeta := preload("res://scripts/starchess/sc_card_meta_view.gd")
@@ -2032,7 +2033,7 @@ func _silver_play_core(u: Dictionary, t: Dictionary, automatic := false) -> bool
 		# Carry the existing promotion across without granting or removing REFIT levels.
 		var promoted: bool = u.get("tech_upgraded",false) or u.get("t2",false)
 		u.merge(replacement,true)
-		var design: Dictionary = Designs.get_ship(u.id)
+		var design: Dictionary = SkillMeta.design(u.id)
 		u.break_type = design.get("break_type","T2")
 		u.tech_upgraded = promoted
 		u.t2 = promoted and u.break_type != "REFIT"

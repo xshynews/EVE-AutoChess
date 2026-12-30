@@ -1354,17 +1354,25 @@ func emblem(p: Vector2, id: int, ink: Color, k := 1.0) -> void:
 			solid(self,p,[-10,-11, 6,-11, 0,-2, 13,-2, -6,14, -1,4, -13,4],ink,k)
 
 
-func avatar(p: Vector2, id: int, width: float, ink: Color, alpha := 1.) -> void:
-	var face := posmod(id, FACES.size())
-	var baked: Texture2D = commander_portraits[face] if face < commander_portraits.size() else null
+func avatar(p: Vector2, id: int, width: float, ink: Color, alpha := 1., custom_tex: Texture2D = null) -> void:
 	var rect := Rect2((p - Vector2.ONE * width * .5).round(), Vector2.ONE * roundf(width))
 	draw_rect(rect, Color(HOLO_GLASS, .48 * alpha))
-	if baked != null:
-		draw_texture_rect(baked, rect, false, Color(0.96, 0.98, 1.0, alpha))
+	if custom_tex != null:
+		# 本地自定义头像：按中心正方形裁切绘制，保留同样的玻璃底与边框。
+		var tw := float(custom_tex.get_width())
+		var th := float(custom_tex.get_height())
+		var side := minf(tw, th)
+		var src := Rect2((tw - side) * .5, (th - side) * .5, side, side)
+		draw_texture_rect_region(custom_tex, rect, src, Color(1., 1., 1., alpha))
 	else:
-		var tex: Texture2D = FACES[face]
-		var source: Rect2 = CROPS[face]
-		draw_texture_rect_region(tex, rect, source, Color(0.96, 0.98, 1.0, alpha))
+		var face := posmod(id, FACES.size())
+		var baked: Texture2D = commander_portraits[face] if face < commander_portraits.size() else null
+		if baked != null:
+			draw_texture_rect(baked, rect, false, Color(0.96, 0.98, 1.0, alpha))
+		else:
+			var tex: Texture2D = FACES[face]
+			var source: Rect2 = CROPS[face]
+			draw_texture_rect_region(tex, rect, source, Color(0.96, 0.98, 1.0, alpha))
 	draw_rect(rect, Color(Color(0.78, 0.86, 0.93).lerp(ink, .45), .38 * alpha), false, 1.0)
 
 

@@ -4,6 +4,7 @@ extends RefCounted
 ## timers. Each contact checks its recipient again before modifying any state.
 const Gear := preload("res://scripts/starchess/sc_combat_equipment.gd")
 const Rules := preload("res://scripts/data/eve_skill_rules.gd")
+const TUNING := preload("res://scripts/starchess/sc_tuning.gd")
 const Targets := preload("res://scripts/core/eve_skill_targets.gd")
 const CELL := Targets.CELL
 const EPS := .000001
@@ -100,6 +101,19 @@ func reset() -> void:
 				s.skill_memory.fortress = true
 				s.skill_effects.immune = {"until":INF, "value":1., "serial":-1}
 			Gear.prepare(s)
+		# [WHY] 调参 apply_to_ship 设的 skillSpeed 会被本函数上面的 cap 重置覆盖；
+		# 在重置完成后按最终 cap 再乘一次，才能让技能频率滑条真正生效。
+		# 仅星舰万象棋舰船带 sc_v21，不影响守卫边境。
+		if s.has_meta(&"sc_v21"):
+			var sf_m := TUNING.total_mult(str(s.ship_key), "skillSpeed")
+			var ci_m := TUNING.ship_mult(str(s.ship_key), "capInit")
+			var cm_m := TUNING.ship_mult(str(s.ship_key), "capMax")
+			if (absf(sf_m - 1.0) > 0.0005 or absf(ci_m - 1.0) > 0.0005 or absf(cm_m - 1.0) > 0.0005) and s.skill_cap_max > 0.0:
+				var div := maxf(0.0001, sf_m)
+				var base_max := float(s.skill_cap_max)
+				var base_init := float(s.skill_cap)
+				s.skill_cap_max = maxf(1.0, base_max * cm_m / div)
+				s.skill_cap = minf(s.skill_cap_max, base_init * ci_m / div)
 
 
 func _sync_cap_stage(s: EveShip, stage: int) -> void:

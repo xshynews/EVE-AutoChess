@@ -16,6 +16,7 @@ const Catalog := preload("res://scripts/starchess/sc_match_catalog.gd")
 const Adapter := preload("res://scripts/starchess/sc_ship_adapter.gd")
 const TUNING := preload("res://scripts/starchess/sc_tuning.gd")
 const Designs := preload("res://scripts/data/sc_ship_design_table.gd")
+const SkillMeta := preload("res://scripts/starchess/sc_skill_meta.gd")
 const Tokens := preload("res://scripts/data/sc_tactical_cards.gd")
 const Commanders := preload("res://scripts/starchess/sc_commanders.gd")
 const PRINT_COUNTS := {1:14, 2:12, 3:10, 4:8, 5:6}
@@ -59,7 +60,7 @@ var _gear := {1:[], 2:[], 3:[], 5:[]}
 
 func _init() -> void:
 	for card in Adapter.all_cards():
-		var design := Designs.get_ship(card.id)
+		var design := SkillMeta.design(card.id)
 		card.t2_name = design.get("t2_name", "")
 		card.keywords = design.get("keywords", [])
 		_cards[card.id] = card
@@ -1245,7 +1246,7 @@ func _progress(s: Dictionary, u: Dictionary, amount := 1, defer_return := false,
 	if is_motherhive(u) or u.get("summon",false) or u.get("tech_upgraded",false): return
 	u.tech_progress = 3 if inherited_upgrade else mini(3,u.get("tech_progress",0)+amount)
 	if u.tech_progress < 3: return
-	var design := Designs.get_ship(u.id)
+	var design := SkillMeta.design(u.id)
 	u.tech_upgraded = true
 	u.break_type = design.get("break_type","T2")
 	u.t2_name = str(design.get("t2_name","")).strip_edges()
@@ -2054,6 +2055,11 @@ func refresh_tuning_cards() -> void:
 		if fresh.is_empty(): continue
 		for key in ["shield", "armor", "hull", "hp", "atk", "atk_armor", "dmg_shield", "dmg_armor", "atk_speed", "atk_interval", "dps", "range", "speed"]:
 			_cards[id][key] = fresh[key]
+		var design := SkillMeta.design(str(id))
+		if not design.is_empty():
+			_cards[id]["t2_name"] = design.get("t2_name", _cards[id].get("t2_name", ""))
+			_cards[id]["break_type"] = design.get("break_type", _cards[id].get("break_type", "T2"))
+			_cards[id]["keywords"] = design.get("keywords", _cards[id].get("keywords", []))
 
 
 func modify_incoming_damage(k: MatchSkills, attacker: EveShip, victim: EveShip, raw: float) -> float:

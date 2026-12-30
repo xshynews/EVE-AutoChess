@@ -12,6 +12,8 @@ const Designs := preload("res://scripts/data/sc_ship_design_table.gd")
 const EQUIPMENT := preload("res://scripts/data/sc_equip_table.gd")
 const TABLE := preload("res://scripts/data/eve_ship_table.gd")
 const FACTORY := preload("res://scripts/scene/eve_fleet_factory.gd")
+const TUNING := preload("res://scripts/starchess/sc_tuning.gd")
+const SkillMeta := preload("res://scripts/starchess/sc_skill_meta.gd")
 const LEVEL := preload("res://scripts/ui/eve_level_badge.gd")
 const MERGE_BONUS := 3
 const ELITE_LEVEL := 1 + MERGE_BONUS
@@ -45,10 +47,10 @@ static func faction_key(faction: String) -> String:
 ##
 ## ⚠️ 字段名保持「自走棋口径」（tier / empire / hp / atk），
 ##    因为核心逻辑层是按这套名字写的；只在**边界**做翻译。
-static func row_to_card(row: Dictionary) -> Dictionary:
+static func row_to_card(row: Dictionary, apply_tuning := true) -> Dictionary:
 	var cost := int(row.get("cost", 1))
 	var faction := str(row.get("faction", "加达里"))
-	var design := Designs.get_ship(str(row.id))
+	var design := SkillMeta.design(str(row.id))
 	var ds: Dictionary = design.design_stats
 	var role := str(design.get("role", row.get("role", "攻击型")))
 	var shield := int(ds.shield)
@@ -57,7 +59,7 @@ static func row_to_card(row: Dictionary) -> Dictionary:
 	var ds_power := float(ds.dmgShield)
 	var da_power := float(ds.dmgArmor)
 	var rate := float(ds.atkSpeed)
-	return {
+	var card := {
 		"id": str(row.get("id", "")),
 		"name": str(row.get("name", "")),
 		"tier": cost,
@@ -77,6 +79,8 @@ static func row_to_card(row: Dictionary) -> Dictionary:
 		"defense": str(row.get("defense", "")),
 		"logistics": bool(row.get("logistics", false)),
 	}
+	if apply_tuning: TUNING.apply_card_preview(card)
+	return card
 
 
 ## 全部 52 艘 → 卡池数组（按吨位升序，同吨位按帝国聚拢，便于商店/图鉴浏览）
@@ -110,11 +114,11 @@ static func effective_level(card: Dictionary) -> int:
 
 
 static func _hp_mult(level: int) -> float:
-	return 1. + .10 * (level - 1)
+	return 1. + TUNING.level_hp_gain() * (level - 1)
 
 
 static func _damage_mult(level: int) -> float:
-	return 1. + .05 * (level - 1)
+	return 1. + TUNING.level_dmg_gain() * (level - 1)
 
 
 ## 临时升级保留每层受损比例。
@@ -252,7 +256,8 @@ static func build_fleet(cards: Array, team: int) -> Array[EveShip]:
 		s.set_meta(&"sc_t2", t2)
 		s.set_meta(&"sc_promoted", promoted)
 		s.set_meta(&"sc_card_ref", card)
-		var info := find_card(String(s.ship_key))
+		var raw_row := TABLE.find_row(String(s.ship_key))
+		var info: Dictionary = row_to_card(raw_row, false) if not raw_row.is_empty() else find_card(String(s.ship_key))
 		s.set_meta(&"sc_v21", true)
 		s.role = StringName(info.role)
 		s.is_ew = info.role == "电子战"
@@ -282,4 +287,5 @@ static func build_fleet(cards: Array, team: int) -> Array[EveShip]:
 		s.logistics_repair_secondary = 0.
 		_modifiers(s, card, level)
 		s.armor_struct = s.max_hp.armor
+		TUNING.apply_to_ship(s, String(s.ship_key))
 	return ships

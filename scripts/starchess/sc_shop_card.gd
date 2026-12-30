@@ -1051,9 +1051,15 @@ static func details(data: Dictionary) -> String:
 		stats += "\n【%s】%s" % [p.tag, p.effect]
 	if not p.listener.is_empty():
 		stats += "\n【共振·%s】%s" % [p.res_kw, p.listener]
-	if not skill.is_empty():
+	if not skill.is_empty() or not META.skill_text(card).is_empty():
+		var skill_name := META.skill_name(card)
+		var skill_body := META.skill_text(card)
+		if skill_name.is_empty():
+			skill_name = str(skill.get("skill_name", ""))
+		if skill_body.is_empty():
+			skill_body = str(skill.get("skill_text", ""))
 		var cap_hint := "  （电容 %d/%d）" % [values.cap_init, values.cap_max]
-		stats += "\n战斗技能 · %s%s\n%s" % [skill.skill_name, cap_hint, skill.skill_text]
+		stats += "\n战斗技能 · %s%s\n%s" % [skill_name, cap_hint, skill_body]
 	return title + "\n" + stats
 
 
