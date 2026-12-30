@@ -19,7 +19,7 @@ const TARGET_KINDS := [
 	"multi_trigger_level", "faction_ship_draw", "temp_level_by_tier", "transfer_level",
 	"strip_regear", "burst_cap", "next_cast_full_cap", "copy_t2_faction", "same_tier_boost",
 	"turn_to_battleship", "cumulative_growth", "absorb_levels", "faction_target_level",
-	"tech_upgrade", "faction_offers_target",
+	"tech_upgrade", "faction_offers_target", "royalty_seize",
 ]
 
 
@@ -119,7 +119,7 @@ static func build_offers(sys, token: Dictionary, spec: Dictionary, rng: RandomNu
 	if kind == "equip":
 		var min_q := int(spec.get("min_quality", 3))
 		var bag: Array = Equipment.all().filter(func(e: Dictionary):
-			return int(e.get("quality", 1)) >= min_q and str(e.get("commander_tag", "")).is_empty())
+			return int(e.get("quality", 1)) >= min_q and str(e.get("commander_tag", "")).is_empty() and str(e.get("params", {}).get("exclusive_pool", "")) != "amarr_royal")
 		var want := int(spec.get("offer_count", 3))
 		for i in mini(want, bag.size()):
 			var idx := rng.randi_range(0, bag.size() - 1)
@@ -380,7 +380,45 @@ static func apply_effect(sys, s: Dictionary, token: Dictionary, u: Dictionary, r
 			for other in board:
 				if sys._faction(other) == "艾玛":
 					n_am += 1
-			Keywords.add_amarr_royalty(s, int(spec.get("amount", 2)) * maxi(1, n_am))
+			Keywords.add_amarr_royalty(s, int(spec.get("amount", 2)) * (1 + n_am))
+			return _ok()
+
+		"royalty_seize":
+			if u.is_empty():
+				return _fail("请选择舰船")
+			var fac := str(spec.get("req_faction", "艾玛"))
+			if sys._faction(u) != fac:
+				return _fail("目标势力不符")
+			var take := mini(int(spec.get("amount", 5)), int(s.get("amarr_royalty", 0)))
+			if take <= 0:
+				return _fail("艾玛皇权等级不足")
+			s.amarr_royalty = int(s.get("amarr_royalty", 0)) - take
+			sys._gain_level(s, u, take, rng)
+			return _ok()
+
+		"grant_faction_ships":
+			var fac := str(spec.get("faction", "艾玛"))
+			var want := int(spec.get("count", 2))
+			var given := 0
+			for i in want:
+				var c := _random_ship_of(sys, rng, [1, 2, 3, 4, 5], fac)
+				if c.is_empty():
+					break
+				if not _give_board_copy(sys, s, str(c.id)).is_empty():
+					given += 1
+			return _ok() if given > 0 else _fail("该势力暂无可发放舰船")
+
+		"royal_treasure":
+			var granted: Array = s.get_or_add("royal_treasure_given", [])
+			var bag: Array = []
+			for rid in Equipment.amarr_royal_ids():
+				if not granted.has(rid):
+					bag.append(rid)
+			if bag.is_empty():
+				return _fail("5件艾玛皇家装备已全部获得")
+			var pick_id: String = str(bag[rng.randi_range(0, bag.size() - 1)])
+			s.get_or_add("armory", []).append(Equipment.find(pick_id).duplicate(true))
+			granted.append(pick_id)
 			return _ok()
 
 		"faction_ship_draw":

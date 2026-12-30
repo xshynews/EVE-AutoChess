@@ -4,6 +4,7 @@ extends Control
 ## its own clock and suspends preparation until the player accepts the receipt.
 const SC_ICONS := preload("res://scripts/starchess/sc_icons.gd")
 const CONTEXT := preload("res://scripts/starchess/sc_context.gd")
+const SEAT_PROFILE_PANEL := preload("res://scripts/starchess/sc_seat_profile_panel.gd")
 const LOBBY := preload("res://scripts/starchess/sc_lobby.gd")
 # Inside the inspector's 48 px right inset, above both the rail and the deck.
 const SETTINGS_RECT := Rect2(1880, 8, 32, 32)
@@ -32,6 +33,8 @@ const EFFECT_CARDS := preload("res://scripts/starchess/sc_effect_cards.gd")
 const DESK := preload("res://scripts/ui/panels/eve_auction_panel.gd")
 const HOVER_CAPTION := preload("res://scripts/starchess/sc_hover_caption.gd")
 const PAUSE_CONTROLLER := preload("res://scripts/starchess/sc_pause_controller.gd")
+const ROYALTY_MONUMENT := preload("res://scripts/starchess/sc_royalty_monument.gd")
+const TUNING := preload("res://scripts/starchess/sc_tuning.gd")
 
 const PLAYER_NAMES := CONTEXT.PLAYER_NAMES
 const ONLINE_TRANSPORT := preload("res://scripts/net/eve_ws_transport.gd")
@@ -50,6 +53,12 @@ const BATTLE_TIME := 45.0
 const RESULT_TIME := 1.8
 const COMBAT_INTRO_HOLD := 1.4
 const CELL_TACTICS := ["target_cell", "spring", "rift"]
+
+var _royalty_monument: Node3D = null
+var _tuning_bar: ColorRect = null
+var _tuning_label: Label = null
+var _tuning_poll := 0.0
+var _tuning_ui_t := 0.0
 
 
 # The strategist drafts, deploys and shops inside a single synchronous turn.
@@ -302,6 +311,7 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	var settings := EveSettingsStore.load_all()
 	_online_active = bool(CONTEXT.online_mode)
+	TUNING.online_lock = _online_active
 	if _online_active:
 		_online_role = str(CONTEXT.online_role)
 		_online_my_slot = int(CONTEXT.online_slot)
@@ -346,6 +356,10 @@ func _ready() -> void:
 	_canvas.add_child(_inspector)
 	_inspector.setup(self)
 	_telemetry_ui.attach_to_battle(self)
+	_royalty_monument = ROYALTY_MONUMENT.new()
+	arena.add_child(_royalty_monument)
+	_royalty_monument.setup(arena.board)
+	_sync_royalty_monument()
 	# 战斗界面按钮统一悬浮名称提示（紧贴按钮的即时光板，由按钮 meta "hover_label" 驱动）
 	_canvas.add_child(HOVER_CAPTION.new())
 	_canvas.add_child(_banner)
@@ -427,9 +441,12 @@ func _ready() -> void:
 	_hud.arrive()
 	_banner.announce(BANNER.Phase.PREP, _round, _hud.CLOCK)
 	EveUiAudio.play("round.prep")
+	_build_tuning_bar()
+	if not _online_active: TUNING.start_fetch(self, false, Callable(self, "_on_tuning_refreshed"))
 
 
 func _exit_tree() -> void:
+	TUNING.online_lock = false
 	if _sim:
 		_keywords.unbind_combat_hooks(_sim)
 	# An abandoned battle has no successor to crossfade into. Release even
@@ -484,6 +501,8 @@ func _sync_settings_input() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if SEAT_PROFILE_PANEL.is_open():
+		return
 	if _picker:
 		if LOBBY.SettingsMenu.is_cancel(event) or (event is InputEventMouseButton \
 				and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT):
@@ -562,6 +581,18 @@ func _combat_panel_contrast() -> void:
 
 
 func _process(delta: float) -> void:
+	_sync_royalty_monument()
+	if _tuning_bar != null and is_instance_valid(_tuning_bar):
+		_tuning_bar.visible = not _online_active and not _match_ended
+		_tuning_ui_t += delta
+		if _tuning_ui_t >= 0.5:
+			_tuning_ui_t = 0.0
+			_tuning_label.text = TUNING.summary_text()
+	if not _online_active and not fighting and not _match_ended:
+		_tuning_poll += delta
+		if _tuning_poll >= 5.0:
+			_tuning_poll = 0.0
+			TUNING.start_fetch(self, false, Callable(self, "_on_tuning_refreshed"))
 	if _match_ended or _desk or _settings.visible or _picker:
 		return
 	if _online_active and _online_tick():
@@ -619,6 +650,83 @@ func _sync_seat0_in() -> Dictionary:
 	if not fighting and not _desk:
 		_capacity_before_action = _match.board_capacity(s)
 	return s
+
+
+func _sync_royalty_monument() -> void:
+	if _royalty_monument == null or not is_instance_valid(_royalty_monument) or not _royalty_monument.has_method("sync_display"): return
+	if _seats.is_empty() or _units == null: return
+	var s: Dictionary = _seats[0]
+	var has_amarr := _units.any(func(u): return _match._faction(u) == "艾玛")
+	var show_it := not _match_ended and _desk == null and has_amarr
+	_royalty_monument.sync_display(show_it, int(s.get("amarr_royalty", 0)))
+
+
+func _battle_time_limit() -> float:
+	return TUNING.battle_time_limit()
+
+
+func _build_tuning_bar() -> void:
+	if is_instance_valid(_tuning_bar): return
+	var panel := ColorRect.new()
+	panel.name = &"TuningQuickBar"
+	panel.color = Color(0.04, 0.08, 0.14, 0.80)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.position = Vector2(24, 16)
+	panel.size = Vector2(286, 56)
+	add_child(panel)
+	panel.visible = not _online_active
+	_tuning_bar = panel
+	var b_open := Button.new()
+	b_open.text = "节奏调参"
+	b_open.tooltip_text = "打开网页版「舰船属性与战斗节奏快调」（改完保存到服务器，游戏内自动同步）"
+	b_open.position = Vector2(6, 5)
+	b_open.size = Vector2(96, 25)
+	b_open.add_theme_font_size_override("font_size", 13)
+	b_open.pressed.connect(func(): OS.shell_open(TUNING.PAGE_URL))
+	panel.add_child(b_open)
+	var b_sync := Button.new()
+	b_sync.text = "同步"
+	b_sync.tooltip_text = "立即从服务器拉取最新调参参数"
+	b_sync.position = Vector2(106, 5)
+	b_sync.size = Vector2(64, 25)
+	b_sync.add_theme_font_size_override("font_size", 13)
+	b_sync.pressed.connect(func():
+		_tuning_label.text = "正在拉取线上调参…"
+		TUNING.start_fetch(self, true, Callable(self, "_on_tuning_refreshed"))
+	)
+	panel.add_child(b_sync)
+	var hint := Label.new()
+	hint.text = "改参仅单机生效"
+	hint.position = Vector2(176, 7)
+	hint.size = Vector2(108, 22)
+	hint.add_theme_font_size_override("font_size", 11)
+	hint.add_theme_color_override("font_color", Color(0.65, 0.78, 0.92))
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(hint)
+	_tuning_label = Label.new()
+	_tuning_label.text = TUNING.summary_text()
+	_tuning_label.position = Vector2(6, 31)
+	_tuning_label.size = Vector2(276, 22)
+	_tuning_label.add_theme_font_size_override("font_size", 12)
+	_tuning_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.45))
+	_tuning_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(_tuning_label)
+
+
+func _on_tuning_refreshed(changed: bool) -> void:
+	if _online_active or not is_instance_valid(_match):
+		if is_instance_valid(_tuning_label): _tuning_label.text = TUNING.summary_text()
+		return
+	_match.refresh_tuning_cards()
+	var display_keys := ["shield", "armor", "hull", "hp", "atk", "atk_armor", "dmg_shield", "dmg_armor", "atk_speed", "atk_interval", "dps", "range", "speed"]
+	for u in _units:
+		var fresh: Dictionary = ADAPTER.find_card(str(u.get("id", "")))
+		if fresh.is_empty(): continue
+		for k in display_keys: u[k] = fresh[k]
+	if changed and not fighting and is_instance_valid(_field) and not bool(_field.get("_dragging")):
+		_field.stage()
+	if is_instance_valid(_tactical_rail): _sync_rail()
+	if is_instance_valid(_tuning_label): _tuning_label.text = TUNING.summary_text()
 
 
 func _prep_blocked() -> bool:
@@ -1120,8 +1228,9 @@ func _on_buy(idx: int) -> void:
 	if _prep_blocked() or not _deck.shop_open or idx < 0 or idx >= _offers.size():
 		return
 	var s := _sync_seat0_in()
-	var is_fx: bool = _offers[idx].get("is_effect_card", false)
-	if _offers[idx].is_empty() or (not is_fx and _match.pool.get(_offers[idx].id, 0) == 0):
+	var bought_offer: Dictionary = _offers[idx].duplicate(true)
+	var is_fx: bool = bought_offer.get("is_effect_card", false)
+	if bought_offer.is_empty() or (not is_fx and _match.pool.get(bought_offer.id, 0) == 0):
 		_reject("舰船已售罄")
 		return
 	# buy_ship rechecks price and reserves a print before spending. It also
@@ -1136,13 +1245,44 @@ func _on_buy(idx: int) -> void:
 		_deck.purchase_effect(idx)
 	else:
 		_deck.purchase(idx, receipt.card)
+	# 商店即买即补：买走一格舰船或效应牌后，该格马上补刷另一张新卡，不留「已售罄」或空槽。
+	_restock_offer_slot(idx, bought_offer)
 	if is_instance_valid(_commander_hud):
 		_commander_hud.react("order")
 	EveUiAudio.play("shop.buy")
 	if is_fx:
 		_refresh_all()
+		if idx < _deck.offers.size() and not _offers[idx].is_empty():
+			_deck.offers[idx].deal(0.06)
 	else:
 		_refresh_all(true, receipt.card)
+
+
+func _restock_offer_slot(idx: int, prev_offer: Dictionary) -> bool:
+	if idx < 0 or idx >= _offers.size():
+		return false
+	# 若支援牌等购买钩子已向刚清空的槽位塞入新卡，尊重其结果不覆盖。
+	if not _offers[idx].is_empty():
+		return false
+	var other_ships: Array = []
+	var other_fx: Array = []
+	for j in _offers.size():
+		if j == idx or _offers[j].is_empty():
+			continue
+		if _offers[j].get("is_effect_card", false):
+			other_fx.append(str(_offers[j].get("effect_card_id", _offers[j].get("id", ""))))
+		else:
+			other_ships.append(str(_offers[j].get("id", "")))
+	# 排除刚买走的那张卡，保证补进来的是「另外一艘 / 另外一张」。
+	if not prev_offer.is_empty():
+		if prev_offer.get("is_effect_card", false):
+			other_fx.append(str(prev_offer.get("effect_card_id", prev_offer.get("id", ""))))
+		else:
+			other_ships.append(str(prev_offer.get("id", "")))
+	var fresh: Dictionary = _match.roll_offer_slot(_level, _rng, commanders[0].flow, other_ships, EFFECT_TABLE.shop_pool(), other_fx)
+	_offers[idx] = fresh
+	_seats[0].offers[idx] = fresh
+	return not fresh.is_empty()
 
 
 func toggle_lock() -> void:
@@ -1931,7 +2071,7 @@ func _on_battle() -> void:
 	cancel_card_target()
 	_deck.settle_card_fx()
 	fighting = true
-	time_left = BATTLE_TIME
+	time_left = _battle_time_limit()
 	_combat_intro = COMBAT_INTRO_HOLD
 	result = ""
 	damage.clear()
@@ -1952,7 +2092,7 @@ func _on_battle() -> void:
 	_sim = EveBattleSimulator.new()
 	_sim.set_seed(hash([CONTEXT.seed_value, _round, opponent]))
 	_sim.setup(_field.allies, _field.hostiles)
-	_sim.set_time_limit(BATTLE_TIME)
+	_sim.set_time_limit(_battle_time_limit())
 	_match.on_combat_start(_sim, own, other, _rng)
 	CMDS_KITS.attach_combat(_sim, own.kit, other.kit)
 	_sync_summons()
@@ -2029,7 +2169,7 @@ func _advance_combat(delta: float) -> void:
 		return
 	_field.clear_enemy_reveal()
 	var count := _sim.ships.size()
-	if not _step_simulation(delta):
+	if not _step_simulation(delta * TUNING.battle_speed()):
 		return
 	if _sim.ships.size() != count:
 		_sync_summons()
@@ -2064,7 +2204,7 @@ func _update_meter() -> void:
 		for card in _seats[0].supports:
 			_tactical_rail.update_support_telemetry(card.id, _match.get_card_live_telemetry(0, card.id))
 	combat_time = _sim.elapsed
-	time_left = maxf(0., BATTLE_TIME - combat_time)
+	time_left = maxf(0., _battle_time_limit() - combat_time)
 	# Fast-forward skips visual spawns. The simulator retains dead bodies too.
 	for s: EveShip in _sim.ships:
 		if s.team != 0:
@@ -2101,7 +2241,7 @@ func finish_battle() -> void:
 			for link in channel.get_connections():
 				if link.callable.get_object() in viewers:
 					channel.disconnect(link.callable)
-		if not _step_simulation(BATTLE_TIME * EveBattleSimulator.HARD_STOP_MULT + 1., true):
+		if not _step_simulation(_battle_time_limit() * EveBattleSimulator.HARD_STOP_MULT + 1., true):
 			return
 		_update_meter()
 		_resolve(true)
@@ -2203,8 +2343,8 @@ func _apply_loss(animate: bool) -> void:
 		return
 	_life[struck_seat] -= loss_amt
 	_seats[struck_seat].hp = _life[struck_seat]
-	_banner.commander_damage(PLAYER_NAMES[struck_seat], loss_amt, _life[struck_seat])
-	result += "     %s  −%d" % [PLAYER_NAMES[struck_seat], loss_amt]
+	_banner.commander_damage(CONTEXT.seat_name(struck_seat), loss_amt, _life[struck_seat])
+	result += "     %s  −%d" % [CONTEXT.seat_name(struck_seat), loss_amt]
 	if struck_seat == 0 and animate:
 		EveUiAudio.play("round.damage")
 	_field.impact_probe(struck_seat, loss_amt)
@@ -2252,7 +2392,7 @@ func _apply_draw_loss(skipped := false) -> void:
 		_field.impact_probe(opponent, loss_opp)
 	_hud.refresh()
 	_field.queue_redraw()
-	result = "平局     我方 −%d   %s −%d" % [loss_self, PLAYER_NAMES[opponent], loss_opp]
+	result = "平局     我方 −%d   %s −%d" % [loss_self, CONTEXT.seat_name(opponent), loss_opp]
 
 
 func _advance_round(skipped := false) -> void:

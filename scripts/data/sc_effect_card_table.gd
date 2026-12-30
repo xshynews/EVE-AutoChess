@@ -1,6 +1,6 @@
 extends RefCounted
 ## 网站效应牌库快照（真源：https://xshy.top/design/effects.html 浏览器 localStorage）
-## 由 运维/sync_effects_from_web.py 自动生成（2026-12-29，共 87 张，实装 47 张）。
+## 由 运维/sync_effects_from_web.py 自动生成（2026-12-30，共 87 张，实装 50 张）。
 ## 未标 implemented 的卡只作数据保留，绝不进入商店/头彩/随机奖励池，避免发出无法生效的牌。
 
 const SHOP_RATE_LOW := 0.10  # Lv.1-2 效应牌出现率
@@ -21,7 +21,7 @@ const CARDS: Array = [
 	{"id": "fx_mxszm61ttw04", "name": "舰船遴选", "tier": 2, "buy_cost": 0, "type": "盖伦特", "sources": ["词条效果"], "text": "【瞬消】随机获得1艘【盖伦特】舰船。", "implemented": false, "spec": {}},
 	{"id": "fx_mxszjqp7jejq", "name": "集体提升", "tier": 2, "buy_cost": 0, "type": "盖伦特", "sources": ["词条效果"], "text": "【瞬消】所有在场己方舰船等级+1。", "implemented": false, "spec": {}},
 	{"id": "fx_mxr30suwj6d0", "name": "驱逐舰兑换卷", "tier": 2, "buy_cost": 0, "type": "通用", "sources": ["升级奖励"], "text": "从随机3艘驱逐舰中选择1艘。", "implemented": false, "spec": {}},
-	{"id": "fx_mxt1sqyldqdw", "name": "偏正", "tier": 2, "buy_cost": 1, "type": "艾玛", "sources": ["加速轨道"], "text": "使1艘【艾玛】舰船可多获取【艾玛皇权】等级赋予（最多5级）。", "implemented": false, "spec": {}},
+	{"id": "fx_mxt1sqyldqdw", "name": "皇权加授", "tier": 2, "buy_cost": 1, "type": "艾玛", "sources": ["加速轨道"], "text": "指定1艘【艾玛】舰船，夺取【艾玛皇权】至多5级等级。", "implemented": true, "spec": {"kind": "royalty_seize", "req_faction": "艾玛", "amount": 5, "target_mode": "ally_ship"}},
 	{"id": "fx_mxrjhhsvoi0h", "name": "协同升级", "tier": 2, "buy_cost": 1, "type": "通用", "sources": ["加速轨道", "升级奖励"], "text": "指定1己方艘舰船等级+3，随机其他1艘己方舰船等级+2", "implemented": true, "spec": {"kind": "target_plus_random_level", "main": 3, "other": 2, "target_mode": "ally_ship"}},
 	{"id": "fx_mxrjl2gdr8ed", "name": "二次预备", "tier": 2, "buy_cost": 2, "type": "通用", "sources": ["加速轨道", "升级奖励"], "text": "指定一艘己方舰船，触发其【预备】效果", "implemented": true, "spec": {"kind": "trigger_prep", "target_mode": "ally_ship"}},
 	{"id": "fx_mxt0riab86yq", "name": "核心充足", "tier": 2, "buy_cost": 2, "type": "米玛塔尔", "sources": ["加速轨道"], "text": "获得2张【核心到位】。", "implemented": true, "spec": {"kind": "grant_named_cards", "count": 2, "card_id": "fx_mxt0oetrc336"}},
@@ -31,7 +31,7 @@ const CARDS: Array = [
 	{"id": "fx_mxrk0wxfov8t", "name": "巡洋舰兑换卷", "tier": 3, "buy_cost": 0, "type": "通用", "sources": ["升级奖励"], "text": "从随机3艘巡洋舰选择1艘。", "implemented": false, "spec": {}},
 	{"id": "fx_mxszni88vzk3", "name": "民主呼声", "tier": 3, "buy_cost": 0, "type": "盖伦特", "sources": ["升级奖励"], "text": "获得2艘随机【盖伦特】舰船。", "implemented": false, "spec": {}},
 	{"id": "fx_mxt0uqb2l13r", "name": "独立自主", "tier": 3, "buy_cost": 0, "type": "米玛塔尔", "sources": ["升级奖励"], "text": "获得2艘随机【米玛塔尔】舰船。", "implemented": false, "spec": {}},
-	{"id": "fx_mxt1w185jvt8", "name": "皇权至上", "tier": 3, "buy_cost": 0, "type": "艾玛", "sources": ["升级奖励"], "text": "获得2艘随机【米玛塔尔】舰船。", "implemented": false, "spec": {}},
+	{"id": "fx_mxt1w185jvt8", "name": "皇权至上", "tier": 3, "buy_cost": 0, "type": "艾玛", "sources": ["升级奖励"], "text": "获得2张随机【艾玛】舰船牌。", "implemented": true, "spec": {"kind": "grant_faction_ships", "faction": "艾玛", "count": 2}},
 	{"id": "fx_mxt0ikbbegrr", "name": "秩序之光", "tier": 3, "buy_cost": 0, "type": "加达里", "sources": ["升级奖励"], "text": "获得2艘随机【加达里】舰船。", "implemented": false, "spec": {}},
 	{"id": "fx_mxt1h2jiqdcu", "name": "预备役", "tier": 3, "buy_cost": 0, "type": "通用", "sources": ["升级奖励"], "text": "获得2艘带有【预备】效果的舰船。", "implemented": false, "spec": {}},
 	{"id": "fx_mxrkbihv51tf", "name": "高级指挥官成长加速", "tier": 3, "buy_cost": 0, "type": "通用", "sources": ["升级奖励"], "text": "加速指挥官成长4点经验值", "implemented": false, "spec": {}},
@@ -58,7 +58,7 @@ const CARDS: Array = [
 	{"id": "fx_mxt0zujqlkh3", "name": "振奋人心", "tier": 4, "buy_cost": 2, "type": "米玛塔尔", "sources": ["加速轨道"], "text": "指定1艘在场己方舰船，获得自身品阶*3的【临时等级】", "implemented": true, "spec": {"kind": "temp_level_by_tier", "mult": 3, "target_mode": "ally_ship"}},
 	{"id": "fx_mxt0m1a35ekn", "name": "入局", "tier": 4, "buy_cost": 3, "type": "加达里", "sources": ["加速轨道"], "text": "从3艘带【入场】的舰船中选择1艘。", "implemented": true, "spec": {"kind": "offers_grant", "offer_kind": "entry_ship", "offer_count": 3, "uses": 1}},
 	{"id": "fx_mxt1iws2yq0x", "name": "等级转移", "tier": 4, "buy_cost": 3, "type": "通用", "sources": ["加速轨道"], "text": "指定1艘在场己方舰船，转移最近1名己方舰船的等级（最多10级，不包括【临时等级】）", "implemented": true, "spec": {"kind": "transfer_level", "max_amount": 10, "target_mode": "ally_ship"}},
-	{"id": "fx_mxt20g96dty3", "name": "皇家秘藏", "tier": 4, "buy_cost": 5, "type": "艾玛", "sources": ["加速轨道"], "text": "从5件艾玛皇家装备中随机获得1件（不会重复获得，即该效应牌最多触发5次）。", "implemented": false, "spec": {}},
+	{"id": "fx_mxt20g96dty3", "name": "皇家秘藏", "tier": 4, "buy_cost": 5, "type": "艾玛", "sources": ["加速轨道"], "text": "从5件艾玛专属装备中随机获得1件（不会重复获得，即最多触发5次）。", "implemented": true, "spec": {"kind": "royal_treasure"}},
 	{"id": "fx_mxrl11mv3a2v", "name": "装备重领", "tier": 4, "buy_cost": 5, "type": "通用", "sources": ["加速轨道", "升级奖励"], "text": "指定1艘舰船，掠去其所有装备，随机获得对应数量+1的基础装备。", "implemented": true, "spec": {"kind": "strip_regear", "target_mode": "ally_ship"}},
 	{"id": "fx_mxrl4jaj93gw", "name": "战列舰兑换卷", "tier": 5, "buy_cost": 0, "type": "通用", "sources": ["升级奖励"], "text": "从随机3艘战列舰当中选择1艘。", "implemented": true, "spec": {"kind": "offers_grant", "offer_kind": "ship", "offer_tiers": [5], "offer_count": 3, "uses": 1}},
 	{"id": "fx_mxrlmkzufj9o", "name": "星币补充", "tier": 5, "buy_cost": 0, "type": "通用", "sources": ["升级奖励"], "text": "获得5星币。", "implemented": false, "spec": {}},

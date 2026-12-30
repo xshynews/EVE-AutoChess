@@ -198,6 +198,12 @@ static func tick(k, s: EveShip) -> void:
 					k._heal_total(c,ally,ally.total_max_hp()*p.aura_heal)
 
 
+static func _royal_passive_active(s: EveShip, p: Dictionary) -> bool:
+	if p.get("exclusive_pool", "") != "amarr_royal": return false
+	if s.faction_name() == "艾玛": return true
+	return bool(s.get_meta(&"royal_all_factions", false))
+
+
 static func cast(k, s: EveShip) -> void:
 	var m := s.skill_memory
 	if m.has("ecm"):
@@ -216,6 +222,17 @@ static func cast(k, s: EveShip) -> void:
 				m.spent -= cost
 				var pool: Array = k.aim.around(s,s.body.position)
 				if pool.size(): k._effect(k._proc(s),pool[k.sim.rng.randi_range(0,pool.size()-1)],"disarm",p.duration)
+		if p.has("royal_cast_immune_sec") and _royal_passive_active(s, p):
+			k._effect(k._proc(s, &"equipment"), s, "immune", float(p.royal_cast_immune_sec))
+		if p.has("royal_combo_casts") and not m.has("echo") and not m.has("echoing"):
+			if int(m.get("royal_combo_used", 0)) < int(p.get("royal_combo_limit", 1)):
+				var seen: int = int(m.get("royal_combo_seen", 0)) + 1
+				if seen >= int(p.royal_combo_casts):
+					m.royal_combo_seen = 0
+					m.royal_combo_used = int(m.get("royal_combo_used", 0)) + 1
+					m.echo = true
+				else:
+					m.royal_combo_seen = seen
 		if p.has("repeat_cast") and not m.has("echo") and not m.has("echoing"):
 			var chance := minf(p.melee_limit if s.range_cells <= 1 else 1.,p.repeat_cast+floorf(k._sc_level(s)/7.)*p.per_7_levels)
 			if k.sim.rng.randf() < chance: m.echo = true
@@ -252,6 +269,7 @@ static func incoming(k, s: EveShip, t: EveShip, raw: float, basic: bool) -> floa
 		if p.has("basic_guard") and basic and k.sim.elapsed <= p.duration:
 			raw *= 1.-(p.fast_guard if k.attack_speed(s)/s.weapon_cycle >= p.fast_threshold else p.basic_guard)
 		if p.has("dmg_reduce") and t.total_hp() > t.total_max_hp()*p.get("hp_above",0.): raw *= 1.-p.dmg_reduce
+		if p.has("royal_dmg_reduce") and _royal_passive_active(t, p): raw *= 1. - float(p.royal_dmg_reduce)
 	return raw
 
 
@@ -259,6 +277,11 @@ static func hit(k, s: EveShip, t: EveShip, applied: float, basic: bool) -> void:
 	if applied <= 0. or not s.alive or t.team == s.team: return
 	var m := s.skill_memory
 	var c: Dictionary = k._proc(s)
+	if not basic and t.alive:
+		for p in m.equipment:
+			if p.has("royal_skill_execute") and _royal_passive_active(s, p) and t.total_hp() <= t.total_max_hp() * float(p.royal_skill_execute):
+				k._hit(k._proc(s, &"equipment"), t, t.total_max_hp() * 100.0, "impact", false)
+				break
 	var leech := float(m.mods.get("lifesteal",0.))
 	for p in m.equipment:
 		if p.has("ignite_threshold") and m.get("shield_hit",false) and m.get("shield_applied",applied) > t.max_hp.shield*p.ignite_threshold and not m.has("gear_dot"):

@@ -513,6 +513,11 @@ const EQUIPMENT := {
 	"eq_mxy60shoydmu": {"name": "堡垒装甲核心", "quality": 5, "role": "defense", "summary": "单次受伤上限为最大生命的15%"},
 	"eq_mxy636vdc38j": {"name": "聚变增幅核心", "quality": 5, "role": "weapon", "summary": "甲伤+30，击毁永久甲伤+5"},
 	"eq_mxy5yi6tb1dy": {"name": "电荷导流器", "quality": 5, "role": "electronics", "summary": "攻速+100%，伤害转移至电荷屏障"},
+	"eq_amarr_royal_armor": {"name": "卫戍装甲", "quality": 3, "role": "defense", "summary": "吸血+20%，技能后免控（艾玛专属）"},
+	"eq_amarr_royal_gun": {"name": "裁决火控", "quality": 3, "role": "weapon", "summary": "双伤+20%，电容上限-20，技能斩杀残血"},
+	"eq_amarr_royal_emblem": {"name": "豁免徽章", "quality": 3, "role": "electronics", "summary": "不参与艾玛皇权等级分配"},
+	"eq_amarr_royal_shield": {"name": "合金护盾", "quality": 3, "role": "defense", "summary": "盾甲+20，减伤20%（艾玛专属）"},
+	"eq_amarr_royal_moon": {"name": "皇室之力", "quality": 3, "role": "weapon", "summary": "生命上限+15%，两连技能后额外施法"},
 }
 
 

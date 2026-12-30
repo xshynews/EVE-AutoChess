@@ -3,6 +3,8 @@ extends "res://scripts/starchess/sc_surface.gd"
 const SC_ICONS := preload("res://scripts/starchess/sc_icons.gd")
 const RANK_CREST := preload("res://scripts/starchess/sc_rank_crest.gd")
 const Surface := preload("res://scripts/starchess/sc_surface.gd")
+const CONTEXT := preload("res://scripts/starchess/sc_context.gd")
+const SEAT_PROFILE_PANEL := preload("res://scripts/starchess/sc_seat_profile_panel.gd")
 const BOOK := preload("res://scripts/core/eve_auction_system.gd")
 const HEADER := Rect2(40, 12, 1840, 96)
 const CLOCK := Vector2(960, 46)
@@ -202,6 +204,8 @@ func _ready() -> void:
 		var top: float = ROW_TOP + i*ROW_STEP
 		_rows.append(RowMotion.new(top, game._life[i]))
 		_pilots.append(_roster.hint(Rect2(1636, top, 250, 60)))
+		_pilots[i].mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		_pilots[i].gui_input.connect(_on_pilot_row_input.bind(i))
 		_last_life.append(int(game._life[i]))
 	_sort_roster()
 	select(false)
@@ -223,14 +227,14 @@ func _draw_clock(face: Surface, battle: bool) -> void:
 		if game.time_left <= 5.:
 			ink = CRITICAL.lerp(TEXT, .30 * pow(1. - fposmod(-game.time_left, 1.), 3.))
 		if game.time_left <= 0. and _urgency() > 0.:
-			value = "+%02d   ×%.1f" % [floori(game.combat_time - game.BATTLE_TIME), game._sim.damage_multiplier()]
+			value = "+%02d   ×%.1f" % [floori(game.combat_time - game._battle_time_limit()), game._sim.damage_multiplier()]
 		SC_ICONS.draw_t3(face, Rect2(876, 15, 18, 18), &"clock", ink)
 		_etched_str(face, _font_num, 898., 24., 124., value, 21, ink, CENTER)
 		face.draw_rect(Rect2(876., 40., 168., 1.), Color(SLATE, .34))
-		face.draw_rect(Rect2(876., 40., roundf(168. * clampf(game.time_left / game.BATTLE_TIME, 0., 1.)), 1.), ink)
+		face.draw_rect(Rect2(876., 40., roundf(168. * clampf(game.time_left / game._battle_time_limit(), 0., 1.)), 1.), ink)
 		return
 	var alarm := AMBER.lerp(CRITICAL, _urgency()) if battle else ACCENT
-	face.countdown(CLOCK, game.time_left, game.BATTLE_TIME if battle else game.PREP_TIME, 344, alarm)
+	face.countdown(CLOCK, game.time_left, game._battle_time_limit() if battle else game.PREP_TIME, 344, alarm)
 
 
 func arrive() -> void:
@@ -455,13 +459,31 @@ func refresh() -> void:
 		var role := "我方" if i == 0 else ("本轮对手" if i == game.opponent else "")
 		var cmd_name := String(game.commanders[i].get("name", "")) if i < game.commanders.size() else ""
 		var cmd_emp := String(game.commanders[i].get("empire_cn", "")) if i < game.commanders.size() else ""
-		var info := "%s    %s    %d本\n%s  ·  %s    生命 %d / 60" % [game.PLAYER_NAMES[i], role,
+		var info := "%s    %s    %d本\n%s  ·  %s    生命 %d / 60\n点击修改该席位 ID 与头像（仅本地）" % [CONTEXT.seat_name(i), role,
 				game.shop_tier(i), cmd_name, cmd_emp, game._life[i]]
 		if i == 0 or i == game.opponent:
 			_seats[0 if i == 0 else 1].accessibility_name = info
 		_rows[i].update_hp(game._life[i])
 		_pilots[i].accessibility_name = info
 	queue_redraw()
+
+
+func _on_pilot_row_input(event: InputEvent, seat: int) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		get_viewport().set_input_as_handled()
+		_open_seat_profile(seat)
+
+
+func _open_seat_profile(seat := 0) -> void:
+	var panel = SEAT_PROFILE_PANEL.open_for(get_tree(), seat, game)
+	if is_instance_valid(panel) and panel.has_signal("changed") and not panel.changed.is_connected(_on_seat_profile_changed):
+		panel.changed.connect(_on_seat_profile_changed)
+
+
+func _on_seat_profile_changed() -> void:
+	refresh()
+	if is_instance_valid(_roster):
+		_roster.queue_redraw()
 
 
 static func draw_hud_plate(canvas: CanvasItem, rect: Rect2, fill: Color, rim: Color,
@@ -581,7 +603,7 @@ func _header() -> void:
 			Color(TEXT.lerp(phase, .22), roll), CENTER)
 	var urgency := _urgency()
 	if urgency > 0. and game.time_left <= 0.:
-		var extra := floori(game.combat_time - game.BATTLE_TIME)
+		var extra := floori(game.combat_time - game._battle_time_limit())
 		_etched_str(self, _font_num, 744., 52., 104., "×%.1f" % game._sim.damage_multiplier(), 16, CRITICAL, RIGHT)
 		SC_ICONS.draw_t3(self, Rect2(1072, 43, 18, 18), &"clock", CRITICAL)
 		_etched_str(self, _font_num, 1094., 52., 100., "+%02d" % extra, 15, CRITICAL, LEFT)
@@ -675,7 +697,7 @@ func _ranking() -> void:
 		var face := Vector2(1706., center)
 		var width := 42.0
 		_roster.avatar(face, game.commander_portrait(i), width, SLATE if dead else ink.lerp(CRITICAL, hit),
-				(.48 if dead else 1.0) * row_a)
+			(.48 if dead else 1.0) * row_a, CONTEXT.seat_avatar_texture(i))
 		if not dead:
 			_crest(_roster, face + Vector2(19., 15.), i, row_a)
 		if _toasts.has(i):
@@ -684,7 +706,7 @@ func _ranking() -> void:
 		var name_ink := TEXT if not is_me else ACCENT.lerp(TEXT, .35)
 		if dead:
 			name_ink = SLATE
-		var pname := str(game.PLAYER_NAMES[i])
+		var pname := CONTEXT.seat_name(i)
 		var pfs := 14
 		var pmeasure := _font_title.get_string_size(pname, LEFT, -1, FONT.s(pfs)).x
 		if pmeasure > 86.:

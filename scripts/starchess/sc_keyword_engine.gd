@@ -872,7 +872,8 @@ static func _attack(sim, ship, armor: bool) -> float:
 
 
 static func _royalty_start(state: Dictionary) -> void:
-	var allies := _living(state, "艾玛")
+	var allies := _living(state, "艾玛").filter(func(i):
+		return not state._live[i].skill_memory.get("equipment", []).any(func(p): return bool(p.get("no_royalty_share", false))))
 	var pool := int(state.amarr_royalty)
 	if pool <= 0 or allies.is_empty(): return
 	# data.js / 阿科米亚核心: split evenly, capped at half per ship. Allocate

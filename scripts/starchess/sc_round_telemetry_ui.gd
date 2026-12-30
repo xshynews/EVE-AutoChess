@@ -173,8 +173,10 @@ static func _royalty_total(seat: Dictionary, systems: Object) -> int:
 	var factions: Dictionary = {}
 	for unit: Dictionary in seat.get("units", []):
 		var faction := str(systems.call("_faction", unit))
+		var mounted: Array = systems.call("_mounted", unit)
+		if mounted.any(func(params: Dictionary) -> bool: return bool(params.get("no_royalty_share", false))):
+			continue
 		if not unit.get("star_origin", false) and faction != "艾玛":
-			var mounted: Array = systems.call("_mounted", unit)
 			if not mounted.any(func(params: Dictionary) -> bool: return params.has("royalty")):
 				continue
 		recipients += 1

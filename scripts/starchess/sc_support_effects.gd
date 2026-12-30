@@ -1007,6 +1007,7 @@ func _distribute_royalty(units: Array) -> void:
 	if s.get("no_royalty_distribution",false): return
 	var eligible := []
 	for u in units:
+		if sys._mounted(u).any(func(p): return bool(p.get("no_royalty_share",false))): continue
 		if u.get("star_origin",false) or sys._faction(u) == "艾玛" or sys._mounted(u).any(func(p): return p.has("royalty")): eligible.append(u)
 	if eligible.is_empty(): return
 	var levels := int(s.get("amarr_royalty",0))
@@ -1562,6 +1563,12 @@ func _bronze_b_array(e: Dictionary, event: String, ctx: Dictionary) -> void:
 # Legacy support terms map to the compiled keyword engine (古币 = 核心,
 # 精致古币 = 高级核心, 登场 = 入场, 整备 = 预备 and 牺牲 = 殉爆).
 const SILVER_NODE := "eq_mxy6041zo4i9"
+const AMARR_ROYAL_IDS := ["eq_amarr_royal_armor", "eq_amarr_royal_gun", "eq_amarr_royal_emblem", "eq_amarr_royal_shield", "eq_amarr_royal_moon"]
+
+
+func _random_amarr_royal_item() -> Dictionary:
+	var id: String = AMARR_ROYAL_IDS[rng.randi_range(0, AMARR_ROYAL_IDS.size() - 1)]
+	return sys._item(id).duplicate(true)
 const SILVER_COINS := ["core", "core_adv", "broken_core", "uprising"]
 const SILVER_TOTEMS := ["先知图腾", "因缘图腾", "往生图腾"]
 
@@ -1616,7 +1623,7 @@ func _silver(n: int, event: String, e: Dictionary, ctx: Dictionary) -> void:
 				if sys._count(e,"stacks") == e.goal:
 					e.stacks = 0
 					sys._count(e,"paid")
-					s.armory.append(sys._item(SILVER_NODE).duplicate(true))
+					s.armory.append(_random_amarr_royal_item())
 		110:
 			if event != "kill" or ship.skill_memory.get("blink_disabled",false): return
 			var u: Dictionary = k.originals.get(ship.id,{})
@@ -1640,11 +1647,11 @@ func _silver(n: int, event: String, e: Dictionary, ctx: Dictionary) -> void:
 				s.commander_damage_penalty = 0
 				e.stacks = 0
 		114:
-			if event == "pick": s.armory.append(sys._item(SILVER_NODE).duplicate(true))
+			if event == "pick": s.armory.append(_random_amarr_royal_item())
 			if event == "keyword" and ctx.keyword in ["预备","整备"] and not ctx.get("bonus_prep",false):
 				var unit: Dictionary = ctx.get("u",{})
 				for item in unit.get("equips",[]):
-					if sys._item(item).get("params",{}).get("royalty",false): _silver_repeat(unit,true,true)
+					if sys._item(item).get("params",{}).get("star_source",false): _silver_repeat(unit,true,true)
 		126:
 			if event == "round": sys._token(s,"cap_mgmt_adv" if s.get("last_win",false) else "cap_mgmt",{"expires":s.round})
 		130:
@@ -2327,12 +2334,15 @@ func _gold(n: int, event: String, e: Dictionary, ctx: Dictionary) -> void:
 				e.counter_text = "升级 +%d · 战术 ×%d" % [e.edicts[0]+1,e.edicts[1]+1]
 				ctx.ok = true
 		172:
-			if event == "pick": sys.grant_quality_equipment(s,e.quality,rng)
-			elif event == "prepare":
+			if event == "pick":
+				s.star_source_resonance = true
+				s.armory.append(_random_amarr_royal_item())
+			elif event == "combat":
 				e.stacks = 0
-				for u in ctx.units:
-					u.star_origin = u.get("equips",[]).any(func(slot): return sys._item(slot).get("quality",0)==e.quality)
-					if u.star_origin: e.stacks += 1
+				for ship: EveShip in ctx.k.sim.ships:
+					if ship.team != ctx.team: continue
+					ship.set_meta(&"royal_all_factions", true)
+					e.stacks += 1
 		175:
 			if event == "combat":
 				e.stacks = 0

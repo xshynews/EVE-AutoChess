@@ -569,7 +569,7 @@ func _step_effects() -> void:
 			"扣血上限：12–15 回合基础6起每回合+2、上限20")
 	_ok(MS.defeat_damage(16, 1) == 16 and MS.defeat_damage(16, 9) == 32 and MS.DRAW_DAMAGE == 3,
 			"扣血上限：16 回合基础14起无上限，平局伤害=3")
-	_ok(pool_defs.size() == 28 and TABLE.auction_pool().size() == 15, "效应牌池就绪：加速轨道28张、6阶头彩15张")
+	_ok(pool_defs.size() == 30 and TABLE.auction_pool().size() == 15, "效应牌池就绪：加速轨道30张、6阶头彩15张")
 	for lvl in [1, 2, 3, 6]:
 		var n := 12000
 		var fx_count := 0
@@ -595,6 +595,97 @@ func _step_effects() -> void:
 	var bought: bool = ms.buy_ship(seat, 0, rng)
 	_ok(bought and (seat.tactics as Array).size() == tactics_before + 1 and (seat.offers as Array)[0].is_empty(),
 			"购买商店效应牌后进入战术手牌并清空原槽位")
+	# 商店不摆「已售罄」：指定品阶库存全 0 时仍补出其他有货品阶；单格补货可排除刚买走的卡。
+	var saved_t1: Array = []
+	for c in ms._by_tier[1]:
+		saved_t1.append([c.id, int(ms.pool.get(c.id, 0))])
+		ms.pool[c.id] = 0
+	var restock_clean := true
+	for n in 120:
+		var ro: Dictionary = ms.roll_offer_slot(1, rng, "", [], pool_defs, [])
+		if ro.is_empty() or ro.get("sold_out", false) or (not ro.get("is_effect_card", false) and int(ms.pool.get(ro.id, 0)) <= 0):
+			restock_clean = false
+	for pair in saved_t1:
+		ms.pool[pair[0]] = pair[1]
+	_ok(restock_clean, "商店不产「已售罄」卡：1 阶库存耗尽时自动补其他有货品阶或效应牌")
+	var deck_roll: Array = ms.roll_shop(3, 4, rng, "", [], pool_defs)
+	var unique_ids := true
+	var seen_shop := {}
+	for d in deck_roll:
+		var key := str(d.get("id", ""))
+		if seen_shop.has(key) or d.get("sold_out", false):
+			unique_ids = false
+		seen_shop[key] = true
+	_ok(deck_roll.size() == 4 and unique_ids, "整页刷新 4 格卡均非空、无售罄占位且互不重复")
+
+	# 席位 ID 与本地头像：仅存 user://，改名与自定义头像生效且可恢复默认。
+	const CTX_SEAT := preload("res://scripts/starchess/sc_context.gd")
+	var had_prof_file := FileAccess.file_exists(CTX_SEAT.SEAT_PROFILE_PATH)
+	var prof_backup := ""
+	if had_prof_file:
+		prof_backup = FileAccess.get_file_as_string(CTX_SEAT.SEAT_PROFILE_PATH)
+	var old_avatar_bytes: Array = []
+	for si in 6:
+		var ap: String = CTX_SEAT.seat_avatar_path(si)
+		old_avatar_bytes.append(FileAccess.get_file_as_bytes(ap) if FileAccess.file_exists(ap) else PackedByteArray())
+	CTX_SEAT.reset_all_seat_profiles()
+	var default_n0: String = CTX_SEAT.seat_name(0)
+	CTX_SEAT.set_seat_name(0, "我的测试舰长")
+	CTX_SEAT.set_seat_name(2, "隔壁老王")
+	var long_ok: bool = CTX_SEAT.seat_name(0) == "我的测试舰长" and CTX_SEAT.seat_name(2) == "隔壁老王"
+	CTX_SEAT.set_seat_name(3, "一二三四五六七八九十一二三四五六七八九十")
+	long_ok = long_ok and CTX_SEAT.seat_name(3).length() == 16
+	var test_src := "user://_test_seat_avatar_src.png"
+	var src_img := Image.create(240, 120, false, Image.FORMAT_RGBA8)
+	src_img.fill(Color("d0483c"))
+	src_img.save_png(test_src)
+	var av_res: Dictionary = CTX_SEAT.save_seat_avatar_from_file(0, test_src)
+	var av_tex := CTX_SEAT.seat_avatar_texture(0)
+	_ok(long_ok and av_res.get("ok", false) and av_tex != null and av_tex.get_size() == Vector2(128, 128),
+			"本地席位资料：自定义 ID、长度上限与本地头像裁切保存（128×128）")
+	# 头像录入校验：超 2MB 拒绝、非 PNG/JPG/WebP 拒绝；联机模式不读取本地头像（回退默认指挥官头像）。
+	var big_src := "user://_test_seat_avatar_big.png"
+	var big_f := FileAccess.open(big_src, FileAccess.WRITE)
+	if big_f != null:
+		big_f.store_buffer(PackedByteArray())
+		big_f.seek(CTX_SEAT.AVATAR_MAX_BYTES + 16)
+		big_f.store_8(0)
+		big_f.close()
+	var big_res: Dictionary = CTX_SEAT.save_seat_avatar_from_file(1, big_src)
+	var bad_ext_src := "user://_test_seat_avatar_bad.gif"
+	var bad_f := FileAccess.open(bad_ext_src, FileAccess.WRITE)
+	if bad_f != null:
+		bad_f.store_buffer(src_img.save_png_to_buffer())
+		bad_f.close()
+	var bad_res: Dictionary = CTX_SEAT.save_seat_avatar_from_file(1, bad_ext_src)
+	CTX_SEAT.online_mode = true
+	var online_tex := CTX_SEAT.seat_avatar_texture(0)
+	CTX_SEAT.online_mode = false
+	var offline_tex := CTX_SEAT.seat_avatar_texture(0)
+	_ok(not big_res.get("ok", true) and not bad_res.get("ok", true) and online_tex == null and offline_tex != null,
+			"头像上传限缩小 2MB 与非图片后缀拒绝；联机模式不读取本地头像（仅默认指挥官头像）")
+	CTX_SEAT.reset_all_seat_profiles()
+	_ok(CTX_SEAT.seat_name(0) == default_n0 and CTX_SEAT.seat_name(2) == CTX_SEAT.PLAYER_NAMES[2]
+			and CTX_SEAT.seat_avatar_texture(0) == null, "恢复默认后席位 ID 与头像回到默认状态")
+	# 还原本机原有资料（若测试前存在）
+	var fw := FileAccess.open(CTX_SEAT.SEAT_PROFILE_PATH, FileAccess.WRITE)
+	if fw != null:
+		fw.store_string(prof_backup if had_prof_file else "{\"names\": {}}")
+		fw.close()
+	for si in 6:
+		var ap: String = CTX_SEAT.seat_avatar_path(si)
+		if not (old_avatar_bytes[si] as PackedByteArray).is_empty():
+			var fa := FileAccess.open(ap, FileAccess.WRITE)
+			if fa != null:
+				fa.store_buffer(old_avatar_bytes[si])
+				fa.close()
+	CTX_SEAT._seat_prof_loaded = false
+	CTX_SEAT._seat_tex_cache.clear()
+	if FileAccess.file_exists(test_src):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_src))
+	for tmp_p in ["user://_test_seat_avatar_big.png", "user://_test_seat_avatar_bad.gif"]:
+		if FileAccess.file_exists(tmp_p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_p))
 	# Play an untargeted high-pool effect to ensure executor runs cleanly without strategy cards.
 	var sample: Dictionary = seat.tactics[seat.tactics.size() - 1]
 	sample.target_mode = "none"

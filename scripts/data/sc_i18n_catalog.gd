@@ -397,7 +397,7 @@ const SUPPORT_NAMES_EN: Dictionary[String, String] = {
 	"sp_auto_638003": "Unfair Advantage",  # 胜之不武
 	"sp_auto_636516": "Thorn Cage",  # 荆棘牢笼
 	"sp_auto_636115": "The More the Better",  # 多多益善
-	"sp_auto_636117": "External Neural Implant",  # 外置脑回路装备
+	"sp_auto_636117": "Imperial Prep Edict",  # 皇家整备敕令
 	"sp_auto_636514": "Fateful Encounter",  # 因缘际会
 	"sp_auto_636201": "Black Market Core",  # 黑市核心
 	"sp_auto_636202": "Paid in Full",  # 钱货两讫

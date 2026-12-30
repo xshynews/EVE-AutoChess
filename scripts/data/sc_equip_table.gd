@@ -79,6 +79,11 @@ const ITEMS := {
 	"eq_mxy636vdc38j": {"id": "eq_mxy636vdc38j", "name": "聚变增幅核心", "quality": 5, "category": "特殊装备", "type": "通用装备", "unique": true, "no_remove": true, "cost": 1, "sources": ["加速轨道", "升级奖励", "头彩"], "noRemove": true, "forgeType": "", "upgradesTo": [], "status": "草案", "restrict": "", "forge_type": "", "forge_from": [], "desc": "无法拆卸。甲伤+30。每击败1名舰船，永久获得5点对甲伤害，战斗胜利翻倍（已击败：0）。", "ref_name": "百锻刀", "params": {"armor_dmg_flat": 30, "on_kill_perm_dmg": 5, "layer": "armor", "win_mult": 2}},
 	"eq_mxy5yi6tb1dy": {"id": "eq_mxy5yi6tb1dy", "name": "电荷导流器", "quality": 5, "category": "特殊装备", "type": "通用装备", "unique": true, "no_remove": false, "cost": 1, "sources": ["升级奖励", "头彩"], "noRemove": false, "forgeType": "", "upgradesTo": [], "status": "草案", "restrict": "", "forge_type": "", "forge_from": [], "desc": "提升100%攻速，受到的全部伤害转移给穿戴【电荷屏障】的单位。", "ref_name": "怒莲之刺", "params": {"atk_speed": 1, "redirect": "电荷屏障"}},
 	"eq_my40fmpxuy2h": {"id": "eq_my40fmpxuy2h", "name": "目标标记装置", "quality": 2, "category": "高级装备", "type": "通用装备", "unique": false, "no_remove": false, "cost": 1, "sources": ["加速轨道", "升级奖励", "头彩"], "noRemove": false, "forgeType": "", "upgradesTo": [], "status": "草案", "restrict": "", "forge_type": "", "forge_from": [], "desc": "增加50%要害率，对盾要害伤害额外增加50点及对盾、对甲伤害之和的50%。每次命中护盾后，本场战斗对盾、对甲伤害各提升50点，此加成不计入额外要害伤害。", "ref_name": "怒神项链", "params": {"crit_rate": 0.5, "shield_crit": true, "shield_crit_flat": 50, "shield_crit_dual_pct": 0.5, "shield_hit_dual_flat": 50}},
+	"eq_amarr_royal_armor": {"id": "eq_amarr_royal_armor", "name": "卫戍装甲", "quality": 3, "category": "特殊装备", "type": "通用装备", "unique": true, "no_remove": false, "cost": 1, "sources": ["词条效果"], "noRemove": false, "forgeType": "", "upgradesTo": [], "status": "已定稿", "restrict": "", "forge_type": "", "forge_from": [], "desc": "艾玛专属装备。伤害吸血+20%。艾玛专属被动：释放技能后的2秒内免疫控制（非艾玛穿戴者在拥有「全域共鸣」时同样生效）。", "ref_name": "星源装甲", "params": {"exclusive_pool": "amarr_royal", "star_source": true, "lifesteal": 0.2, "royal_cast_immune_sec": 2.0}},
+	"eq_amarr_royal_gun": {"id": "eq_amarr_royal_gun", "name": "裁决火控", "quality": 3, "category": "特殊装备", "type": "通用装备", "unique": true, "no_remove": false, "cost": 1, "sources": ["词条效果"], "noRemove": false, "forgeType": "", "upgradesTo": [], "status": "已定稿", "restrict": "", "forge_type": "", "forge_from": [], "desc": "艾玛专属装备。对盾与对甲伤害+20%，电容量上限-20。艾玛专属被动：技能可直接击败生命值低于10%的敌人（非艾玛穿戴者在拥有「全域共鸣」时同样生效）。", "ref_name": "星源狩枪", "params": {"exclusive_pool": "amarr_royal", "star_source": true, "armor_dmg_pct": 0.2, "shield_dmg_pct": 0.2, "cap_delta": -20, "royal_skill_execute": 0.1}},
+	"eq_amarr_royal_emblem": {"id": "eq_amarr_royal_emblem", "name": "豁免徽章", "quality": 3, "category": "特殊装备", "type": "通用装备", "unique": true, "no_remove": false, "cost": 1, "sources": ["词条效果"], "noRemove": false, "forgeType": "", "upgradesTo": [], "status": "已定稿", "restrict": "", "forge_type": "", "forge_from": [], "desc": "艾玛专属装备。唯一被动：该舰船不会被【艾玛皇权】分配等级。", "ref_name": "星源星徽", "params": {"exclusive_pool": "amarr_royal", "star_source": true, "no_royalty_share": true}},
+	"eq_amarr_royal_shield": {"id": "eq_amarr_royal_shield", "name": "合金护盾", "quality": 3, "category": "特殊装备", "type": "通用装备", "unique": true, "no_remove": false, "cost": 1, "sources": ["词条效果"], "noRemove": false, "forgeType": "", "upgradesTo": [], "status": "已定稿", "restrict": "", "forge_type": "", "forge_from": [], "desc": "艾玛专属装备。护盾与装甲值各+20。艾玛专属被动：受到的伤害降低20%（非艾玛穿戴者在拥有「全域共鸣」时同样生效）。", "ref_name": "星源合金盾", "params": {"exclusive_pool": "amarr_royal", "star_source": true, "armor_flat": 20, "shield_flat": 20, "royal_dmg_reduce": 0.2}},
+	"eq_amarr_royal_moon": {"id": "eq_amarr_royal_moon", "name": "皇室之力", "quality": 3, "category": "特殊装备", "type": "通用装备", "unique": true, "no_remove": false, "cost": 1, "sources": ["词条效果"], "noRemove": false, "forgeType": "", "upgradesTo": [], "status": "已定稿", "restrict": "", "forge_type": "", "forge_from": [], "desc": "艾玛专属装备。最大生命值+15%。艾玛专属被动：每释放2次技能后，额外释放1次技能（每场战斗限1次；非艾玛穿戴者在拥有「全域共鸣」时同样生效）。", "ref_name": "月影之力", "params": {"exclusive_pool": "amarr_royal", "star_source": true, "hp_pct": 0.15, "royal_combo_casts": 2, "royal_combo_limit": 1}},
 }
 const FORGE_GRAPH := {
 	"eq_mxy4l72z9t2q": ["eq_mxy4lzleyzrf", "eq_mxy4mvwcidw5", "eq_mxy4o0yald1d", "eq_mxy4p8nx3wt9"],
@@ -94,6 +99,11 @@ const FORGE_GRAPH := {
 
 static func all() -> Array:
 	return ITEMS.values()
+
+
+# 5 件艾玛专属/星源装备（对应王者日落海星源装备池，不进入普通随机装备 _gear）
+static func amarr_royal_ids() -> Array:
+	return ["eq_amarr_royal_armor", "eq_amarr_royal_gun", "eq_amarr_royal_emblem", "eq_amarr_royal_shield", "eq_amarr_royal_moon"]
 
 
 static func find(id: String) -> Dictionary:
@@ -121,8 +131,8 @@ static func forge_options(base_id: String) -> Array:
 static func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
 	var seen := {}
-	for q in {1:8, 2:33, 3:18, 5:17}:
-		if by_quality(q).size() != {1:8, 2:33, 3:18, 5:17}[q]: errors.append("quality %d" % q)
+	for q in {1:8, 2:33, 3:23, 5:17}:
+		if by_quality(q).size() != {1:8, 2:33, 3:23, 5:17}[q]: errors.append("quality %d" % q)
 	for item in all():
 		if item.params.is_empty() or find(item.id) != item: errors.append(item.name)
 	for base in base_items():
@@ -133,5 +143,5 @@ static func validate() -> PackedStringArray:
 				errors.append(base.name + " invalid branch")
 				continue
 			seen[item.id] = true
-	if seen.size() != 32 or ITEMS.size() != 76: errors.append("equipment coverage")
+	if seen.size() != 32 or ITEMS.size() != 81: errors.append("equipment coverage")
 	return errors

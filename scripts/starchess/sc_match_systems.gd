@@ -14,6 +14,7 @@ const Equipment := preload("res://scripts/data/sc_equip_table.gd")
 const CardMeta := preload("res://scripts/starchess/sc_card_meta_view.gd")
 const Catalog := preload("res://scripts/starchess/sc_match_catalog.gd")
 const Adapter := preload("res://scripts/starchess/sc_ship_adapter.gd")
+const TUNING := preload("res://scripts/starchess/sc_tuning.gd")
 const Designs := preload("res://scripts/data/sc_ship_design_table.gd")
 const Tokens := preload("res://scripts/data/sc_tactical_cards.gd")
 const Commanders := preload("res://scripts/starchess/sc_commanders.gd")
@@ -73,7 +74,9 @@ func _init() -> void:
 	for group in _playable.values():
 		group.sort_custom(func(a,b): return a.id<b.id)
 	for item in Equipment.ITEMS.values():
-		_gear[item.quality].append(item)
+		# 艾玛专属/皇家装备只由皇家秘藏、皇家特供、外置脑回路、全域共鸣发放
+		if str(item.get("params", {}).get("exclusive_pool", "")) != "amarr_royal":
+			_gear[item.quality].append(item)
 
 
 func new_seat(seat: int = 0, commander = "") -> Dictionary:
@@ -259,34 +262,53 @@ func _draw(cards: Array, rng: RandomNumberGenerator, flow := "", fallback := fal
 	return {}
 
 
+# 商店舰船报价：只在库存 pool[id] > 0 的卡里抽，不摆「已售罄」占位卡。
+# 若指定品阶当前已无货，自动改从其他有货品阶补一艘（仍避开 excluded_ids 与货架已有卡）。
+func _roll_ship_offer(tier_level: int, rng: RandomNumberGenerator, commander_flow: String, excluded_ids: Array) -> Dictionary:
+	var tier := _roll_tier(tier_level, rng)
+	var options: Array = _by_tier[tier].filter(func(c): return int(pool.get(c.id, 0)) > 0 and c.id not in excluded_ids)
+	var card := _draw(options, rng, commander_flow, false)
+	if not card.is_empty():
+		return card
+	var any_options: Array = []
+	for t in _by_tier:
+		for c in _by_tier[t]:
+			if int(pool.get(c.id, 0)) > 0 and c.id not in excluded_ids:
+				any_options.append(c)
+	return _draw(any_options, rng, commander_flow, false)
+
+
+# 单格商店报价（整页刷新与单格补货共用）：先按等级摇是否效应牌（Lv1-2 10%，Lv3-6 15%），
+# 摇中再按 ODDS 摇品阶抽效应牌，否则摇有货舰船；支援牌与策略牌本体永不进商店。
+func roll_offer_slot(tier_level: int, rng: RandomNumberGenerator, commander_flow: String = "",
+		excluded_ship_ids: Array = [], effect_pool: Array = [], excluded_fx_ids: Array = []) -> Dictionary:
+	var fx_rate: float = EFFECT_TABLE.shop_rate(tier_level) if not effect_pool.is_empty() else 0.0
+	if fx_rate > 0.0 and rng.randf() < fx_rate:
+		var fx_tier := _roll_tier(tier_level, rng)
+		var fx_opts: Array = effect_pool.filter(func(d: Dictionary):
+			return int(d.tier) == fx_tier and str(d.id) not in excluded_fx_ids)
+		if fx_opts.is_empty():
+			fx_opts = effect_pool.filter(func(d: Dictionary): return str(d.id) not in excluded_fx_ids)
+		if fx_opts.is_empty():
+			fx_opts = effect_pool.duplicate()
+		var fx_def: Dictionary = fx_opts[rng.randi_range(0, fx_opts.size() - 1)]
+		return EFFECT_CARDS.make_offer(fx_def)
+	return _roll_ship_offer(tier_level, rng, commander_flow, excluded_ship_ids)
+
+
 func roll_shop(tier_level: int, slots: int, rng: RandomNumberGenerator,
 		commander_flow: String = "", excluded_ids: Array = [], effect_pool: Array = []) -> Array[Dictionary]:
 	var offers: Array[Dictionary] = []
 	var used := excluded_ids.duplicate()
-	var used_fx := {}
-	# 两层摇（参考王者万象棋）：每格先按等级摇是否效应牌（Lv1-2:10%，Lv3-6:15%），
-	# 摇中再按当前 ODDS 摇品阶，在该品阶效应牌池中抽；支援牌（sp_*）永不进入商店。
+	var used_fx: Array = []
 	for i in slots:
-		var fx_rate := EFFECT_TABLE.shop_rate(tier_level) if not effect_pool.is_empty() else 0.0
-		if fx_rate > 0.0 and rng.randf() < fx_rate:
-			var fx_tier := _roll_tier(tier_level, rng)
-			var fx_opts: Array = effect_pool.filter(func(d: Dictionary):
-				return int(d.tier) == fx_tier and not used_fx.has(d.id))
-			if fx_opts.is_empty():
-				fx_opts = effect_pool.filter(func(d: Dictionary): return not used_fx.has(d.id))
-			if fx_opts.is_empty():
-				fx_opts = effect_pool.duplicate()
-			var fx_def: Dictionary = fx_opts[rng.randi_range(0, fx_opts.size() - 1)]
-			used_fx[fx_def.id] = true
-			offers.append(EFFECT_CARDS.make_offer(fx_def))
+		var card: Dictionary = roll_offer_slot(tier_level, rng, commander_flow, used, effect_pool, used_fx)
+		if card.is_empty():
 			continue
-		var tier := _roll_tier(tier_level, rng)
-		var options: Array = _by_tier[tier].filter(func(c): return c.id not in used)
-		if options.is_empty():
-			options = _by_tier[tier].filter(func(c): return c.id not in excluded_ids)
-		var card := _draw(options, rng, commander_flow, true)
-		if card.is_empty(): continue
-		used.append(card.id)
+		if card.get("is_effect_card", false):
+			used_fx.append(str(card.get("effect_card_id", card.get("id", ""))))
+		else:
+			used.append(str(card.id))
 		offers.append(card)
 	return offers
 
@@ -2025,6 +2047,15 @@ func on_skill_cast(k: MatchSkills, s: Dictionary, ship: EveShip) -> void:
 	k._notify(ship.team,"cast",{"ship":ship})
 
 
+## 网页调参更新后刷新缓存卡牌模板的基础预览字段（不改动已购单位的等级/装备实例）。
+func refresh_tuning_cards() -> void:
+	for id in _cards.keys():
+		var fresh: Dictionary = Adapter.find_card(str(id))
+		if fresh.is_empty(): continue
+		for key in ["shield", "armor", "hull", "hp", "atk", "atk_armor", "dmg_shield", "dmg_armor", "atk_speed", "atk_interval", "dps", "range", "speed"]:
+			_cards[id][key] = fresh[key]
+
+
 func modify_incoming_damage(k: MatchSkills, attacker: EveShip, victim: EveShip, raw: float) -> float:
 	if victim.skill_effects.has("untargetable"): return 0.
 	var unit: Dictionary = k.originals.get(victim.id,{})
@@ -2034,7 +2065,8 @@ func modify_incoming_damage(k: MatchSkills, attacker: EveShip, victim: EveShip, 
 				k.Gear._queue(k,attacker,ally,raw*.3)
 				raw *= .7
 				break
-	return raw*maxf(0.,1.-float(victim.skill_memory.get("support_guard",0.)))
+	var dmg_m := TUNING.dmg_mult_for(str(attacker.ship_key) if attacker != null else "")
+	return raw*maxf(0.,1.-float(victim.skill_memory.get("support_guard",0.)))*dmg_m
 
 
 func on_damage_dealt(defender: Dictionary, victim: EveShip, amount: float, card: Dictionary) -> void:
