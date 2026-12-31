@@ -15,6 +15,7 @@ const SCENE_PATH := "res://scenes/starchess/sc_fleet_page.tscn"
 const LOBBY_PATH := "res://scenes/starchess/sc_lobby.tscn"
 const EDITOR_SCRIPT := "res://scripts/starchess/sc_fleet_editor.gd"
 const Schema := preload("res://scripts/starchess/sc_fleet_schema.gd")
+const Holo := preload("res://scripts/starchess/sc_fleet_holo.gd")
 const Store := preload("res://scripts/starchess/sc_fleet_plans_store.gd")
 const Share := preload("res://scripts/starchess/sc_fleet_share.gd")
 const Api := preload("res://scripts/starchess/sc_fleet_api.gd")
@@ -82,6 +83,10 @@ var _modal_shade: ColorRect
 var _modal_panel: PanelContainer
 var _modal_kind: String = ""
 var _detail_entry: Dictionary = {}
+var _detail_phase_idx: int = 2
+var _detail_scroll: ScrollContainer = null
+var _detail_keep_scroll: bool = false
+var _detail_keep_scroll_restore: int = -1
 var _pending_import: Dictionary = {}
 
 var _toast_panel: PanelContainer
@@ -194,7 +199,8 @@ static func _box(fill: Color, stroke: Color, pad: int = 0, radius: int = 4, bord
 	sb.bg_color = fill
 	sb.border_color = stroke
 	sb.set_border_width_all(border)
-	sb.set_corner_radius_all(radius)
+	# [视觉纪律] 舰队构成全界面统一锐角全息语言，不再出现圆角灰框
+	sb.set_corner_radius_all(0)
 	if pad > 0:
 		sb.content_margin_left = pad
 		sb.content_margin_right = pad
@@ -217,27 +223,11 @@ func _label(text: String, px: int, ink: Color, bold := false, wrap := false) -> 
 
 
 func _btn(text: String, cb: Callable, min_size := Vector2(92, 36), primary := false, px := 15) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = min_size
-	b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
-	b.focus_mode = Control.FOCUS_ALL
-	b.add_theme_font_override("font", REGULAR)
-	FONT.fs(b, px)
-	b.add_theme_color_override("font_color", HOLO_ICE if primary else Color("f4e7cd"))
-	b.add_theme_color_override("font_focus_color", Color.WHITE)
-	b.add_theme_color_override("font_hover_color", Color.WHITE)
-	b.add_theme_color_override("font_pressed_color", Color.WHITE)
-	b.add_theme_color_override("font_disabled_color", Color(DIM, .55))
-	var normal := _box(Color(0.07, 0.24, 0.32, 0.96), Color("9fdcf2") if primary else Color("68b5d6"), 0, 3, 1) if primary else _box(Color(0.05, 0.095, 0.14, 0.95), Color(0.65, 0.78, 0.88, 0.38), 0, 3, 1)
-	var hover := _box(Color(0.10, 0.30, 0.39, 0.98), Color("e6f7ff"), 0, 3, 1) if primary else _box(Color(0.085, 0.155, 0.215, 0.98), Color(0.82, 0.92, 1.0, 0.7), 0, 3, 1)
-	var press := _box(Color(0.04, 0.15, 0.21, 0.98), Color("9fdcf2"), 0, 3, 1)
-	b.add_theme_stylebox_override("normal", normal)
-	b.add_theme_stylebox_override("hover", hover)
-	b.add_theme_stylebox_override("pressed", press)
-	b.add_theme_stylebox_override("focus", hover)
-	b.add_theme_stylebox_override("disabled", _box(Color(0.04, 0.07, 0.10, 0.7), Color(0.4, 0.5, 0.6, 0.22), 0, 3, 1))
-	b.pressed.connect(cb)
+	var b := Holo.HoloBtn.new()
+	b.configure(text, px, primary, min_size)
+	b.size_flags_vertical = SIZE_SHRINK_CENTER
+	if cb.is_valid():
+		b.pressed.connect(cb)
 	return b
 
 
@@ -269,10 +259,16 @@ func _build_ui() -> void:
 	_frame = Control.new()
 	_frame.name = "Frame"
 	add_child(_frame)
-	var bg := Panel.new()
+	var bg := Holo.HoloBox.new()
 	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	bg.mouse_filter = MOUSE_FILTER_IGNORE
-	bg.add_theme_stylebox_override("panel", _box(PANEL_BG, Color(0.62, 0.8, 0.92, 0.22), 0, 6, 1))
+	bg.fill = Color(0.012, 0.025, 0.046, 0.97)
+	bg.edge = Color(0.62, 0.8, 0.94, 0.42)
+	bg.accent = ACCENT
+	bg.cut = 14.0
+	bg.light_pipe = true
+	bg.dot_matrix = true
+	bg.grid_bg = true
 	_frame.add_child(bg)
 
 	var main := VBoxContainer.new()
@@ -296,6 +292,9 @@ func _build_ui() -> void:
 	title.add_theme_constant_override("outline_size", 1)
 	header.add_child(title)
 	header.add_child(_label("每个指挥官一块构成板 · 最多 10 套", 14, DIM))
+	var term_tag := _label("   //   TACTICAL REGISTRY", 12, Color(ACCENT, 0.65))
+	term_tag.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	header.add_child(term_tag)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = SIZE_EXPAND_FILL
 	header.add_child(spacer)
@@ -516,7 +515,7 @@ func _layout() -> void:
 func _place_modal_panel() -> void:
 	if _modal_panel == null:
 		return
-	var panel_size := Vector2(1240, 860) if _modal_kind == "detail" else Vector2(640, 430)
+	var panel_size := Vector2(1600, 920) if _modal_kind == "detail" else Vector2(640, 430)
 	_modal_panel.size = panel_size
 	_modal_panel.position = ((FRAME_SIZE - panel_size) * 0.5).round()
 
@@ -543,15 +542,8 @@ func _select_tab(index: int, initial: bool = false) -> void:
 	for i in _tab_buttons.size():
 		var b := _tab_buttons[i]
 		var selected := i == _tab
-		b.add_theme_font_override("font", BOLD if selected else REGULAR)
-		if selected:
-			b.add_theme_stylebox_override("normal", _box(Color(0.07, 0.22, 0.30, 0.96), Color("9fdcf2"), 0, 3, 1))
-			b.add_theme_stylebox_override("hover", _box(Color(0.09, 0.27, 0.36, 0.98), Color("e6f7ff"), 0, 3, 1))
-			b.add_theme_color_override("font_color", Color.WHITE)
-		else:
-			b.add_theme_stylebox_override("normal", _box(Color(0.045, 0.085, 0.125, 0.92), Color(0.65, 0.78, 0.88, 0.28), 0, 3, 1))
-			b.add_theme_stylebox_override("hover", _box(Color(0.085, 0.155, 0.215, 0.98), Color(0.82, 0.92, 1.0, 0.7), 0, 3, 1))
-			b.add_theme_color_override("font_color", Color("cbdbe8"))
+		if b is Holo.HoloBtn:
+			(b as Holo.HoloBtn).set_selected(selected)
 	var show_player := _tab == 1
 	_toolbar.visible = show_player
 	_filter_row.visible = show_player and _filter_open
@@ -566,49 +558,55 @@ func _rebuild_commander_col() -> void:
 	if _commander_box == null:
 		return
 	_clear_children(_commander_box)
-	if _tab == 1:
-		var all_btn := _make_commander_btn("", "全部指挥官", "查看全部投稿", _commander_id.is_empty())
-		_commander_box.add_child(all_btn)
+	if _tab != 2:
+		var sub_all := "全部官方构成" if _tab == 0 else "查看全部投稿"
+		_commander_box.add_child(_make_commander_btn("", "全部指挥官", sub_all, _commander_id.is_empty(), true))
 	for row_v in _commanders:
 		var row: Dictionary = row_v
 		var cid := str(row.get("id", ""))
 		var sub := "%s · %s" % [str(row.get("empire_cn", "")), str(row.get("bias", ""))]
 		_commander_box.add_child(_make_commander_btn(cid, str(row.get("name", "")), sub, cid == _commander_id))
 	if _tab == 2:
+		var limit_n: int = int(_store.slot_limit())
 		var n: int = int(_store.slot_count(_commander_id)) if not _commander_id.is_empty() else 0
-		var info := _label("当前构成板：%d / %d" % [n, _store.slot_limit()], 13, AMBER)
-		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_commander_box.add_child(_hsep())
+		var info := _label("当前构成板：%d / %d" % [n, limit_n], 13, AMBER, true)
+		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_commander_box.add_child(info)
+		# 10 格槽位指示条：已用=冰蓝实心，当前应用=琥珀，空槽=暗描边
+		var active_lid := ""
+		var aref: Dictionary = _store.get_active_ref()
+		if str(aref.get("commander_id", "")) == _commander_id:
+			active_lid = str(aref.get("local_id", ""))
+		var pips := HBoxContainer.new()
+		pips.add_theme_constant_override("separation", 4)
+		_commander_box.add_child(pips)
+		for i in limit_n:
+			var pip := Holo.HoloBox.new()
+			pip.custom_minimum_size = Vector2(11, 16)
+			pip.light_pipe = false
+			pip.cut = 2.0
+			if i < n:
+				pip.fill = AMBER if not active_lid.is_empty() and i == 0 else ACCENT
+				pip.edge = pip.fill
+			else:
+				pip.fill = Color(0.04, 0.08, 0.12, 0.6)
+				pip.edge = Color(ACCENT, 0.25)
+			pips.add_child(pip)
+		var hint := _label("点击底部虚线槽位可快速新建", 11, DIM)
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_commander_box.add_child(hint)
 
 
-func _make_commander_btn(cid: String, title: String, subtitle: String, selected: bool) -> Button:
-	var b := Button.new()
-	b.custom_minimum_size = Vector2(172, 62)
-	b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
-	b.focus_mode = Control.FOCUS_ALL
+func _make_commander_btn(cid: String, title: String, subtitle: String, selected: bool, all_mode := false) -> Button:
+	var b := Holo.CommanderBtn.new()
+	var face := Holo.commander_face_index(cid, _commanders) if not all_mode else 0
+	var emp := ""
+	if not cid.is_empty():
+		var row: Dictionary = _commander_by_id.get(cid, {})
+		emp = str(row.get("empire_cn", ""))
+	b.setup(title, subtitle, face, emp, selected, all_mode)
 	b.pressed.connect(_select_commander.bind(cid))
-	var fill := Color(0.07, 0.21, 0.29, 0.96) if selected else Color(0.035, 0.07, 0.11, 0.92)
-	var stroke := Color("9fdcf2") if selected else Color(0.65, 0.78, 0.88, 0.28)
-	var hover_fill := Color(0.09, 0.27, 0.36, 0.98) if selected else Color(0.07, 0.13, 0.19, 0.96)
-	b.add_theme_stylebox_override("normal", _box(fill, stroke, 0, 4, 1))
-	b.add_theme_stylebox_override("hover", _box(hover_fill, Color("e6f7ff") if selected else Color(0.82, 0.92, 1.0, 0.7), 0, 4, 1))
-	b.add_theme_stylebox_override("pressed", _box(Color(0.05, 0.15, 0.21, 0.98), Color("9fdcf2"), 0, 4, 1))
-	b.add_theme_stylebox_override("focus", _box(hover_fill, Color("e6f7ff"), 0, 4, 1))
-	var v := VBoxContainer.new()
-	v.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	v.offset_left = 10
-	v.offset_right = -8
-	v.offset_top = 8
-	v.offset_bottom = -6
-	v.add_theme_constant_override("separation", 1)
-	v.mouse_filter = MOUSE_FILTER_IGNORE
-	b.add_child(v)
-	var t := _label(title, 17, HOLO_ICE if selected else TEXT, true)
-	v.add_child(t)
-	var s := _label(subtitle, 12, DIM)
-	s.clip_text = true
-	v.add_child(s)
 	return b
 
 
@@ -629,7 +627,12 @@ func _update_head() -> void:
 		_commander_desc.text = "按热度从高到低排序（同热度按发布时间倒序）；左侧可切换单个指挥官。"
 	elif row.is_empty():
 		_commander_title.text = "未选择指挥官" if _tab == 2 else "全部指挥官"
-		_commander_desc.text = "玩家分享的舰队构成；按热度从高到低排序（同热度按发布时间倒序）。"
+		if _tab == 0:
+			_commander_desc.text = "官方内置推荐构成（只读，应用自动入板）；点击左侧指挥官可单独筛选。"
+		elif _tab == 1:
+			_commander_desc.text = "玩家分享的舰队构成；按热度从高到低排序（同热度按发布时间倒序）。"
+		else:
+			_commander_desc.text = "选择左侧指挥官，查看并管理这块 10 槽构成板。"
 	else:
 		var suffix := "官方推荐" if _tab == 0 else ("我的构成" if _tab == 2 else "玩家推荐")
 		_commander_title.text = "%s ｜ %s" % [str(row.get("name", "")), suffix]
@@ -673,8 +676,7 @@ func _refresh_list() -> void:
 			for entry in _mine_entries_marked():
 				_list_box.add_child(_make_entry_card(entry))
 				count += 1
-			# 空槽占位：没满 10 时显示一条「未添加构成」
-			if _store.slot_count(_commander_id) < _store.slot_limit():
+			if not _commander_id.is_empty() and _store.slot_count(_commander_id) < _store.slot_limit():
 				_list_box.add_child(_make_empty_slot_card())
 	if _list_scroll != null:
 		_list_scroll.scroll_vertical = 0
@@ -936,128 +938,180 @@ func _ship_icon_rect(tex: Texture2D, sz: float, h: float = -1.0, dim := false) -
 func _make_entry_card(entry: Dictionary) -> Control:
 	var plan := _entry_plan(entry)
 	var source := str(entry.get("source", "official"))
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _box(CARD_BG, Color(0.68, 0.82, 0.92, 0.2), 10, 5, 1))
-	card.custom_minimum_size = Vector2(0, 134)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
-	card.add_child(row)
-
-	# 左：竖版封面大卡（裁掉立绘透明留白）
-	var cover_panel := PanelContainer.new()
-	cover_panel.custom_minimum_size = Vector2(120, 114)
-	cover_panel.add_theme_stylebox_override("panel", _box(Color(0.018, 0.036, 0.062, 0.96), Color(0.45, 0.62, 0.75, 0.38), 4, 3, 1))
-	row.add_child(cover_panel)
-	var cover_v := VBoxContainer.new()
-	cover_v.alignment = BoxContainer.ALIGNMENT_CENTER
-	cover_v.add_theme_constant_override("separation", 2)
-	cover_panel.add_child(cover_v)
 	var core_sid := _cover_ship(plan)
-	cover_v.add_child(_ship_icon_rect(_ship_tex(core_sid), 104, 74))
-	var core_name := _label(_ship_name(core_sid), 13, TEXT, false, false)
-	core_name.horizontal_alignment = CENTER
-	core_name.clip_text = true
-	cover_v.add_child(core_name)
+	var fac := Holo.ship_faction(core_sid)
+	var ec := Holo.empire_color(fac) if not fac.is_empty() else ACCENT
+	var cid := str(plan.get("commander_id", ""))
+	var applying: bool = source == "mine" and bool(_store.is_active(cid, str(entry.get("local_id", ""))))
 
-	# 中：标题 + 来源/作者标签 / 简介 / 上阵头像排
+	var root := Control.new()
+	root.custom_minimum_size = Vector2(0, 168)
+	root.size_flags_horizontal = SIZE_EXPAND_FILL
+	root.mouse_filter = MOUSE_FILTER_IGNORE
+
+	var bg := Holo.HoloBox.new()
+	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	bg.fill = Color(0.016, 0.034, 0.06, 0.93)
+	bg.edge = Color(ec.r, ec.g, ec.b, 0.38)
+	bg.accent = ec
+	bg.cut = 10.0
+	bg.light_pipe = true
+	bg.left_bar = true
+	bg.left_color = ec
+	root.add_child(bg)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	margin.mouse_filter = MOUSE_FILTER_IGNORE
+	margin.add_theme_constant_override("margin_left", 18)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_top", 12)
+	margin.add_theme_constant_override("margin_bottom", 12)
+	root.add_child(margin)
+
+	var row := HBoxContainer.new()
+	row.mouse_filter = MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 18)
+	margin.add_child(row)
+
+	# 1. 封面立绘块
+	var cover := Holo.CoverArt.new(core_sid)
+	cover.faction = fac
+	cover.custom_minimum_size = Vector2(188, 144)
+	cover.size_flags_vertical = SIZE_SHRINK_CENTER
+	row.add_child(cover)
+
+	# 2. 中间信息：名称 + 徽章 / 简介 / 元信息 / 三阶段上阵规模
 	var center := VBoxContainer.new()
 	center.size_flags_horizontal = SIZE_EXPAND_FILL
-	center.add_theme_constant_override("separation", 5)
+	center.mouse_filter = MOUSE_FILTER_IGNORE
+	center.add_theme_constant_override("separation", 6)
 	row.add_child(center)
+
 	var title_row := HBoxContainer.new()
-	title_row.add_theme_constant_override("separation", 8)
+	title_row.mouse_filter = MOUSE_FILTER_IGNORE
+	title_row.add_theme_constant_override("separation", 10)
 	center.add_child(title_row)
-	var title := _label(_entry_title(entry), 20, HOLO_ICE, true)
+	var title := _label(_entry_title(entry), 21, HOLO_ICE, true)
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	title.clip_text = true
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.custom_minimum_size.y = 28
 	title_row.add_child(title)
-	if source == "mine" and _store.is_active(str(plan.get("commander_id", "")), str(entry.get("local_id", ""))):
-		var tag := PanelContainer.new()
-		tag.add_theme_stylebox_override("panel", _box(Color(0.16, 0.13, 0.04, 0.9), Color(AMBER, 0.75), 5, 4, 1))
-		tag.add_child(_label("当前使用", 12, AMBER, true))
-		title_row.add_child(tag)
+	if applying:
+		title_row.add_child(Holo.TagBadge.new("当前使用", AMBER))
+	elif source == "official":
+		title_row.add_child(Holo.TagBadge.new("官方推荐", ec))
+	elif source == "player":
+		title_row.add_child(Holo.TagBadge.new("玩家推荐", ec))
+
+	var summary_text := str(plan.get("summary", "")).strip_edges()
+	var sub := _label(summary_text if not summary_text.is_empty() else "暂无一句话简介", 14, TEXT if not summary_text.is_empty() else DIM_MUTED)
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.max_lines_visible = 2
+	center.add_child(sub)
+	var vsp := Control.new()
+	vsp.mouse_filter = MOUSE_FILTER_IGNORE
+	vsp.size_flags_vertical = SIZE_EXPAND_FILL
+	center.add_child(vsp)
+
+	var cmd_row: Dictionary = _commander_by_id.get(cid, {})
+	var cmd_name := str(cmd_row.get("name", cid))
 	var meta_txt := ""
 	if source == "player":
-		meta_txt = "作者：%s" % _entry_author(entry)
+		meta_txt = "作者：" + _entry_author(entry)
 	elif source == "official":
-		meta_txt = "官方推荐"
+		meta_txt = "官方内置 · 只读"
 	else:
 		match str(entry.get("kind", "")):
-			"mine_import": meta_txt = "来源：导入构成"
-			"copy_official": meta_txt = "来源：官方收藏入板"
-			"copy_share": meta_txt = "来源：玩家收藏入板"
-			_: meta_txt = "来源：自建构成"
-	if not meta_txt.is_empty():
-		title_row.add_child(_label(meta_txt, 13, DIM))
-	var summary_text := str(plan.get("summary", "")).strip_edges()
-	var sub := _label(summary_text if not summary_text.is_empty() else "暂无一句话简介", 14, TEXT if not summary_text.is_empty() else DIM_MUTED, false, false)
-	sub.clip_text = true
-	center.add_child(sub)
-	var avatar_row := HBoxContainer.new()
-	avatar_row.add_theme_constant_override("separation", 6)
-	center.add_child(avatar_row)
-	var ships := _late_board_ships(plan)
-	if ships.is_empty():
-		avatar_row.add_child(_label("后期暂无上阵舰船", 12, DIM_MUTED))
-	else:
-		var shown := 0
-		for sid_v in ships:
-			if shown >= 8:
-				avatar_row.add_child(_label("+%d" % (ships.size() - shown), 12, DIM))
-				break
-			var sid := str(sid_v)
-			var slot := PanelContainer.new()
-			slot.add_theme_stylebox_override("panel", _box(Color(0.03, 0.065, 0.1, 0.92), Color(0.6, 0.76, 0.88, 0.2), 4, 2, 1))
-			slot.tooltip_text = _ship_name(sid)
-			slot.add_child(_ship_icon_rect(_ship_tex(sid), 40, 30))
-			avatar_row.add_child(slot)
-			shown += 1
-		avatar_row.add_child(_label("共 %d 艘" % ships.size(), 12, DIM_MUTED))
+			"mine_import": meta_txt = "导入构成"
+			"copy_official": meta_txt = "官方收藏入板"
+			"copy_share": meta_txt = "玩家收藏入板"
+			_: meta_txt = "自建构成"
+	var meta := _label("指挥官：%s ｜ %s ｜ 核心：%s" % [cmd_name, fac if not fac.is_empty() else "混合", _ship_name(core_sid)], 12, DIM)
+	meta.clip_text = true
+	center.add_child(meta)
 
-	# 右：热度/来源 + 明确分工的操作按钮（不再有重复的「攻略/简介」）
+	# 三阶段规模小指标（前排/后排分布一目了然）
+	var phase_strip := HBoxContainer.new()
+	phase_strip.mouse_filter = MOUSE_FILTER_IGNORE
+	phase_strip.add_theme_constant_override("separation", 14)
+	center.add_child(phase_strip)
+	var phases_v: Variant = plan.get("phases", [])
+	var pk: Array = Schema.PHASE_KEYS
+	for i in 3:
+		var cnt := 0
+		if typeof(phases_v) == TYPE_ARRAY and i < (phases_v as Array).size() and typeof((phases_v as Array)[i]) == TYPE_DICTIONARY:
+			var bv: Variant = ((phases_v as Array)[i] as Dictionary).get("board", [])
+			if typeof(bv) == TYPE_ARRAY:
+				cnt = (bv as Array).size()
+		var plabel := str(Schema.PHASE_LABELS[str(pk[i])])
+		phase_strip.add_child(_label("%s  %d 舰" % [plabel, cnt], 11, ACCENT if i == 2 else DIM))
+
+	# 3. 迷你 4×11 真实阵型预览（后期站位，悬停每艘舰显示名称/舰级）
+	var form_col := VBoxContainer.new()
+	form_col.custom_minimum_size.x = 352
+	form_col.size_flags_vertical = SIZE_SHRINK_CENTER
+	form_col.mouse_filter = MOUSE_FILTER_IGNORE
+	form_col.add_theme_constant_override("separation", 5)
+	row.add_child(form_col)
+	var late_n: int = _late_board_ships(plan).size()
+	form_col.add_child(_label("阵型预览 · 后期上阵 %d 艘（4 排 × 11 列）" % late_n, 11, DIM))
+	var mini := Holo.FormationBoard.new()
+	mini.setup(plan, 2, Vector2(29, 21), true, false)
+	mini.size_flags_horizontal = SIZE_SHRINK_CENTER
+	form_col.add_child(mini)
+
+	# 4. 右侧操作区
 	var right := VBoxContainer.new()
-	right.custom_minimum_size.x = 250
+	right.custom_minimum_size.x = 256
 	right.alignment = BoxContainer.ALIGNMENT_CENTER
-	right.add_theme_constant_override("separation", 6)
+	right.mouse_filter = MOUSE_FILTER_IGNORE
+	right.add_theme_constant_override("separation", 8)
 	row.add_child(right)
+	var side_txt := ""
 	if source == "player":
-		var heat := _label(_heat_text(int(entry.get("uses", 0))), 14, AMBER, true)
-		heat.horizontal_alignment = RIGHT
-		right.add_child(heat)
+		side_txt = _heat_text(int(entry.get("uses", 0)))
 	elif source == "official":
-		var ol := _label("官方内置 · 只读", 12, DIM)
-		ol.horizontal_alignment = RIGHT
-		right.add_child(ol)
+		side_txt = "官方内置 · 只读"
+	else:
+		side_txt = meta_txt
+	var sl := _label(side_txt, 12, AMBER if source == "player" else DIM, source == "player")
+	sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	right.add_child(sl)
 
 	match source:
 		"official", "player":
 			var b1 := HBoxContainer.new()
 			b1.alignment = BoxContainer.ALIGNMENT_END
-			b1.add_theme_constant_override("separation", 6)
+			b1.add_theme_constant_override("separation", 8)
 			right.add_child(b1)
-			b1.add_child(_btn("详情", _open_detail.bind(entry), Vector2(72, 34), false, 13))
-			b1.add_child(_btn("收藏", _favorite_entry.bind(entry), Vector2(72, 34), false, 13))
-			b1.add_child(_btn("应用", _apply_entry.bind(entry), Vector2(84, 34), true, 13))
+			b1.add_child(_btn("详情", _open_detail.bind(entry), Vector2(68, 36), false, 13))
+			b1.add_child(_btn("收藏", _favorite_entry.bind(entry), Vector2(68, 36), false, 13))
+			b1.add_child(_btn("应用", _apply_entry.bind(entry), Vector2(92, 36), true, 13))
+			var hint := _label("查看完整站位与三阶段运营", 10, DIM_MUTED)
+			hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			right.add_child(hint)
 		"mine":
-			var applying: bool = bool(_store.is_active(str(plan.get("commander_id", "")), str(entry.get("local_id", ""))))
 			var b1 := HBoxContainer.new()
 			b1.alignment = BoxContainer.ALIGNMENT_END
-			b1.add_theme_constant_override("separation", 6)
+			b1.add_theme_constant_override("separation", 8)
 			right.add_child(b1)
-			var ab := _btn("当前使用" if applying else "应用", _apply_entry.bind(entry), Vector2(96, 34), not applying, 13)
+			var ab := _btn("当前使用" if applying else "应用", _apply_entry.bind(entry), Vector2(110, 36), not applying, 13)
 			ab.disabled = applying
 			b1.add_child(ab)
-			b1.add_child(_btn("详情", _open_detail.bind(entry), Vector2(68, 34), false, 13))
+			b1.add_child(_btn("详情", _open_detail.bind(entry), Vector2(72, 36), false, 13))
 			var b2 := HBoxContainer.new()
 			b2.alignment = BoxContainer.ALIGNMENT_END
-			b2.add_theme_constant_override("separation", 6)
+			b2.add_theme_constant_override("separation", 8)
 			right.add_child(b2)
-			b2.add_child(_btn("编辑", _on_edit_pressed.bind(entry), Vector2(72, 32), false, 13))
-			b2.add_child(_btn("分享", _share_mine.bind(entry), Vector2(72, 32), false, 13))
-			var del_btn := _btn("删除", _request_delete.bind(entry), Vector2(72, 32), false, 13)
-			del_btn.add_theme_color_override("font_color", Color("f0a69c"))
+			b2.add_child(_btn("编辑", _on_edit_pressed.bind(entry), Vector2(66, 34), false, 13))
+			b2.add_child(_btn("分享", _share_mine.bind(entry), Vector2(66, 34), false, 13))
+			var del_btn := _btn("删除", _request_delete.bind(entry), Vector2(66, 34), false, 13)
+			if del_btn is Holo.HoloBtn:
+				(del_btn as Holo.HoloBtn).danger = true
 			b2.add_child(del_btn)
-	return card
+	return root
 
 
 func _request_delete(entry: Dictionary) -> void:
@@ -1115,18 +1169,28 @@ func _entry_for_local(lid: String) -> Dictionary:
 
 
 func _make_empty_slot_card() -> Control:
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _box(Color(0.02, 0.04, 0.065, 0.55), Color(0.6, 0.75, 0.88, 0.16), 10, 4, 1))
-	card.custom_minimum_size = Vector2(0, 82)
-	var h := HBoxContainer.new()
-	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	card.add_child(h)
 	var n: int = int(_store.slot_count(_commander_id))
-	h.add_child(_label("未添加构成  ·  构成板 %d / %d" % [n, _store.slot_limit()], 16, DIM_MUTED))
-	return card
+	var limit_n: int = int(_store.slot_limit())
+	var remain: int = maxi(0, limit_n - n)
+	var wrap := VBoxContainer.new()
+	wrap.size_flags_horizontal = SIZE_EXPAND_FILL
+	wrap.add_theme_constant_override("separation", 8)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	wrap.add_child(head)
+	head.add_child(_label("空槽位 · 还剩 %d 个位置（当前 %d / %d）" % [remain, n, limit_n], 13, DIM))
+	wrap.custom_minimum_size.y = 32 + int(ceil(remain / 4.0)) * 74.0
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 8)
+	wrap.add_child(grid)
+	for i in range(n + 1, limit_n + 1):
+		var sb := Holo.SlotBtn.new(i)
+		grid.add_child(sb)
+		sb.pressed.connect(_on_new_pressed)
+	return wrap
 
-
-# ───────────────────────── 交互：收藏 / 应用 / 分享 / 导入 ─────────────────────────
 
 func _favorite_entry(entry: Dictionary) -> void:
 	var source := str(entry.get("source", ""))
@@ -1437,185 +1501,263 @@ func _close_modal() -> void:
 	_clear_children(_modal_panel)
 
 
+func open_plan_detail(entry: Dictionary) -> void:
+	_open_detail(entry)
+
+
 func _open_detail(entry: Dictionary) -> void:
 	_detail_entry = entry
 	_modal_kind = "detail"
+	if not _detail_keep_scroll:
+		_detail_phase_idx = 2
+		_detail_scroll = null
 	_build_modal_shell()
+	_detail_keep_scroll = false
 	var plan := _entry_plan(entry)
 	var source := str(entry.get("source", ""))
-	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 10)
-	_modal_panel.add_child(root)
-
-	# 顶部标题栏
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 12)
-	root.add_child(top)
-	var ttl := _label(_entry_title(entry), 26, HOLO_ICE, true)
-	ttl.size_flags_horizontal = SIZE_EXPAND_FILL
-	ttl.clip_text = true
-	top.add_child(ttl)
-	if source == "player":
-		top.add_child(_label(_heat_text(int(entry.get("uses", 0))), 17, AMBER, true))
-	elif source == "official":
-		top.add_child(_label("官方推荐 · 只读", 14, DIM))
-	else:
-		top.add_child(_label("我的构成", 14, DIM))
-	top.add_child(_btn("×", _close_modal, Vector2(44, 36), false, 20))
-	root.add_child(_hsep())
-
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_horizontal = SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	root.add_child(scroll)
-	var body := VBoxContainer.new()
-	body.size_flags_horizontal = SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 12)
-	scroll.add_child(body)
-
 	var cid_detail := str(plan.get("commander_id", ""))
 	var cmd_row: Dictionary = _commander_by_id.get(cid_detail, {}) if _commander_by_id.has(cid_detail) else {}
+	var core_sid := _cover_ship(plan)
+	var fac := Holo.ship_faction(core_sid)
+	var ec := Holo.empire_color(fac) if not fac.is_empty() else ACCENT
+
+	_modal_panel.add_theme_stylebox_override("panel", _box(Color(0.012, 0.026, 0.046, 0.985), Color(ec.r, ec.g, ec.b, 0.45), 22, 0, 1))
+
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 12)
+	_modal_panel.add_child(root)
+
+	# 顶部标题栏：圆形指挥官头像 + 名称徽章 + 势力/核心信息 + 简介 + 关闭
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 16)
+	root.add_child(top)
+	var avatar_frame := PanelContainer.new()
+	avatar_frame.custom_minimum_size = Vector2(76, 76)
+	avatar_frame.add_theme_stylebox_override("panel", _box(Color(0.03, 0.06, 0.1, 0.95), Color(ec, 0.8), 3, 0, 1))
+	avatar_frame.size_flags_vertical = SIZE_SHRINK_CENTER
+	top.add_child(avatar_frame)
+	var avatar_tex := TextureRect.new()
+	avatar_tex.texture = commander_face_tex(Holo.commander_face_index(cid_detail, _commanders))
+	avatar_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	avatar_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	avatar_tex.mouse_filter = MOUSE_FILTER_IGNORE
+	avatar_frame.add_child(avatar_tex)
+
+	var head_v := VBoxContainer.new()
+	head_v.size_flags_horizontal = SIZE_EXPAND_FILL
+	head_v.add_theme_constant_override("separation", 4)
+	top.add_child(head_v)
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 12)
+	head_v.add_child(title_row)
+	var ttl := _label(_entry_title(entry), 27, HOLO_ICE, true)
+	ttl.size_flags_horizontal = SIZE_EXPAND_FILL
+	ttl.clip_text = true
+	title_row.add_child(ttl)
+	if source == "player":
+		title_row.add_child(Holo.TagBadge.new(_heat_text(int(entry.get("uses", 0))), AMBER))
+	elif source == "official":
+		title_row.add_child(Holo.TagBadge.new("官方推荐 · 只读", ec))
+	else:
+		title_row.add_child(Holo.TagBadge.new("我的构成", ec))
+
 	var meta_parts: Array = []
 	if not cmd_row.is_empty():
 		meta_parts.append("指挥官：%s · %s" % [str(cmd_row.get("name", cid_detail)), str(cmd_row.get("empire_cn", ""))])
 	if source == "player":
 		meta_parts.append("作者：%s" % _entry_author(entry))
-	elif source == "official":
-		meta_parts.append("来源：官方推荐")
-	meta_parts.append("后期上阵 %d 艘" % _late_board_ships(plan).size())
-	body.add_child(_label("　｜　".join(meta_parts), 14, ACCENT))
+	meta_parts.append("核心舰：%s" % _ship_name(core_sid))
+	head_v.add_child(_label("   ｜   ".join(meta_parts), 14, ACCENT))
 	var summary := str(plan.get("summary", "")).strip_edges()
 	if not summary.is_empty():
-		body.add_child(_label(summary, 16, TEXT, false, true))
+		head_v.add_child(_label(summary, 14, DIM, false, true))
 
-	# 上半：后期站位棋盘 + 备选 + 解读
-	var upper := HBoxContainer.new()
-	upper.add_theme_constant_override("separation", 20)
-	body.add_child(upper)
+	top.add_child(_btn("×", _close_modal, Vector2(46, 38), false, 20))
+	root.add_child(_hsep(Color(ec, 0.35)))
+
+	# 中部滚动区
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(scroll)
+	_detail_scroll = scroll
+
+	var body := HBoxContainer.new()
+	body.size_flags_horizontal = SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 20)
+	scroll.add_child(body)
+
+	# ── 左列：阶段时间轴 + 对应阶段大棋盘 + 舰名图例 + 备选 + 该阶段运营说明 ──
 	var left := VBoxContainer.new()
-	left.custom_minimum_size.x = 590
-	left.add_theme_constant_override("separation", 6)
-	upper.add_child(left)
-	left.add_child(_label("后期站位（我方半场 4 排 × 11 列）", 16, ACCENT, true))
-	left.add_child(_build_board_grid(plan, 2, Vector2(52, 44)))
-	var late_names: Array = []
-	for sid_v in _late_board_ships(plan):
-		late_names.append(_ship_name(str(sid_v)))
-	var late_label := _label("上阵：%s" % ("、".join(late_names) if not late_names.is_empty() else "暂无"), 13, TEXT, false, true)
-	left.add_child(late_label)
-	var bench := _phase_bench(plan, 2)
-	left.add_child(_bench_row("备选：", bench))
+	left.custom_minimum_size.x = 722
+	left.add_theme_constant_override("separation", 10)
+	body.add_child(left)
+	var lhead := HBoxContainer.new()
+	lhead.add_theme_constant_override("separation", 12)
+	left.add_child(lhead)
+	lhead.add_child(_label("战术阵型与运营节奏", 18, HOLO_ICE, true))
+	lhead.add_child(_label("点击阶段标签切换站位（我方半场 4 排 × 11 列）", 12, DIM))
 
+	var pk: Array = Schema.PHASE_KEYS
+	var pbounds: Variant = plan.get("phase_bounds", Schema.DEFAULT_PHASE_BOUNDS)
+	var phases_v: Variant = plan.get("phases", [])
+	var tab_row := HBoxContainer.new()
+	tab_row.add_theme_constant_override("separation", 8)
+	left.add_child(tab_row)
+	for i in 3:
+		var ph: Dictionary = (phases_v as Array)[i] if typeof(phases_v) == TYPE_ARRAY and i < (phases_v as Array).size() and typeof((phases_v as Array)[i]) == TYPE_DICTIONARY else {}
+		var label := str(ph.get("label", str(Schema.PHASE_LABELS[str(pk[i])])))
+		var rounds := str(ph.get("rounds", Schema.phase_rounds_text(pbounds, str(pk[i]))))
+		var tb := _btn("%s  ·  %s" % [label, rounds], _on_detail_phase_picked.bind(entry, i), Vector2(0, 46), false, 15) as Holo.HoloBtn
+		tb.size_flags_horizontal = SIZE_EXPAND_FILL
+		tb.size_flags_vertical = Control.SIZE_FILL
+		tb.selected = (i == _detail_phase_idx)
+		tab_row.add_child(tb)
+
+	var cur_ph: Dictionary = (phases_v as Array)[_detail_phase_idx] if typeof(phases_v) == TYPE_ARRAY and _detail_phase_idx < (phases_v as Array).size() and typeof((phases_v as Array)[_detail_phase_idx]) == TYPE_DICTIONARY else {}
+	var cur_label := str(cur_ph.get("label", str(Schema.PHASE_LABELS[str(pk[_detail_phase_idx])])))
+
+	var board_bg := PanelContainer.new()
+	board_bg.size_flags_horizontal = SIZE_EXPAND_FILL
+	board_bg.add_theme_stylebox_override("panel", _box(Color(0.014, 0.03, 0.052, 0.94), Color(ec.r, ec.g, ec.b, 0.36), 10, 0, 1))
+	left.add_child(board_bg)
+	var bc := CenterContainer.new()
+	board_bg.add_child(bc)
+	var board := Holo.FormationBoard.new()
+	board.setup(plan, _detail_phase_idx, Vector2(57, 50), false, false)
+	bc.add_child(board)
+
+	# 上阵舰船图例（舰级色边小方块 + 舰名，一次认全棋子）
+	var cur_board_v: Variant = cur_ph.get("board", [])
+	var legend := HFlowContainer.new()
+	legend.add_theme_constant_override("h_separation", 6)
+	legend.add_theme_constant_override("v_separation", 6)
+	left.add_child(legend)
+	if typeof(cur_board_v) == TYPE_ARRAY:
+		for item_v in (cur_board_v as Array):
+			if typeof(item_v) != TYPE_DICTIONARY:
+				continue
+			var sid := str((item_v as Dictionary).get("ship", ""))
+			if sid.is_empty():
+				continue
+			var tc := Holo.ship_tier_color(sid)
+			var chip := PanelContainer.new()
+			chip.tooltip_text = Holo.ShipChip.ship_tip(sid)
+			chip.add_theme_stylebox_override("panel", _box(Color(tc.r, tc.g, tc.b, 0.10), Color(tc.r, tc.g, tc.b, 0.42), 5, 0, 1))
+			var ch := HBoxContainer.new()
+			ch.add_theme_constant_override("separation", 4)
+			chip.add_child(ch)
+			ch.add_child(_ship_icon_rect(_ship_tex(sid), 24, 20))
+			ch.add_child(_label(_ship_name(sid), 11, TEXT))
+			legend.add_child(chip)
+
+	left.add_child(_bench_row("本阶段备选：", _phase_bench(plan, _detail_phase_idx)))
+
+	var note_box := PanelContainer.new()
+	note_box.size_flags_horizontal = SIZE_EXPAND_FILL
+	note_box.add_theme_stylebox_override("panel", _box(Color(0.028, 0.065, 0.10, 0.88), Color(ec.r, ec.g, ec.b, 0.40), 12, 0, 1))
+	left.add_child(note_box)
+	var nv := VBoxContainer.new()
+	nv.add_theme_constant_override("separation", 5)
+	note_box.add_child(nv)
+	nv.add_child(_label("%s · 运营要点（%s）" % [cur_label, str(cur_ph.get("rounds", Schema.phase_rounds_text(pbounds, str(pk[_detail_phase_idx]))))], 14, ec, true))
+	var pnote := str(cur_ph.get("note", "")).strip_edges()
+	nv.add_child(_label(pnote if not pnote.is_empty() else "本阶段暂无运营说明。", 13, TEXT if not pnote.is_empty() else DIM_MUTED, false, true))
+
+	# ── 右列：2×2 解读卡 + 支援牌 / 效应牌 / 指挥官描述 ──
 	var right := VBoxContainer.new()
+	right.custom_minimum_size.x = 680
 	right.size_flags_horizontal = SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 8)
-	upper.add_child(right)
+	right.add_theme_constant_override("separation", 9)
+	body.add_child(right)
+
+	right.add_child(_label("舰队思路与解读", 18, HOLO_ICE, true))
 	var th_v: Variant = plan.get("thoughts", {})
 	var th: Dictionary = th_v if typeof(th_v) == TYPE_DICTIONARY else {}
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	right.add_child(grid)
 	var any_th := false
-	for pair in [["idea", "【舰队思路】"], ["position", "【站位解读】"], ["equip", "【装备解读】"], ["counter", "【克制关系】"]]:
+	for pair in [["idea", "舰队思路"], ["position", "站位解读"], ["equip", "装备解读"], ["counter", "克制关系"]]:
 		var txt := str(th.get(pair[0], "")).strip_edges()
 		if txt.is_empty():
 			continue
 		any_th = true
-		right.add_child(_label(str(pair[1]), 16, ACCENT, true))
-		right.add_child(_label(txt, 15, TEXT, false, true))
+		var tcard := PanelContainer.new()
+		tcard.size_flags_horizontal = SIZE_EXPAND_FILL
+		tcard.add_theme_stylebox_override("panel", _box(Color(0.022, 0.048, 0.082, 0.92), Color(ec.r, ec.g, ec.b, 0.28), 12, 0, 1))
+		var tv := VBoxContainer.new()
+		tv.add_theme_constant_override("separation", 6)
+		tcard.add_child(tv)
+		tv.add_child(_label(str(pair[1]), 14, ec, true))
+		tv.add_child(_label(txt, 13, TEXT, false, true))
+		grid.add_child(tcard)
 	if not any_th:
-		right.add_child(_label("暂无解读文本", 15, DIM_MUTED))
-	var cnote := str(plan.get("commander_note", "")).strip_edges()
-	if not cnote.is_empty():
-		right.add_child(_hsep(Color(0.72, 0.84, 0.93, 0.14)))
-		right.add_child(_label("【指挥官描述】", 16, ACCENT, true))
-		right.add_child(_label(cnote, 15, TEXT, false, true))
+		right.add_child(_label("暂无解读文本", 14, DIM_MUTED))
 
-	body.add_child(_hsep(Color(0.72, 0.84, 0.93, 0.16)))
-	# 下半：运营节奏
-	body.add_child(_label("运营节奏", 18, HOLO_ICE, true))
-	var phase_row := HBoxContainer.new()
-	phase_row.add_theme_constant_override("separation", 12)
-	body.add_child(phase_row)
-	for i in 3:
-		phase_row.add_child(_phase_panel(plan, i))
-
-	# 推荐支援牌 / 效应牌
 	var supports_v: Variant = plan.get("supports", [])
 	var supports: Array = supports_v if typeof(supports_v) == TYPE_ARRAY else []
 	if not supports.is_empty():
-		body.add_child(_hsep(Color(0.72, 0.84, 0.93, 0.16)))
-		body.add_child(_label("推荐支援牌", 18, HOLO_ICE, true))
-		body.add_child(_recommend_row(supports, "support"))
+		right.add_child(_hsep(Color(ec.r, ec.g, ec.b, 0.2)))
+		right.add_child(_label("推荐支援牌", 17, HOLO_ICE, true))
+		right.add_child(_recommend_row(supports, "support"))
 		var snote := str(plan.get("supports_note", "")).strip_edges()
 		if not snote.is_empty():
-			body.add_child(_label(snote, 15, DIM, false, true))
+			right.add_child(_label(snote, 13, DIM, false, true))
 	var effects_v: Variant = plan.get("effects", [])
 	var effects: Array = effects_v if typeof(effects_v) == TYPE_ARRAY else []
 	if not effects.is_empty():
-		body.add_child(_hsep(Color(0.72, 0.84, 0.93, 0.16)))
-		body.add_child(_label("推荐效应牌", 18, HOLO_ICE, true))
-		body.add_child(_recommend_row(effects, "effect"))
+		right.add_child(_hsep(Color(ec.r, ec.g, ec.b, 0.2)))
+		right.add_child(_label("推荐效应牌", 17, HOLO_ICE, true))
+		right.add_child(_recommend_row(effects, "effect"))
 		var enote := str(plan.get("effects_note", "")).strip_edges()
 		if not enote.is_empty():
-			body.add_child(_label(enote, 15, DIM, false, true))
+			right.add_child(_label(enote, 13, DIM, false, true))
+	var cnote := str(plan.get("commander_note", "")).strip_edges()
+	if not cnote.is_empty():
+		right.add_child(_hsep(Color(ec.r, ec.g, ec.b, 0.2)))
+		right.add_child(_label("指挥官描述", 17, HOLO_ICE, true))
+		right.add_child(_label(cnote, 13, DIM, false, true))
 
-	# 底部按钮
-	root.add_child(_hsep())
+	# 底部固定操作栏（不随滚动区滚动）
+	root.add_child(_hsep(Color(ec.r, ec.g, ec.b, 0.3)))
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 10)
 	root.add_child(bottom)
 	if source == "official" or source == "player":
-		bottom.add_child(_btn("收藏到构成板", _favorite_entry.bind(entry), Vector2(140, 42), false, 16))
+		bottom.add_child(_btn("收藏到构成板", _favorite_entry.bind(entry), Vector2(150, 44), false, 15))
 	elif source == "mine":
-		bottom.add_child(_btn("编辑", _on_edit_pressed.bind(entry), Vector2(96, 42), false, 16))
-		bottom.add_child(_btn("分享构成码", _share_mine.bind(entry), Vector2(128, 42), false, 16))
-		var del_b := _btn("删除", _request_delete.bind(entry), Vector2(96, 42), false, 16)
-		del_b.add_theme_color_override("font_color", Color("f0a69c"))
+		bottom.add_child(_btn("编辑", _on_edit_pressed.bind(entry), Vector2(100, 44), false, 15))
+		bottom.add_child(_btn("分享构成码", _share_mine.bind(entry), Vector2(132, 44), false, 15))
+		var del_b := _btn("删除", _request_delete.bind(entry), Vector2(100, 44), false, 15)
+		if del_b is Holo.HoloBtn:
+			(del_b as Holo.HoloBtn).danger = true
 		bottom.add_child(del_b)
 	var sp := Control.new()
 	sp.size_flags_horizontal = SIZE_EXPAND_FILL
 	bottom.add_child(sp)
-	var applying: bool = source == "mine" and bool(_store.is_active(str(plan.get("commander_id", "")), str(entry.get("local_id", ""))))
-	var apply_btn := _btn("当前使用中" if applying else "应用构成", _apply_entry.bind(entry), Vector2(140, 42), true, 16)
+	var applying: bool = source == "mine" and bool(_store.is_active(cid_detail, str(entry.get("local_id", ""))))
+	var apply_btn := _btn("当前使用中" if applying else "应用构成", _apply_entry.bind(entry), Vector2(150, 44), true, 16)
 	apply_btn.disabled = applying
 	bottom.add_child(apply_btn)
 	_modal_holder.show()
 	_place_modal_panel()
 	_reflow_modal_panel.call_deferred()
+	if _detail_keep_scroll_restore >= 0:
+		var target_v := _detail_keep_scroll_restore
+		_detail_keep_scroll_restore = -1
+		scroll.set_deferred("scroll_vertical", target_v)
 
 
-func _build_board_grid(plan: Dictionary, phase_idx: int, cell: Vector2) -> Control:
-	var grid := GridContainer.new()
-	grid.columns = Schema.BOARD_COL_MAX - Schema.BOARD_COL_MIN + 1
-	grid.add_theme_constant_override("h_separation", 2)
-	grid.add_theme_constant_override("v_separation", 2)
-	var occupied: Dictionary = {}
-	var phases_v: Variant = plan.get("phases", [])
-	if typeof(phases_v) == TYPE_ARRAY and phase_idx >= 0 and phase_idx < (phases_v as Array).size() and typeof((phases_v as Array)[phase_idx]) == TYPE_DICTIONARY:
-		var board_v: Variant = ((phases_v as Array)[phase_idx] as Dictionary).get("board", [])
-		if typeof(board_v) == TYPE_ARRAY:
-			for item_v in (board_v as Array):
-				if typeof(item_v) != TYPE_DICTIONARY:
-					continue
-				var item: Dictionary = item_v
-				var r := int(item.get("row", -1))
-				var c := int(item.get("col", -1))
-				if r >= Schema.BOARD_ROW_MIN and r <= Schema.BOARD_ROW_MAX and c >= Schema.BOARD_COL_MIN and c <= Schema.BOARD_COL_MAX:
-					occupied["%d:%d" % [r, c]] = item
-	for r in range(Schema.BOARD_ROW_MIN, Schema.BOARD_ROW_MAX + 1):
-		for c in range(Schema.BOARD_COL_MIN, Schema.BOARD_COL_MAX + 1):
-			var cp := PanelContainer.new()
-			cp.custom_minimum_size = cell
-			var key := "%d:%d" % [r, c]
-			if occupied.has(key):
-				var item: Dictionary = occupied[key]
-				var sid := str(item.get("ship", ""))
-				cp.add_theme_stylebox_override("panel", _box(Color(0.055, 0.14, 0.21, 0.95), Color(ACCENT, 0.65), 1, 2, 1))
-				cp.tooltip_text = _ship_name(sid)
-				cp.add_child(_ship_icon_rect(_ship_tex(sid), 44, 36))
-			else:
-				cp.add_theme_stylebox_override("panel", _box(Color(0.02, 0.04, 0.065, 0.55), Color(0.55, 0.72, 0.85, 0.12), 0, 2, 1))
-			grid.add_child(cp)
-	return grid
+func _on_detail_phase_picked(entry: Dictionary, idx: int) -> void:
+	if _detail_scroll != null and is_instance_valid(_detail_scroll):
+		_detail_keep_scroll_restore = _detail_scroll.scroll_vertical
+	_detail_phase_idx = clampi(idx, 0, 2)
+	_detail_keep_scroll = true
+	_open_detail(entry)
 
 
 func _phase_bench(plan: Dictionary, phase_idx: int) -> Array:
@@ -1649,55 +1791,6 @@ func _bench_row(prefix: String, bench: Array) -> Control:
 			ch.add_child(_label(_ship_name(sid), 13, TEXT))
 			h.add_child(chip)
 	return h
-
-
-func _phase_panel(plan: Dictionary, phase_idx: int) -> Control:
-	var panel := PanelContainer.new()
-	panel.size_flags_horizontal = SIZE_EXPAND_FILL
-	panel.add_theme_stylebox_override("panel", _box(Color(0.028, 0.055, 0.09, 0.9), Color(0.65, 0.78, 0.88, 0.22), 10, 4, 1))
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	panel.add_child(v)
-	var phases_v: Variant = plan.get("phases", [])
-	var ph: Dictionary = {}
-	if typeof(phases_v) == TYPE_ARRAY and phase_idx >= 0 and phase_idx < (phases_v as Array).size() and typeof((phases_v as Array)[phase_idx]) == TYPE_DICTIONARY:
-		ph = (phases_v as Array)[phase_idx]
-	var label := str(ph.get("label", str(Schema.PHASE_LABELS[str(Schema.PHASE_KEYS[phase_idx])])))
-	var rounds := str(ph.get("rounds", Schema.phase_rounds_text(plan.get("phase_bounds", Schema.DEFAULT_PHASE_BOUNDS), str(Schema.PHASE_KEYS[phase_idx]))))
-	v.add_child(_label("%s ｜ %s" % [label, rounds], 16, ACCENT, true))
-	var board_v: Variant = ph.get("board", [])
-	var ships: Array = []
-	if typeof(board_v) == TYPE_ARRAY:
-		for item_v in (board_v as Array):
-			if typeof(item_v) == TYPE_DICTIONARY:
-				var sid := str((item_v as Dictionary).get("ship", ""))
-				if not sid.is_empty():
-					ships.append(sid)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 4)
-	v.add_child(row)
-	if ships.is_empty():
-		row.add_child(_label("暂无上阵", 13, DIM_MUTED))
-	else:
-		for sid_v in ships:
-			var sid := str(sid_v)
-			row.add_child(_ship_icon_rect(_ship_tex(sid), 46, 36))
-	var ship_names: Array = []
-	for sid_v in ships:
-		ship_names.append(_ship_name(str(sid_v)))
-	if not ship_names.is_empty():
-		v.add_child(_label("、".join(ship_names), 13, TEXT, false, true))
-	var bench: Array = _phase_bench(plan, phase_idx)
-	var bench_names := ""
-	for sid_v in bench:
-		if not bench_names.is_empty():
-			bench_names += "、"
-		bench_names += _ship_name(str(sid_v))
-	v.add_child(_label("备选：%s" % (bench_names if not bench_names.is_empty() else "无"), 13, DIM, false, true))
-	var note := str(ph.get("note", "")).strip_edges()
-	if not note.is_empty():
-		v.add_child(_label(note, 14, TEXT, false, true))
-	return panel
 
 
 func _recommend_name(id: String, kind: String) -> String:

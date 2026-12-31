@@ -29,9 +29,11 @@ const META := preload("res://scripts/starchess/sc_card_meta_view.gd")
 const SHOP_CARD := preload("res://scripts/starchess/sc_shop_card.gd")
 const SHIP_ART := preload("res://scripts/visual/eve_ship_art.gd")
 const FLEET_PAGE_SCRIPT := preload("res://scripts/starchess/sc_fleet_page.gd")
+const QUICK_BOARD := preload("res://scripts/starchess/sc_fleet_quick_board.gd")
 
 # 左上入口与追踪条放在 y=80..114：避开开发调参条（y≤72）与轨道侧栏 RAIL（y=118 起）
 const ENTRY_RECT := Rect2(24, 80, 118, 34)
+const QB_TOGGLE_RECT := Rect2(1722, 828, 176, 32)
 const TRACKER_RECT := Rect2(150, 80, 196, 34)
 const RING_PERIOD := 1.8
 const RING_SEC := 0.12
@@ -60,6 +62,9 @@ var _target_supports: Dictionary = {}
 
 var _clock := 0.0
 var _entry_btn: Button
+var _qb_btn: Button
+var _quick_board: Control
+var _qb_open := false
 var _avatar_btns: Array[Button] = []
 var _click_catcher: Control
 var _page: Control = null
@@ -110,7 +115,16 @@ func _init() -> void:
 	layer.size = BASE
 	add_child(layer)
 	_reminder_layer = layer
-	_entry_btn = _make_hot_button("FleetEntry", ENTRY_RECT, "舰队构成：查看 / 切换当前目标构成", _open_fleet_page)
+	_entry_btn = _make_hot_button("FleetEntry", ENTRY_RECT, "查看当前阵容（阵型 / 装备 / 运营） · 快捷键 Shift+Z", toggle_quick_board)
+	_qb_btn = _make_hot_button("QuickBoardToggle", QB_TOGGLE_RECT, "查看当前阵容（阵型 / 装备 / 运营） · 快捷键 Shift+Z", toggle_quick_board)
+	_quick_board = QUICK_BOARD.new()
+	_quick_board.name = "FleetQuickBoard"
+	_quick_board.position = Vector2(790, 402)
+	_quick_board.size = Vector2(830, 452)
+	_quick_board.z_index = 2
+	_quick_board.visible = false
+	add_child(_quick_board)
+	_quick_board.setup(self)
 	for i in FollowBar.MAX_ITEMS:
 		var b := _make_hot_button("Follow%d" % i, Rect2(0, 0, 10, 10), "查看详情", _on_avatar_pressed.bind(i))
 		b.visible = false
@@ -176,6 +190,8 @@ func _apply_plan(plan: Dictionary) -> void:
 	_plan = plan.duplicate(true)
 	_rebuild_targets()
 	_load_follows()
+	if _quick_board != null and is_instance_valid(_quick_board) and _quick_board.has_method(&"refresh_plan"):
+		_quick_board.call(&"refresh_plan")
 
 
 func _rebuild_targets() -> void:
@@ -288,6 +304,9 @@ func _process(delta: float) -> void:
 	var allowed := _hud_allowed()
 	if _entry_btn != null and is_instance_valid(_entry_btn):
 		_entry_btn.visible = allowed
+	if _qb_btn != null and is_instance_valid(_qb_btn):
+		_qb_btn.visible = allowed and not _detail_open and game.get("_fleet_panel_open") != true
+	_refresh_qb_visibility()
 	_update_avatar_buttons()
 	if _reminder_layer != null and is_instance_valid(_reminder_layer):
 		_reminder_layer.visible = allowed and not _detail_open
@@ -302,6 +321,16 @@ func _on_catcher_input(event: InputEvent) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# 战术速查快捷键：Shift+Z（战斗期也可查看，管理页打开时不抢占）
+	if event is InputEventKey and event.pressed and not event.echo:
+		var k := event as InputEventKey
+		if (k.keycode == KEY_Z or k.physical_keycode == KEY_Z) and k.shift_pressed:
+			var fo := get_viewport().gui_get_focus_owner() if get_viewport() != null else null
+			if not (fo is LineEdit) and _hud_allowed() and game.get("_fleet_panel_open") != true:
+				toggle_quick_board()
+				if get_viewport() != null:
+					get_viewport().set_input_as_handled()
+				return
 	if not _hud_allowed():
 		return
 	if game.get("_fleet_panel_open"):
@@ -447,6 +476,84 @@ func _card_under(canvas_pos: Vector2) -> Dictionary:
 
 
 # ───────────────────────── 入口 / 构成页 ─────────────────────────
+
+# ── 局内战术速查板（只读速查不锁阶段；切换构成仍走整备期限制） ──
+
+func is_quick_board_open() -> bool:
+	return _qb_open
+
+
+func open_quick_board() -> void:
+	if game == null or not is_instance_valid(game):
+		return
+	if game.get("_fleet_panel_open") == true:
+		return
+	_qb_open = true
+	if _quick_board != null and is_instance_valid(_quick_board):
+		_quick_board.call("open_board")
+	_refresh_qb_visibility()
+
+
+func close_quick_board() -> void:
+	_qb_open = false
+	if _quick_board != null and is_instance_valid(_quick_board):
+		_quick_board.call("close_board")
+	_refresh_qb_visibility()
+
+
+func toggle_quick_board() -> void:
+	if _qb_open:
+		close_quick_board()
+	else:
+		if _detail_open:
+			_close_detail()
+		open_quick_board()
+
+
+func _refresh_qb_visibility() -> void:
+	if _quick_board == null or not is_instance_valid(_quick_board):
+		return
+	var show_qb := _qb_open and _hud_allowed() and not _detail_open and not _rail_modal()
+	if game != null and is_instance_valid(game):
+		show_qb = show_qb and game.get("_fleet_panel_open") != true
+	if _quick_board.visible != show_qb:
+		_quick_board.visible = show_qb
+		if show_qb:
+			_quick_board.queue_redraw()
+
+
+func _open_plan_guide(plan: Dictionary) -> void:
+	# 从速查板「攻略 ›」直接打开管理页并立即弹出该构成详情（只读深读，不限制整备/战斗）
+	if plan.is_empty() or (game != null and game.get("_fleet_panel_open") == true):
+		return
+	if _page != null and is_instance_valid(_page):
+		return
+	if game.get_node_or_null("ScFleetPage") != null:
+		return
+	if _detail_open:
+		_close_detail()
+	var rail: Variant = game.get("_tactical_rail")
+	if rail != null and is_instance_valid(rail) and rail.get("_offers") != null \
+			and rail._offers.size() == 3 and not bool(rail.get("_minimized")):
+		game._minimize_support(true)
+	_page = FLEET_PAGE_SCRIPT.open_overlay(game, {"commander_id": _commander_id})
+	if _page == null:
+		return
+	game.set("_fleet_panel_open", true)
+	if _page.has_signal(&"plan_applied"):
+		_page.connect(&"plan_applied", _on_plan_applied)
+	_page.tree_exiting.connect(_on_page_closed)
+	var entry := {}
+	if _store != null:
+		var ref: Dictionary = _store.get_active_ref()
+		if ref is Dictionary:
+			entry = ref.duplicate(true)
+	entry["plan"] = plan.duplicate(true)
+	if not entry.has("source") or str(entry.get("source", "")).is_empty():
+		entry["source"] = "mine" if entry.has("local_id") else "official"
+	if _page.has_method(&"open_plan_detail"):
+		_page.call(&"open_plan_detail", entry)
+
 
 func _open_fleet_page() -> void:
 	if not _hud_allowed():
@@ -696,10 +803,22 @@ func _draw() -> void:
 	if not _hud_allowed():
 		return
 	_draw_entry_and_tracker()
+	_draw_quick_board_toggle()
 	_draw_follow_bar()
 	_draw_pinned_strip()
 	_draw_detail_popup()
 	_draw_flash()
+
+
+func _draw_quick_board_toggle() -> void:
+	if _detail_open:
+		return
+	var r := QB_TOGGLE_RECT
+	var poly := chamfer_path(r, 6.0)
+	draw_colored_polygon(poly, Color(0.06, 0.16, 0.22, 0.95) if _qb_open else Color(0.02, 0.055, 0.09, 0.92))
+	draw_polyline(_closed_path(poly), Color(ACCENT, 0.95 if _qb_open else 0.55), 1.2, true)
+	draw_rect(Rect2(r.position.x + 8.0, r.position.y + 8.0, 2.5, r.size.y - 16.0), AMBER if _qb_open else ACCENT, true)
+	txt(r.position.x + 18.0, r.position.y + 23.0, r.size.x - 26.0, "阵容", 16, HOLO_ICE if _qb_open else ACCENT, true, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 static func _closed_path(points: PackedVector2Array) -> PackedVector2Array:
