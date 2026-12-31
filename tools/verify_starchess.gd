@@ -102,6 +102,14 @@ func _step_lobby() -> void:
 	# 重复选：再点同一个必须仍然合法（不排除已选）
 	s._choices[2].pressed.emit()
 	_ok(int((s.get("_picked") as Array)[0]) == 2, "指挥官允许重复选")
+	s._inspect(1)
+	_ok(int(s.get("_preview")) == 2, "锁定指挥官后鼠标划过其他指挥官不再切换展示（preview=%d）" % int(s.get("_preview")))
+	s._clear_preview(2)
+	_ok(int(s.get("_preview")) == 2, "锁定指挥官后鼠标离开也不回退预览（preview=%d）" % int(s.get("_preview")))
+	s._choices[0].pressed.emit()
+	_ok(int((s.get("_picked") as Array)[0]) == 0 and int(s.get("_preview")) == 0,
+			"锁定后重新点击其他指挥官仍可改选并展示")
+	s._choices[2].pressed.emit()
 	for i in range(1, 6):
 		s._ai_pick(i)
 	_ok(picked == [2,1,2,3,0,1], "五位 AI 轮转选用四位指挥官")
@@ -853,7 +861,7 @@ func _step_round_timers() -> void:
 
 ## ── 指挥官表：必须在 scripts/ 下，不能依赖 data/（data 有 .gdignore 不进包）
 func _step_aug30_rules() -> void:
-	print("[aug30] 免费刷新累计 / 3艘合流门槛 / 威洛普复制扣费与记忆 / 拍卖均分红")
+	print("[aug30] 免费刷新累计 / 3次合流(4艘)科技升级门槛 / 威洛普复制扣费与记忆 / 拍卖均分红")
 	const MS = preload("res://scripts/starchess/sc_match_systems.gd")
 	const CMDS = preload("res://scripts/starchess/sc_commander_kits.gd")
 	const TACT = preload("res://scripts/data/sc_tactical_cards.gd")
@@ -876,7 +884,7 @@ func _step_aug30_rules() -> void:
 	ms.on_round_start(st, 3, rng)
 	_ok(int(st.free_rerolls) == 3, "胜利回合不清空未用免费刷新，仍可跨回合累计")
 
-	# ② 同名 2 艘合流不升 T2 回手；支援进度凑满 3 也不回手；第 3 艘合流才升 T2 回手
+	# ② 科技升级要累计 3 次合流（4 艘同名）：2 艘、3 艘合流不升 T2 回手，第 4 艘合流才升 T2 回手
 	var s2: Dictionary = ms.new_seat(1, "")
 	var u: Dictionary = ms._fresh("punisher")
 	u.cell = Vector2i(0, 0)
@@ -884,15 +892,31 @@ func _step_aug30_rules() -> void:
 	var c2: Dictionary = ms._fresh("punisher")
 	ms.merge_units(s2, u, c2, rng)
 	ms.finish_t2_return(s2)
-	_ok(s2.units.has(u) and not s2.hand.has(u) and int(u.get("copies", 0)) == 2 and not u.get("tech_upgraded", false),
-			"两艘同名船合流后仍在场上（copies=2），不升 T2 回手")
-	ms._progress(s2, u, 1, false)
-	_ok(s2.units.has(u) and not s2.hand.has(u), "两艘船即使科技进度被额外补满也不提前回手")
+	_ok(s2.units.has(u) and not s2.hand.has(u) and int(u.get("copies", 0)) == 2 \
+			and int(u.get("tech_progress", 0)) == 1 and not u.get("tech_upgraded", false),
+			"两艘同名船合流后仍在场上（copies=2，进度1/3），不升 T2 回手")
 	var c3: Dictionary = ms._fresh("punisher")
 	ms.merge_units(s2, u, c3, rng)
 	ms.finish_t2_return(s2)
+	_ok(s2.units.has(u) and not s2.hand.has(u) and int(u.get("copies", 0)) == 3 \
+			and int(u.get("tech_progress", 0)) == 2 and not u.get("tech_upgraded", false),
+			"第3艘同名船合流（第2次合流）后仍在场上（copies=3，进度2/3），不升 T2 回手")
+	var c4: Dictionary = ms._fresh("punisher")
+	ms.merge_units(s2, u, c4, rng)
+	ms.finish_t2_return(s2)
 	_ok(s2.hand.has(u) and not s2.units.has(u) and u.get("tech_upgraded", false) and u.t2,
-			"第3艘同名船合流后升 T2 并回手（t2=%s）" % str(u.get("t2")))
+			"第4艘同名船合流（第3次合流）后升 T2 并回手（t2=%s）" % str(u.get("t2")))
+	# 两艘同名船即使科技进度被支援/定时补满也不提前回手
+	var s2b: Dictionary = ms.new_seat(1, "")
+	var b: Dictionary = ms._fresh("punisher")
+	b.cell = Vector2i(0, 0)
+	s2b.units.append(b)
+	ms.merge_units(s2b, b, ms._fresh("punisher"), rng)
+	ms.finish_t2_return(s2b)
+	ms._progress(s2b, b, 1, false)
+	ms._progress(s2b, b, 1, false)
+	_ok(s2b.units.has(b) and not s2b.hand.has(b) and int(b.get("tech_progress", 0)) == 3 \
+			and not b.get("tech_upgraded", false), "两艘同名船即使科技进度被额外补满也不提前回手")
 
 	# ③ 威洛普复制：初始扣 1 星币、每 4 次 +1；复制记录为最后打出的船，复制船打出后回到待复制
 	var kit: Dictionary = CMDS.new_state(CMDS.MIMIC, 0, 123)

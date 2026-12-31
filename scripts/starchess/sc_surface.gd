@@ -1074,6 +1074,8 @@ func _draw_instrument(b: Instrument, p: Vector2, ink: Color) -> void:
 			_action_icon(b, p, &"hand", ink)
 		"Codex":
 			_action_icon(b, p, &"hand", ink, 28.)
+		"Fleet":
+			_action_icon(b, p, &"fleet", ink, 28.)
 		"Account":
 			_action_icon(b, p, &"protocol", ink, 28.)
 		"Multiplayer":
@@ -1399,3 +1401,55 @@ func portrait(key: StringName, r: Rect2, dim := false) -> void:
 	var shadow := Rect2(r.position + Vector2.DOWN * (2 if small else 4), r.size)
 	EveShipArt.draw_portrait(self, shadow, tex, SHADOW, source)
 	EveShipArt.draw_portrait(self, r, tex, tint, source)
+
+
+# ── 构成系统共享立绘/头像贴图（裁掉透明留白 + LANCZOS 预缩缓存，小尺寸不缩成细线） ──
+static var _ship_thumb_cache := {}
+static var _cmd_face_cache := {}
+
+
+static func ship_thumb(sid: String, long_side := 160) -> Texture2D:
+	var key := "%s@%d" % [sid, long_side]
+	if _ship_thumb_cache.has(key):
+		return _ship_thumb_cache[key]
+	if sid.is_empty():
+		return null
+	var tex: Texture2D = EveShipArt.portrait(StringName(sid))
+	if tex == null:
+		return null
+	var region := EveShipArt.used_rect(StringName(sid))
+	if region.size.x <= 0.0 or region.size.y <= 0.0:
+		region = Rect2(Vector2.ZERO, Vector2(tex.get_width(), tex.get_height()))
+	var out: Texture2D = null
+	var img := tex.get_image()
+	if img != null and not img.is_empty():
+		if img.is_compressed():
+			img.decompress()
+		var sub := img.get_region(Rect2i(region))
+		var s := float(long_side) / maxf(1.0, maxf(region.size.x, region.size.y))
+		var target := Vector2i(maxi(1, int(roundf(region.size.x * s))), maxi(1, int(roundf(region.size.y * s))))
+		sub.resize(target.x, target.y, Image.INTERPOLATE_LANCZOS)
+		out = ImageTexture.create_from_image(sub)
+	else:
+		var at := AtlasTexture.new()
+		at.atlas = tex
+		at.region = region
+		out = at
+	_ship_thumb_cache[key] = out
+	return out
+
+
+## face_idx 0..3（与 KITS.NAMED 巴瑟普/卡特兹/梅京/威洛普顺序一致）；优先用大厅烘焙头像，否则裁 FACES。
+static func commander_face_tex(face_idx: int) -> Texture2D:
+	var idx := posmod(face_idx, FACES.size())
+	if commander_portraits.size() > idx and commander_portraits[idx] != null:
+		return commander_portraits[idx]
+	if _cmd_face_cache.has(idx):
+		return _cmd_face_cache[idx]
+	var base: Texture2D = FACES[idx]
+	var crop: Rect2 = CROPS[idx]
+	var at := AtlasTexture.new()
+	at.atlas = base
+	at.region = crop
+	_cmd_face_cache[idx] = at
+	return at

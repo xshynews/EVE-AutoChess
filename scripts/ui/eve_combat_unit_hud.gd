@@ -579,6 +579,17 @@ var _clock := 0.0
 var _levels := {}
 var _surges := {}
 var _gain_hint := {}
+## 被按住显示的等级（舰船 id → 显示等级）：皇权流星飞抵前维持旧等级，落地释放后再跳级。
+var level_holds := {}
+
+
+func hold_level(id: int, level: int) -> void:
+	level_holds[id] = maxi(1, level)
+	_levels[id] = maxi(1, level)
+
+
+func release_level_hold(id: int) -> void:
+	level_holds.erase(id)
 var _gain_leader := {}
 var _cast_locks := {}
 var beam_paths := PackedVector2Array()
@@ -627,6 +638,7 @@ func reset(entering_combat := false) -> void:
 	_staging = true
 	_clock = 0.0
 	_levels.clear()
+	level_holds.clear()
 	_surges.clear()
 	_gain_hint.clear()
 	_gain_leader.clear()
@@ -1121,9 +1133,10 @@ func project(bounds: Rect2, mouse: Vector2, selection: EveShip, delta := 1. / 60
 		var state: Dictionary = EMPTY
 		var stacked := alive and combat and ship.has_meta(&"sc_v21")
 		var prior: Dictionary = previous.get(id, EMPTY)
+		var shown_level := int(level_holds.get(id, 0)) if alive else 0
 		if alive:
 			var width := RAIL_WIDTH if stacked else Bar.rail_width(ship, compact)
-			state = bars[id].sample(ship, elapsed, width)
+			state = bars[id].sample(ship, elapsed, width, shown_level)
 			if combat and not _finished:
 				effects = status.active(ship, elapsed)
 			if id == hover_id or id == locked_id or selection == ship:
@@ -1135,6 +1148,8 @@ func project(bounds: Rect2, mouse: Vector2, selection: EveShip, delta := 1. / 60
 				effects[key].appeared = old_effects.get(key, EMPTY).get("appeared", _clock)
 		var pops: Dictionary = popups.get(id, EMPTY)
 		var level := int(ship.get_meta(Level.META, 0)) if alive else 0
+		if alive and shown_level > 0:
+			level = shown_level
 		var meter := Vector2(RAIL_WIDTH + 2, STACK_HEIGHT) if stacked else (Bar.dimensions(state) if alive else Vector2.ZERO)
 		var header_height := HEADER_HEIGHT if stacked else Bar.BADGE_HEIGHT
 		var footprint := meter + Vector2(0, header_height) if alive else meter

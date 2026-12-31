@@ -1,7 +1,7 @@
 extends Node
 ## 联机 · 传输层（ENet + 自定义消息）。
 ##
-## 配套设计：`F:\EVE自走棋\牌面\牌面\联机方案-内置EasyTier-工程设计-2026-10-12.md`
+## 配套设计：`F:\evezzq\资料\EVE自走棋\牌面\牌面\联机方案-内置EasyTier-工程设计-2026-10-12.md`
 ##
 ## ★ 为什么**不用 RPC**：
 ##   ① 本项目的会话层（`ddz_net.gd`）是 `RefCounted` 不是 `Node`，而 `@rpc` 只能挂在 Node 上；

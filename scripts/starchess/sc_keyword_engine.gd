@@ -259,9 +259,11 @@ static func _promote(state: Dictionary, unit: Dictionary, defer_return: bool, in
 	if unit.get("tech_upgraded", false) or unit.get("summon", false) or unit.get("nest", false):
 		return null
 	var copies := int(unit.get("copies", 1))
-	var progress := maxi(copies, int(unit.get("tech_progress", 0)))
-	# 升 T2 回手要求真实同名舰船达到 3 艘，避免支援/定时进度把两艘船的进度凑满后提前回手。
-	if (progress < 3 and not inherited) or (not inherited and copies < 3) or not HULLS.has(_id(unit)): return null
+	var progress := int(unit.get("tech_progress", 0))
+	# 科技升级进度按合流次数累计，满 3 次才完成（含支援/定时进度时也至少要有 3 艘同名），
+	# 避免两艘同名或定时进度提前触发；继承升级除外。
+	if (progress < 3 and not inherited) or (not inherited and copies < 3) \
+			or not HULLS.has(_id(unit)): return null
 	unit.id = _id(unit)
 	var systems := _systems(state)
 	if systems == null:
@@ -486,7 +488,7 @@ static func on_merge(state: Dictionary, merged_unit_idx: int, rng: RandomNumberG
 	# A spent source (copies == 0) has already been processed by merge_units.
 	if added > 0:
 		merged.copies = copies + added
-		merged.tech_progress = mini(3, maxi(copies, int(merged.get("tech_progress", 0))) + added)
+		merged.tech_progress = mini(3, int(merged.get("tech_progress", 0)) + added)
 		var inherited := bool(incoming.get("tech_upgraded", false) or incoming.get("t2", false))
 		promotion = _promote(state, merged, true, inherited)
 	state.merges_this_round += 1

@@ -15,7 +15,7 @@ extends Node
 ##    不自检就写盘、又不还原，是工程里踩过的老坑。
 ##
 ## 用法：
-##   Godot_v4.7.2-stable_win64_console.exe --headless \
+##   Godot_v4.8-stable_win64_console.exe --headless \
 ##     --path "<工程>" --quit-after 6000 res://tools/verify_run_save.tscn
 
 const SCENE_PATH := "res://scenes/battle_scene.tscn"
@@ -52,6 +52,8 @@ func _process(_dt: float) -> void:
 		0:
 			_step_after_fresh_start()
 		1:
+			_step_save_and_instantiate_resume()
+		2:
 			_step_resume()
 		_:
 			_finish()
@@ -74,6 +76,16 @@ func _free_scene() -> void:
 
 
 func _step_after_fresh_start() -> void:
+	# 2026-12-31：真实会话首次开局会先弹「新手模式」确认框，确认/拒绝后才会
+	# begin_prep() 写存档。以前测试直接等 8 帧就查存档，必假失败。
+	if _scene != null and _scene.get("_novice_ask") != null:
+		_scene.call("_on_novice_chosen", false)
+		return
+	_step_save_and_instantiate_resume()
+
+
+## 新开局的存档检查 + 换成「继续上一局」再实例化一次。
+func _step_save_and_instantiate_resume() -> void:
 	_ok(RUN_STORE.has_run(), "★ 新开局后写出对局存档（user://run.cfg）")
 	var d := RUN_STORE.load_run()
 	_node0 = int(d.get("node_index", -1))

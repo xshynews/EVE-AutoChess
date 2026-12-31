@@ -59,7 +59,7 @@ static func dimensions(state: Dictionary) -> Vector2:
 
 ## Fill is contiguous. A point of repaired armor or shield takes exactly
 ## the same space. Temporary pools extend capacity only while they exist.
-static func layout(ship: EveShip, now: float, width := WIDTH) -> Dictionary:
+static func layout(ship: EveShip, now: float, width := WIDTH, level_override := -1) -> Dictionary:
 	var armor := maxf(0, ship.hp.armor)
 	var shield := maxf(0, ship.hp.shield)
 	var bonus_a := 0.0
@@ -84,7 +84,7 @@ static func layout(ship: EveShip, now: float, width := WIDTH) -> Dictionary:
 		cap = stats.get("cap_init", 0)
 		maximum = stats.get("cap_max", 0)
 	# Campaign hulls only carry a star rank. Star Chess keeps the uncapped level.
-	var level := maxi(1, ship.get_meta(Level.META, ship.star))
+	var level := maxi(1, level_override if level_override > 0 else int(ship.get_meta(Level.META, ship.star)))
 	var state := {"armor":split, "shield":end - split, "armor_edge":a_edge, "shield_edge":s_edge,
 			"width":width, "cell":24 + maxi(0, str(level).length()-2)*8, "level":level,
 			"end":end, "total":total, "cap":clampf(cap / maxf(1,maximum), 0, 1),
@@ -134,8 +134,8 @@ func stabilize(target: Vector2, delta: float) -> Vector2:
 	return _anchor.round()
 
 
-func sample(ship: EveShip, now: float, width := WIDTH) -> Dictionary:
-	var state := layout(ship, now, width)
+func sample(ship: EveShip, now: float, width := WIDTH, level_override := -1) -> Dictionary:
+	var state := layout(ship, now, width, level_override)
 	if _width != width:
 		_width = width
 		_tick_total = -1.

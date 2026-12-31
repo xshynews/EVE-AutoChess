@@ -111,6 +111,10 @@ export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="${KEYSTORE}"
 export GODOT_ANDROID_KEYSTORE_RELEASE_USER="${KS_USER}"
 export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="${KS_PASS}"
 
+# 路线 C：全量素材包版本文件只能在旧版热更包里临时存在，绝不能混进完整包
+# （否则新玩家会被误判为“已经下过素材”）。导出前再清一次兜底。
+rm -f "${PROJ}/assets/build_info.json"
+
 echo "版本      : ${VER}"
 echo "引擎      : ${GODOT}"
 echo "输出      : ${OUT_DIR}"
@@ -158,6 +162,7 @@ if [ "${fail}" -eq 0 ]; then
   echo "    2) python tools/check_hotfix_safe.py --update-baseline"
   echo "       ⛔ 顺序不能反：基线记的是「玩家手上那个包」的 autoload 列表。"
   echo "    3) 之后才轮得到 tools/publish_hotfix.sh 发热更"
+  echo "       路线 C 默认 PART=chunks：只发脚本包 + 变化的素材分块；首次运行会登记分块基线。"
 else
   echo "有失败项 ❌"
 fi

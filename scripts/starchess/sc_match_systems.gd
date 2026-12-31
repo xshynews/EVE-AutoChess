@@ -1247,7 +1247,8 @@ func _progress(s: Dictionary, u: Dictionary, amount := 1, defer_return := false,
 		inherited_upgrade := false) -> void:
 	if is_motherhive(u) or u.get("summon",false) or u.get("tech_upgraded",false): return
 	u.tech_progress = 3 if inherited_upgrade else mini(3,u.get("tech_progress",0)+amount)
-	# 升 T2 回手必须攒满 3 艘同名舰船（已升 T2 卡的继承突破除外），两艘合流或额外进度不触发回手。
+	# 科技升级需要 3 次合流进度（同名 4 艘；若已有支援/定时进度则至少要有 3 艘同名）；
+	# 已升 T2 卡的继承突破除外，两艘合流或额外进度不触发回手。
 	if u.tech_progress < 3 or (not inherited_upgrade and _copies(u) < 3): return
 	var design := SkillMeta.design(u.id)
 	u.tech_upgraded = true
@@ -1379,9 +1380,9 @@ func merge_units(s: Dictionary, dst: Dictionary, src: Dictionary, rng: RandomNum
 		gain -= 40
 	for e in _effects(s,"refit"): gain += e.merge_delta
 	var incoming := _copies(src)
-	# An unmerged hull starts at zero for support effects. At merge time count
-	# all contributing prints, keeping any higher support-granted progress.
-	dst.tech_progress = maxi(dst.get("tech_progress",0), mini(3,_copies(dst)))
+	# 科技升级进度只按合流次数累计（首艘上阵不计）：每次合流 +1，满 3 次（4 艘同名）才完成；
+	# 支援/定时给的高进度原样保留，不按场上已有艘数补进度。
+	dst.tech_progress = mini(3, maxi(0, int(dst.get("tech_progress", 0))))
 	dst.copies = _copies(dst)+incoming
 	if src.has("extra_copies"):
 		_count(dst,"extra_copies",src.extra_copies)

@@ -37,10 +37,16 @@ import re
 import subprocess
 import sys
 
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJ = os.path.dirname(HERE)
 GODOT = os.environ.get(
-    "GODOT_BIN", "C:/godot/Godot_v4.7.2-stable_win64_console.exe")
+    "GODOT_BIN", "C:/godot/Godot_v4.8-stable_win64_console.exe")
 BASELINE = os.path.join(HERE, "hotfix_baseline.txt")
 
 # 这些行出现就说明主场景的脚本没加载成功（= 黑屏）。

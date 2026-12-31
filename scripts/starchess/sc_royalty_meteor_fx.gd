@@ -3,6 +3,9 @@ extends Node2D
 ## 艾玛皇权流星动效：金色流星从皇权纪念碑顶端飞向被赋予等级的舰船。
 ## 主色调黄色：外层宽淡光晕 + 中层暖金光束 + 中央亮白核心，拖尾向尾部渐隐，抵达后扩散金环与 +N 等级提示。
 
+## 流星真正飞到目标（t 越过 FLY_TIME）时发出，供战斗场景在该刻放开被压住的等级显示。
+signal meteor_landed(target_id: int, amount: int)
+
 var _arena: Node = null
 var _meteors: Array[Dictionary] = []
 var _font: Font = null
@@ -32,6 +35,7 @@ func play_meteors(from_world: Vector3, items: Array, base_delay := 0.0, stagger 
 			"visual": it.get("visual", null),
 			"to_world": it.get("world", Vector3.INF),
 			"amount": maxi(1, int(it.get("amount", 1))),
+			"target_id": int(it.get("target_id", -1)),
 			"hit": false,
 		})
 	set_process(true)
@@ -43,8 +47,12 @@ func _process(delta: float) -> void:
 		set_process(false)
 		return
 	for i in range(_meteors.size() - 1, -1, -1):
-		_meteors[i]["t"] = float(_meteors[i]["t"]) + delta
-		if float(_meteors[i]["t"]) > FLY_TIME + FADE_TIME:
+		var m: Dictionary = _meteors[i]
+		m["t"] = float(m["t"]) + delta
+		if not bool(m["hit"]) and float(m["t"]) >= FLY_TIME:
+			m["hit"] = true
+			meteor_landed.emit(int(m.get("target_id", -1)), int(m.get("amount", 0)))
+		if float(m["t"]) > FLY_TIME + FADE_TIME:
 			_meteors.remove_at(i)
 	queue_redraw()
 

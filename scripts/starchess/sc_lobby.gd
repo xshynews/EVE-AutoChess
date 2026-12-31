@@ -9,6 +9,8 @@ const SEAT_PROFILE_PANEL := preload("res://scripts/starchess/sc_seat_profile_pan
 const MP := preload("res://scripts/starchess/sc_multiplayer_panel.gd")
 const CODEX_SCRIPT := "res://scripts/starchess/sc_codex.gd"
 const CODEX_SCENE := "res://scenes/starchess/sc_codex.tscn"
+const FLEET_PAGE_SCRIPT := "res://scripts/starchess/sc_fleet_page.gd"
+const FLEET_PAGE_SCENE := "res://scenes/starchess/sc_fleet_page.tscn"
 const PICK_SECONDS := 60.0
 const LAUNCH_TIME := .54
 const SWAP_TIME := .24
@@ -24,6 +26,7 @@ const MULTIPLAYER_PLATE := Rect2(1600, 648, 212, 84)
 const LOCAL_ID_PLATE := Rect2(1600, 744, 212, 84)
 const MENU_PLATE := Rect2(1500, 166, 100, 38)
 const CODEX_PLATE := Rect2(1612, 166, 100, 38)
+const FLEET_PLATE := Rect2(1612, 214, 100, 38) # 「舰队构成」入口：图鉴正下方/同列
 const SETTINGS_PLATE := Rect2(1724, 166, 100, 38)
 const MULLION_SLOPE := 0.253 # tan(0.248), horizontal run per pixel of rise
 const SHELF_Y := 862.
@@ -152,6 +155,7 @@ var _local_id_button: Button
 var _reopen_mp_after_login := false
 var _back: Button
 var _codex_button: Button
+var _fleet_button: Button
 var _settings_button: Button
 var _settings: SettingsMenu
 var _age := 0.
@@ -241,6 +245,7 @@ func _ready() -> void:
 	_local_id_button = _portal_button("LocalId", LOCAL_ID_PLATE, "编辑本地ID", "编辑本地席位 ID（仅本地）", _open_seat_profile, false)
 	_back = button("MainMenu", MENU_PLATE, "返回主菜单", _settings.back_to_menu, "", ICE_STEEL)
 	_codex_button = button("Codex", CODEX_PLATE, "图鉴", _open_codex, "", ICE_STEEL)
+	_fleet_button = button("Fleet", FLEET_PLATE, "舰队构成", _open_fleet, "", ICE_STEEL)
 	_settings_button = button("Settings", SETTINGS_PLATE, "设置  [Esc]", _settings.toggle, "", ICE_WHITE)
 	_settings_button.set_meta(&"lobby_settings", true)
 	resized.connect(_layout)
@@ -401,6 +406,8 @@ func _sync_account_button() -> void:
 
 
 func _open_codex() -> void:
+	if get_node_or_null("ScFleetPage") != null:
+		return
 	if _launching or _settings.visible or (_account != null and _account.visible) or (_mp != null and _mp.visible):
 		return
 	if not ResourceLoader.exists(CODEX_SCENE):
@@ -414,6 +421,24 @@ func _open_codex() -> void:
 	var error := get_tree().change_scene_to_file(CODEX_SCENE)
 	if error != OK:
 		push_warning("Unable to open codex: " + error_string(error))
+
+
+## 打开「舰队构成」页（overlay 方式挂在大厅上，暂停大厅选人倒计时）。
+func _open_fleet() -> void:
+	if get_node_or_null("ScFleetPage") != null:
+		return
+	if _launching or _settings.visible or (_account != null and _account.visible) or (_mp != null and _mp.visible):
+		return
+	if not ResourceLoader.exists(FLEET_PAGE_SCENE):
+		push_warning("Missing fleet page scene: " + FLEET_PAGE_SCENE)
+		return
+	var script: Script = ResourceLoader.load(FLEET_PAGE_SCRIPT) as Script
+	if script != null and script.has_method(&"open_overlay"):
+		script.call(&"open_overlay", self)
+		return
+	var error := get_tree().change_scene_to_file(FLEET_PAGE_SCENE)
+	if error != OK:
+		push_warning("Unable to open fleet page: " + error_string(error))
 
 
 func _sync_rail_portraits() -> void:
@@ -444,6 +469,7 @@ func _layout() -> void:
 	_local_id_button.size = LOCAL_ID_PLATE.size
 	_back.position = origin + MENU_PLATE.position
 	_codex_button.position = origin + CODEX_PLATE.position
+	_fleet_button.position = origin + FLEET_PLATE.position
 	_settings_button.position = origin + SETTINGS_PLATE.position
 	var pitch := (INDEX_RAIL.size.x - _choices[0].size.x) / maxi(1, _choices.size() - 1)
 	for i in _choices.size():
@@ -466,6 +492,8 @@ func _faction_cold(idx: int) -> Color:
 
 
 func _input(event: InputEvent) -> void:
+	if get_node_or_null("ScFleetPage") != null:
+		return
 	if SEAT_PROFILE_PANEL.is_open():
 		return
 	if _account != null and _account.visible:
@@ -518,7 +546,12 @@ func _process(delta: float) -> void:
 func _inspect(idx: int) -> void:
 	if _launching or idx < -1 or idx >= _roster.size():
 		return
-	var next := idx if idx >= 0 else maxi(0, _picked[0])
+	# 锁定指挥官后预览锁死在该指挥官上：鼠标划过/焦点落到其他指挥官都不再切换展示，
+	# 避免玩家把鼠标移向「开始游戏」时半路划到别的指挥官；重新点击其他指挥官仍可改选。
+	var locked: int = int(_picked[0])
+	if locked >= 0 and idx != locked:
+		return
+	var next := idx if idx >= 0 else maxi(0, locked)
 	if next != _preview:
 		_swap_dir = 1. if next > _preview else -1.
 		_preview = next
@@ -615,6 +648,7 @@ func _draw_top_header(a: float) -> void:
 	if _settings == null or not _settings.visible:
 		_hover_caption(_back, MENU_PLATE, "返回主标题", a)
 		_hover_caption(_codex_button, CODEX_PLATE, "查看图鉴", a)
+		_hover_caption(_fleet_button, FLEET_PLATE, "舰队构成", a)
 		_hover_caption(_settings_button, SETTINGS_PLATE, "设置", a)
 
 

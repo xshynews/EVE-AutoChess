@@ -1,0 +1,338 @@
+{
+  "name": "Amarr Small Control Tower",
+  "name_zh": "艾玛小型控制塔",
+  "source": {
+    "client": "D:/EVE/SharedCache/tq (V24.02, build 3857798)",
+    "resource_path": "res:/dx9/model/structure/amarr/controltower/act1/act1_t1a.gr2",
+    "index_file": "D:/EVE/SharedCache/tq/resfileindex.txt",
+    "cdn_url": "https://resources.eveonline.com/10/10db90feadd012e6_eb5a8f0d0f0847836552a25ed31f7426",
+    "note": "本机 ResFiles 未缓存该资源（0/45）；从 EVE 官方资源站下载，CDN 返回 gzip 包裹，解压后为 2,220,956 字节 GR2。",
+    "gr2_bytes": 2220956,
+    "gr2_sha256": "4d768774108e8ee70446736426f0ccd4140565f03849c37c795adb3e102ef629"
+  },
+  "exporter": {
+    "script": "F:/evezzq/_perf/export_amarr_tower.mjs",
+    "converter": "tools/pipeline/eve_export/gr2_to_glb.mjs (exportGr2ToGlb, mode=ship, meshIndex=0)",
+    "gr2_reader": "carbonenginejs/resources src/formats/gr2/core/reader.js (readGr2Raw rawArrays:true + readGr2Sections) with EVE vertex storage adapter",
+    "notes": "原始 GR2 Materials=0，材质名缺失，GLB 使用默认灰材质 m0_a0/m0_a1；贴图未内嵌。"
+  },
+  "glb": {
+    "file": "amarr_small_control_tower.glb",
+    "bytes": 4854394,
+    "sha256": "fa89ac10ebf9c1a0e6ffe4a71550ceaa8c7fb2c7e5d4d2e99dd13572719b138d",
+    "gltf_version": "2.0",
+    "mesh_name": "polySurfaceShape11",
+    "vertices": 35089,
+    "triangles": 22612,
+    "primitives": 2,
+    "surfaces": [
+      {
+        "material": "m0_a0",
+        "group": 0,
+        "triangles": 248
+      },
+      {
+        "material": "m0_a1",
+        "group": 1,
+        "triangles": 22364
+      }
+    ],
+    "attributes": [
+      "POSITION",
+      "NORMAL",
+      "TANGENT",
+      "TEXCOORD_0",
+      "TEXCOORD_1"
+    ],
+    "bounds_min": [
+      -1379.037109375,
+      -3336.365234375,
+      -1038.505615234375
+    ],
+    "bounds_max": [
+      1378.945556640625,
+      3470.435791015625,
+      829.5093994140625
+    ],
+    "size": [
+      2757.982666015625,
+      6806.801025390625,
+      1868.0150146484375
+    ],
+    "coordinate_system": "右手系 +Y 上（与 GR2 1:1，不镜像翻转）",
+    "materials_embedded": true,
+    "textures_embedded": true,
+    "textures_embedded_count": 4,
+    "note_textured": "已内嵌 4 张按原版 quadv5 / SOF 参数合成的 PBR 贴图；导入 Godot / Blender 即可直接显示，无需另配材质。原始未嵌贴图几何版仍留在 F:/evezzq/_perf/amarr_tower/amarr_small_control_tower.glb",
+    "materials_detail": [
+      {
+        "name": "amarr_control_tower_hull",
+        "used_by": "primitive 1（主船体，22364 三角面）",
+        "alphaMode": "OPAQUE",
+        "maps": [
+          "baseColorTexture",
+          "metallicRoughnessTexture (ORM)",
+          "normalTexture",
+          "emissiveTexture"
+        ]
+      },
+      {
+        "name": "amarr_control_tower_decal",
+        "used_by": "primitive 0（贴花/横幅，248 三角面）",
+        "alphaMode": "MASK (cutoff 0.35, alpha 取自 _a.a)",
+        "doubleSided": true
+      }
+    ]
+  },
+  "source_lods": [
+    {
+      "index": 0,
+      "name": "polySurfaceShape11",
+      "vertices": 35089,
+      "triangles": 22612,
+      "groups": [
+        248,
+        22364
+      ]
+    },
+    {
+      "index": 1,
+      "name": "polySurfaceShape11 LOD 2560",
+      "vertices": 32877,
+      "triangles": 20889,
+      "groups": [
+        248,
+        20641
+      ]
+    },
+    {
+      "index": 2,
+      "name": "polySurfaceShape11 LOD 1280",
+      "vertices": 29342,
+      "triangles": 18413,
+      "groups": [
+        246,
+        18167
+      ]
+    },
+    {
+      "index": 3,
+      "name": "polySurfaceShape11 LOD 640",
+      "vertices": 23220,
+      "triangles": 13952,
+      "groups": [
+        181,
+        13771
+      ]
+    },
+    {
+      "index": 4,
+      "name": "polySurfaceShape11 LOD 320",
+      "vertices": 16545,
+      "triangles": 9447,
+      "groups": [
+        161,
+        9286
+      ]
+    },
+    {
+      "index": 5,
+      "name": "polySurfaceShape11 LOD 160",
+      "vertices": 9423,
+      "triangles": 4988,
+      "groups": [
+        158,
+        4830
+      ]
+    },
+    {
+      "index": 6,
+      "name": "polySurfaceShape11 LOD 80",
+      "vertices": 5220,
+      "triangles": 2552,
+      "groups": [
+        134,
+        2418
+      ]
+    }
+  ],
+  "skeleton": {
+    "bone_count": 4,
+    "bones": [
+      "Root",
+      "Rotator_Panels",
+      "Dish_Right",
+      "Dish_Left"
+    ],
+    "animations": [
+      "NormalLoop"
+    ]
+  },
+  "textures": [
+    {
+      "file": "textures/act1_t1a_a.png",
+      "source": "act1_t1a_a.dds",
+      "format": "1024x1024 RGBA (DX10/BC7)",
+      "role": "灰度图案（RGB 三通道相同，均值≈197，接近白）+ Alpha 遮罩（仅约 0.9% 非零）；不是彩色反照率",
+      "sha256": "5fd44169805d24884ad2c3a9e3caf3ce6f0a5e5dae38d5deba1559f6a09e8fcc"
+    },
+    {
+      "file": "textures/act1_t1a_d.png",
+      "source": "act1_t1a_d.dds",
+      "format": "1024x1024 L (BC4)",
+      "role": "细节/做旧灰度遮罩",
+      "sha256": "cebc49e6798f36e725945d2cc26e182b3499f66c803bf095787552ed08352686"
+    },
+    {
+      "file": "textures/act1_t1a_m.png",
+      "source": "act1_t1a_m.dds",
+      "format": "1024x1024 L (BC4)",
+      "role": "MaterialMap（材质遮罩）",
+      "sha256": "ad30ac055f3d710376d6fe2e2b7a40a7bda382deb551567099008de1bd3b1cd2"
+    },
+    {
+      "file": "textures/act1_t1a_r.png",
+      "source": "act1_t1a_r.dds",
+      "format": "1024x1024 L (BC4)",
+      "role": "RoughnessMap（粗糙度）",
+      "sha256": "e588d090f06825ce8bb08642e9a2f993dbecc59d722c72f09f7aa01e7e2efe14"
+    },
+    {
+      "file": "textures/act1_t1a_g.png",
+      "source": "act1_t1a_g.dds",
+      "format": "1024x1024 L (BC4)",
+      "role": "GlowMap（发光，仅约 1% 非零）",
+      "sha256": "b8a732fce4b11adc56d905171f21b4cc12a4b4ae7aa96df506f575a52fb3b45c"
+    },
+    {
+      "file": "textures/act1_t1a_p3.png",
+      "source": "act1_t1a_p3.dds",
+      "format": "1024x1024 L (BC4)",
+      "role": "PaintMaskMap（涂装遮罩，约 1.08% 非零）",
+      "sha256": "c593eab7346118ffcdfeacb731e98ae3db85bb4303228c7b28b4e0a6c47e570a"
+    },
+    {
+      "file": "textures/act1_t1a_n.png",
+      "source": "act1_t1a_n.dds",
+      "format": "1024x1024 RGB (BC5/ATI2)",
+      "role": "法线贴图",
+      "sha256": "1b52a72532eed0312bc4cc4c19ff47f6226c39058406699fb4ca8bfa93fccabc"
+    },
+    {
+      "file": "textures/act1_t1a_rmpg.png",
+      "source": "由 r/m/p3/g 打包生成",
+      "format": "1024x1024 RGBA",
+      "role": "按项目 *rmpg 约定打包：R=Roughness, G=Material, B=PaintMask, A=Glow",
+      "sha256": "2c9a76af819ec25b5079f3df7f0234790c87a0009ad2d25b3920f84b8ee7ffeb"
+    }
+  ],
+  "previews": [
+    {
+      "file": "preview.png",
+      "sha256": "b7a79f727f32400431745943c6c1b84d476ae2cc147e26ea41181af107412657",
+      "note": "内嵌 PBR GLB 在 Godot 4.8 Forward+（带天空反射环境）实拍：正向 3/4"
+    },
+    {
+      "file": "preview_back.png",
+      "sha256": "dd88ee78749496216fb89299cc9a28d62751552fc43e3f627bb795f99080ab5d",
+      "note": "背面 3/4 视角"
+    },
+    {
+      "file": "preview_detail.png",
+      "sha256": "37ec4414b3df6a557f6331a1fb3ac3688d490e5ea11582624cad00bddeac88d3",
+      "note": "塔身中段金饰与法线细节特写"
+    }
+  ],
+  "icons": [
+    {
+      "file": "icons/icon_2593_512.jpg",
+      "source": "res:/dx9/model/structure/amarr/controltower/act1/icons/2593_512.jpg",
+      "note": "官方图标：金白艾玛控制塔"
+    },
+    {
+      "file": "icons/icon_3292_512.jpg",
+      "source": "res:/dx9/model/structure/amarr/controltower/act1/icons/3292_512.jpg",
+      "note": "官方图标：黑金/血袭者涂装变体"
+    }
+  ],
+  "pbr_bake": {
+    "source_definitions": [
+      "res:/dx9/model/spaceobjectfactory/hulls/act1_t1a.black (category=control_tower, shader=quad/quadv5.fx, isSkinned=true)",
+      "res:/dx9/model/spaceobjectfactory/factions/amarrbase.black (areaTypes.Primary 4-slot 映射, colorSet)",
+      "res:/dx9/model/spaceobjectfactory/materials/{white_ivory_matt,grey_steel_brushed,black_gunmetal_metallic,gold_true_polished}.black"
+    ],
+    "materials_4slot": {
+      "mtl1_white_ivory_matt": {
+        "diffuse": [
+          0.780392,
+          0.65098,
+          0.513726
+        ],
+        "fresnel": [
+          0.187821,
+          0.201556,
+          0.223228
+        ],
+        "gloss": 0.348348
+      },
+      "mtl2_grey_steel_brushed": {
+        "diffuse": [
+          0.052861,
+          0.057805,
+          0.061246
+        ],
+        "fresnel": [
+          0.411765,
+          0.439216,
+          0.482353
+        ],
+        "gloss": 0.6825
+      },
+      "mtl3_black_gunmetal_metallic": {
+        "diffuse": [
+          0.013702,
+          0.013702,
+          0.013702
+        ],
+        "fresnel": [
+          0.039216,
+          0.043137,
+          0.047059
+        ],
+        "gloss": 0.6825
+      },
+      "mtl4_gold_true_polished": {
+        "diffuse": [
+          0,
+          0,
+          0
+        ],
+        "fresnel": [
+          1,
+          0.708376,
+          0.361307
+        ],
+        "gloss": 0.7826
+      }
+    },
+    "formula": "mw = sof_material_weights(_m); paint = _p3 * generalData.x; diff_col = mix(mtl_diff, 1, paint); albedo_lin = diff_col * linear(_a.rgb); rough = 1 - mix(mtl_gloss * _r, 0.4, paint); Spec-Gloss 转 Metallic-Roughness 后输出标准 glTF PBR",
+    "baked_files": [
+      {
+        "file": "textures/pbr/amarr_tower_basecolor.png",
+        "desc": "1024² RGBA，线性 baseColor 转 sRGB；Alpha = _a.a（主材质 OPAQUE 忽略 Alpha，贴花材质 MASK 使用它裁切）"
+      },
+      {
+        "file": "textures/pbr/amarr_tower_orm.png",
+        "desc": "1024² RGB：R=AO(255)，G=Roughness，B=Metallic"
+      },
+      {
+        "file": "textures/pbr/amarr_tower_normal.png",
+        "desc": "1024² RGB：由 BC5 (_n) RG 重建 Z 分量的切线空间法线"
+      },
+      {
+        "file": "textures/pbr/amarr_tower_emissive.png",
+        "desc": "1024² RGB：由 GlowMap (_g) 合成的暖琥珀色发光贴图"
+      }
+    ]
+  }
+}

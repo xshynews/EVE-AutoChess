@@ -27,6 +27,7 @@ const DECK := preload("res://scripts/starchess/sc_deck.gd")
 const INSTRUMENTS := preload("res://scripts/starchess/sc_instruments.gd")
 const BANNER := preload("res://scripts/starchess/sc_phase_banner.gd")
 const INSPECTOR := preload("res://scripts/starchess/sc_inspector.gd")
+const FLEET_HUD := preload("res://scripts/starchess/sc_fleet_battle_hud.gd")
 const BOOK := preload("res://scripts/core/eve_auction_system.gd")
 const EFFECT_TABLE := preload("res://scripts/data/sc_effect_card_table.gd")
 const EFFECT_CARDS := preload("res://scripts/starchess/sc_effect_cards.gd")
@@ -250,6 +251,8 @@ var _armed_hand_ref := {}
 var _pending_forge := {}
 var _rack_item := {}
 var _presented_hand: Array = []
+var _fleet_hud: Variant = null
+var _fleet_panel_open := false
 var _auction_lot := {}
 
 var commanders: Array[Dictionary] = []
@@ -347,6 +350,7 @@ func _ready() -> void:
 	_royalty_meteor_fx = ROYALTY_METEOR_FX.new()
 	_canvas.add_child(_royalty_meteor_fx)
 	_royalty_meteor_fx.setup(arena)
+	_royalty_meteor_fx.meteor_landed.connect(_on_royalty_meteor_landed)
 	arena.unit_hud._cast_fx = _trigger_fx
 	arena.unit_hud.ui_occluders = _collect_ui_occluders
 	_canvas.add_child(_tactical_rail)
@@ -375,6 +379,11 @@ func _ready() -> void:
 	_canvas.add_child(_inspector)
 	_inspector.setup(self)
 	_telemetry_ui.attach_to_battle(self)
+	# P4 舰队构成局内 HUD：入口/追踪条、关注提醒动效、右下关注栏、详情关注条
+	_fleet_hud = FLEET_HUD.new()
+	_fleet_hud.name = "ScFleetBattleHud"
+	_canvas.add_child(_fleet_hud)
+	_fleet_hud.setup(self)
 	_royalty_monument = ROYALTY_MONUMENT.new()
 	arena.add_child(_royalty_monument)
 	_royalty_monument.setup(arena.board)
@@ -524,6 +533,9 @@ func _sync_settings_input() -> void:
 func _input(event: InputEvent) -> void:
 	if SEAT_PROFILE_PANEL.is_open():
 		return
+	# 局内舰队构成页（P4）打开时：页面自己处理 Esc/点击，对局输入整体让路
+	if _fleet_panel_open:
+		return
 	if _picker:
 		if LOBBY.SettingsMenu.is_cancel(event) or (event is InputEventMouseButton \
 				and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT):
@@ -601,6 +613,13 @@ func _combat_panel_contrast() -> void:
 		_deck.hand_layer.modulate = Color.WHITE
 
 
+## P4 局内舰队构成：本局我方指挥官 id（供 HUD 读取当前指挥官对应的 active_plan）。
+func fleet_commander_id() -> String:
+	if commanders.is_empty():
+		return ""
+	return str(commanders[0].get("id", ""))
+
+
 func _process(delta: float) -> void:
 	_sync_royalty_monument()
 	if _tuning_bar != null and is_instance_valid(_tuning_bar):
@@ -620,7 +639,7 @@ func _process(delta: float) -> void:
 		if _tuning_poll >= 5.0:
 			_tuning_poll = 0.0
 			TUNING.start_fetch(self, false, Callable(self, "_on_tuning_refreshed"))
-	if _match_ended or _desk or _settings.visible or _picker:
+	if _match_ended or _desk or _settings.visible or _picker or _fleet_panel_open:
 		return
 	if _online_active and _online_tick():
 		return
@@ -1067,8 +1086,32 @@ func _spawn_royalty_meteors(s: Dictionary, fleet: Array, royalty_events: Array) 
 			world_pos = (ship as Node3D).global_position
 		if world_pos == Vector3.INF and visual == null:
 			continue
-		items.append({"visual": visual, "world": world_pos, "amount": maxi(1, int(amounts[idx]))})
+		var amount := maxi(1, int(amounts[idx]))
+		var target_id := -1
+		var held := 1
+		var has_level := false
+		if ship != null and is_instance_valid(ship):
+			target_id = int(ship.get("id", -1))
+			has_level = int(ship.get_meta(&"starchess_level", 0)) > 0
+			held = maxi(1, int(ship.get_meta(&"starchess_level", 1)) - amount)
+		items.append({"visual": visual, "world": world_pos, "amount": amount,
+				"target_id": target_id, "_held": held, "_has_level": has_level})
+	# 只有流星真的会起飞时才按住等级数字，避免特效被跳过时显示卡在旧等级。
+	if from_world == Vector3.INF or items.is_empty():
+		return
+	# 节奏对齐：等级数字在流星飞行期间先按住为发放前的值，等流星落地那一刻再跳级并弹 +N。
+	if is_instance_valid(arena.unit_hud):
+		for it: Dictionary in items:
+			if int(it.get("target_id", -1)) >= 0 and bool(it.get("_has_level", false)):
+				arena.unit_hud.hold_level(int(it["target_id"]), int(it.get("_held", 1)))
 	_royalty_meteor_fx.play_meteors(from_world, items, base_delay, 0.16)
+
+
+## 流星落地：放开该舰船被按住的等级显示，HUD 自行检测到等级变化后播放 +N 级与徽章跳字。
+func _on_royalty_meteor_landed(target_id: int, _amount: int) -> void:
+	if target_id < 0 or not is_instance_valid(arena) or not is_instance_valid(arena.unit_hud):
+		return
+	arena.unit_hud.release_level_hold(target_id)
 
 
 func _on_skill_event(event: Dictionary) -> void:

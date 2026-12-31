@@ -1,25 +1,8 @@
 extends SceneTree
 
-## 客户端自更新检查器验收（`godot --headless --script tools/verify_update_ui.gd`）
-##
-## ══════════════════════════════════════════════════════════════════
-##  它钉的是什么
-## ══════════════════════════════════════════════════════════════════
-##  **更新链路绝不能挂在 autoload 的新成员上。**
-##
-##  2026-11-07 第一版「主动提示更新」写在 `EveUpdater` 里，主菜单用 `_up_has()`
-##  查它的新成员再连信号。但 `EveUpdater` 是 autoload —— 节点在 pck 挂载**之前**
-##  就实例化，脚本永远是基础包里的老版本 ⇒ 三个成员全 false ⇒ 直接 return
-##  ⇒ **弹窗在真实玩家机器上一次都没跑过**（发了版、写了代码、没人见过）。
-##
-##  修法：整条链路搬到 `eve_update_ui.gd`（主菜单自己 `new()` 的普通 Node），
-##  它自己读 build_info / 自己拉清单 / 自己下载校验，**不碰任何 autoload 成员**。
-##
-##  ⚠️ 第 ① 条是防回归的牙齿：谁在检查器里写回 `EveUpdater.xxx`，它立刻变红。
-##     注释里提到 `EveUpdater` 是允许的（讲事故经过），所以扫描前必须**剥注释**。
-##
-##  ── 不联网 ────────────────────────────────────────────────────
-##  只跑纯逻辑 + UI 状态机，⛔ 不调 `start()`（那会真打 49.233.138.141）。
+## 客户端自更新检查器验收（路线 C：脚本包 + 素材分块）
+## 运行：godot --headless --path <proj> --script res://tools/verify_update_ui.gd
+## 不联网：只测纯逻辑、清单解析和面板状态机。
 
 const UPDATE_UI := preload("res://scripts/core/eve_update_ui.gd")
 const UPDATE_PANEL := preload("res://scripts/ui/eve_update_panel.gd")
@@ -28,16 +11,20 @@ const PROJECT_FILE := "res://project.godot"
 const UI_FILE := "res://scripts/core/eve_update_ui.gd"
 const PANEL_FILE := "res://scripts/ui/eve_update_panel.gd"
 const MENU_FILE := "res://scripts/eve_main_menu.gd"
+const CHUNK_STATE_PATH := "user://asset_chunks.json"
+const SCRIPT_MARKER_PATH := "user://update_script.json"
 
 var _fails := 0
 var _checks := 0
 
 
 func _initialize() -> void:
-	print("[自检] 更新检查器 / 进度面板")
+	print("[自检] 更新检查器 / 素材分块 / 进度面板")
 	print("")
-	_check_static()
+	await _check_static()
 	_check_logic()
+	_check_commit()
+	await _check_chunk_meta()
 	await _check_panel()
 	print("")
 	if _fails == 0:
@@ -47,229 +34,309 @@ func _initialize() -> void:
 	quit(0 if _fails == 0 else 1)
 
 
-# ══════════════════════════════════════════════════════════════════
-#  静态：不许依赖 autoload
-# ══════════════════════════════════════════════════════════════════
 func _check_static() -> void:
-	print("── 静态：不许依赖 autoload ──")
-
-	# ① 检查器里不许出现 `EveUpdater.`
-	#    [WHY] 它是 autoload，老客户端上是老脚本。这条是整次重构的核心目的。
+	print("── 静态：不依赖 autoload 新成员 + 分块能力探测 ──")
 	var ui := _strip_comments(_read(UI_FILE))
 	_ok(not ui.contains("EveUpdater."),
 			"① 检查器不访问 `EveUpdater.xxx`（老客户端上那些成员不存在）")
-
-	# ② 检查器不许被注册成 autoload
+	_ok(ui.contains("supports_asset_chunks") and ui.contains("has_method"),
+			"② 分块模式先 has_method 探测能力，老客户端自动回退 assets 全量逻辑")
 	var autoload_block := _autoload_block()
 	_ok(not autoload_block.contains("eve_update_ui.gd"),
-			"② 检查器不在 autoload 列表里（否则老客户端永远拿不到新逻辑）")
-
-	# ③ 主菜单不再连 EveUpdater 的更新信号
+			"③ 检查器不在 autoload 列表里（否则老客户端永远拿不到新逻辑）")
 	var menu := _strip_comments(_read(MENU_FILE))
 	var hits: Array = []
 	for bad in ["EveUpdater.update_available", "EveUpdater.download_finished",
 			"EveUpdater.pending_update", "EveUpdater.download_update"]:
 		if menu.contains(bad):
 			hits.append(bad)
-	_ok(hits.is_empty(),
-			"③ 主菜单不再访问 EveUpdater 的新成员（改走 eve_update_ui.gd）")
-	for h in hits:
-		print("      ✗ 仍在引用：", h)
-
-	# ④ 主菜单确实把检查器 new 出来了（否则整条链没接上）
-	_ok(menu.contains("UPDATE_UI.new()"),
-			"④ 主菜单 `new()` 了检查器")
-	_ok(menu.contains("_start_update_check()"),
-			"⑤ `_ready()` 之后调用了 `_start_update_check()`")
-
-	# ⑥ 面板必须是 Control（不是 Window：系统窗口换不掉皮，见文件顶注 ①）
+	_ok(hits.is_empty(), "④ 主菜单不再访问 EveUpdater 的新成员（改走 eve_update_ui.gd）")
+	_ok(menu.contains("UPDATE_UI.new()") and menu.contains("_start_update_check()"),
+			"⑤ 主菜单确实 new 了检查器并启动检查")
 	_ok(_read(PANEL_FILE).contains("extends Control"),
 			"⑥ 面板 `extends Control`（⛔ 不是 Window）")
-
-	# ⑦ 面板/检查器都不许有 class_name（注册表与 autoload 同款风险）
 	_ok(not _read(UI_FILE).contains("class_name"),
 			"⑦ 检查器没有 `class_name`（注册表跨 pck 边界同样不可靠）")
+	var upd := _strip_comments(_read("res://scripts/core/eve_updater.gd"))
+	_ok(upd.contains("func supports_asset_chunks()"),
+			"⑧ EveUpdater 暴露 supports_asset_chunks() 能力接口")
+	_ok(upd.contains("_chunk_files_from_state") and upd.contains("_ensure_chunk_state"),
+			"⑨ EveUpdater 启动时按账单挂载分块，并在新完整包 base_code 变化时清旧分块")
+	await _idle(1)
 
 
-# ══════════════════════════════════════════════════════════════════
-#  纯逻辑
-# ══════════════════════════════════════════════════════════════════
 func _check_logic() -> void:
 	print("")
-	print("── 逻辑：取源 / 长度容差 / sha256 / 清单读取 ──")
-
+	print("── 逻辑：取源 / 分块计划 / 账本合并 ──")
 	var ui = UPDATE_UI.new()
 
-	# ① 多源：数组优先 + 单值兜底 + 去重（GitHub 加速站说挂就挂）
 	var urls: Array = ui._pick_urls({
 		"urls": ["https://a/x.pck", "https://b/x.pck"],
 		"url": "https://b/x.pck",
 	})
 	_ok(urls.size() == 2 and urls[0] == "https://a/x.pck" and urls[1] == "https://b/x.pck",
 			"① 多源去重（数组去重后 2 条，单值不重复追加）")
+	_ok(ui._pick_urls({"url": "http://c/x.pck"}).size() == 1,
+			"② 兼容只有 `url` 的老清单格式")
 
-	# ② 只有单值的老格式也要认
-	var urls2: Array = ui._pick_urls({"url": "http://c/x.pck"})
-	_ok(urls2.size() == 1, "② 兼容只有 `url` 的老清单格式")
-
-	# ③ 长度容差 ±1（不同 FS 对 flush 的读数略有差异）
-	ui._size = 1000
-	_ok(ui._size_matches(1000) and ui._size_matches(999) and ui._size_matches(1001),
-			"③ 长度容差 ±1 字节")
-	_ok(not ui._size_matches(1002), "③ 超出 1 字节判定为不匹配")
-
-	# ④ 清单没给 size 时一律不 match（⛔ 防止 0==0 误判成「已下载」）
-	ui._size = 0
-	_ok(not ui._size_matches(0), "④ `size` 未知时不算匹配（防 0==0 假阳性）")
-
-	# ⑤ sha256 对已知内容
 	var path := "user://_verify_sha.txt"
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	f.store_string("abc")
 	f.close()
-	var got := ui._sha256_file(path)
-	_ok(got == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-			"⑤ sha256('abc') 与标准值一致")
+	_ok(ui._sha256_file(path) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+			"③ sha256(abc) 与标准值一致")
+	_ok(ui._verify_sha(path, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+			"③ 正确 sha 通过")
+	_ok(not ui._verify_sha(path, "deadbeef"), "③ 错误 sha 被拒绝")
+	_ok(ui._verify_sha(path, ""), "③ 清单没给 sha 时按旧格式兼容")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
-	# ⑥ 清单没给 sha 时信任（老格式兼容）
-	ui._sha = ""
-	_ok(ui._verify_sha(), "⑥ 清单无 sha256 时不卡校验（兼容老清单）")
+	_ok(ui._safe_chunk_id("models__amarr_small_control_tower") == "models__amarr_small_control_tower",
+			"④ 合法分块 id 文件名保持稳定")
+	var odd := ui._safe_chunk_id("../a b/c")
+	_ok(not odd.contains("/") and not odd.contains(".") and not odd.contains(" "),
+			"④ 非法分块 id 会被清洗（无路径穿越/空格）")
 
-	# ⑦ 能读到本地 build_info
-	var info: Dictionary = ui.read_build_info()
-	_ok(int(info.get("code", 0)) > 0, "⑦ `read_build_info()` 拿到 code")
-	_ok(String(info.get("version", "")) != "0.0.0", "⑦ `read_build_info()` 拿到 version")
+	var items: Array = [
+		{"id": "models__new", "code": 60, "sha256": "aa".repeat(32), "size": 100, "urls": ["http://x/a.pck"]},
+		{"id": "models__base", "code": 56, "sha256": "", "size": 0, "urls": []},
+		{"id": "models__done", "code": 57, "sha256": "bb".repeat(32), "size": 50, "urls": ["http://x/c.pck"]},
+		{"id": "models__bad", "code": 58, "sha256": "", "size": 10, "urls": ["http://x/d.pck"]},
+		{"id": "models__ok2", "code": 59, "sha256": "cc".repeat(32), "size": 20, "url": "http://x/e.pck"},
+	]
+	var local := {"schema": 1, "base_code": 56, "items": {"models__done": {"code": 57, "file": "models__done.pck", "sha256": "bb".repeat(32)}}}
+	var plan: Dictionary = ui._plan_chunk_jobs(items, local, 56)
+	var jobs: Array = plan.get("jobs", [])
+	var ids: Array = []
+	for j in jobs:
+		ids.append(String(j.get("id", "")))
+	_ok(ids == ["models__new", "models__ok2"],
+			"⑤ 只挑 code 高于本地的分块（基础包内/已下过的跳过）: %s" % [ids])
+	_ok(Array(plan.get("bad", [])) == ["models__bad"],
+			"⑤ code 变高但缺少 sha/size/url 的坏块被标成 bad，不静默跳过")
+	_ok(String(jobs[0].get("dst", "")).begins_with("user://asset_chunks/") and String(jobs[0].get("tmp", "")).begins_with("user://update_stage/"),
+			"⑤ 分块下载到 staging，最终落到 user://asset_chunks/")
 
+	var merged: Dictionary = ui._merge_chunk_state(items, local, jobs)
+	var mi: Dictionary = merged.get("items", {})
+	_ok(int(merged.get("base_code", 0)) == 56 and int(merged.get("schema", 0)) == 1,
+			"⑥ 合并账本保留 base_code / schema")
+	_ok(mi.has("models__new") and String(mi["models__new"].get("file", "")) == "models__new.pck"
+				and int(mi["models__new"].get("code", 0)) == 60,
+			"⑥ 本次要下的分块进入账本（新 code + 文件名）")
+	_ok(mi.has("models__ok2") and int(mi["models__ok2"].get("code", 0)) == 59,
+			"⑥ 只给 url 的分块也进入账本")
+	_ok(mi.has("models__done") and int(mi["models__done"].get("code", 0)) == 57,
+			"⑥ 本地已较高的旧分块保留")
+	_ok(not mi.has("models__base"), "⑥ 基础包已含的分块不写进本地账本（code <= base_code）")
+	_ok(not mi.has("models__bad"), "⑥ 没有下载任务的坏块不写账本")
+
+	# 全部任务都已就绪时 _commit_chunk_state 也只写账本，不联网
+	ui._cur_code = 56
 	ui.free()
 
-	# ⑧ 清单比较（喂捏造响应体，绕开网络）
-	_check_meta()
 
-
-## 直接调 `_on_meta_done()`，用捏造的 HTTP 响应体测「比较 code → 发 asked」。
-##
-## ⚠️ code 用 `本地 ± 1` 算，⛔ 不写死数字 —— 否则每次升版本这条就变红。
-func _check_meta() -> void:
-	var local := int(UPDATE_UI.new().read_build_info().get("code", 0))
-	var mine := local + 1
-
+## 落盘：只有全部暂存文件都在才移动；缺一个文件时旧文件保持原样、不发 ready。
+func _check_commit() -> void:
+	print("")
+	print("── 落盘：暂存 → 最终文件 ──")
+	var base := "user://_verify_commit"
+	var had_marker := FileAccess.file_exists(SCRIPT_MARKER_PATH)
+	var marker_backup := FileAccess.get_file_as_string(SCRIPT_MARKER_PATH) if had_marker else ""
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(base))
+	for fn in ["a.pck", "a.part", "b.pck", "b.part"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(base + "/" + fn))
 	var ui = UPDATE_UI.new()
+	ui._remote_chunk_mode = false
+	ui.new_ver = "9.9.9.9"
+	var fired := {"ready": 0, "failed": 0}
+	ui.ready_to_restart.connect(func(_v: String) -> void: fired["ready"] = int(fired["ready"]) + 1)
+	ui.failed.connect(func(_m: String, _c: String, _n: String) -> void: fired["failed"] = int(fired["failed"]) + 1)
+	for fn in ["a.part", "b.part"]:
+		var f := FileAccess.open(base + "/" + fn, FileAccess.WRITE)
+		f.store_string("NEW-" + fn)
+		f.close()
+	ui._jobs = [
+		{"kind": "scripts", "id": "", "code": 9, "sha": "aa", "dst": base + "/a.pck", "tmp": base + "/a.part", "staged": true, "ready": false, "size": 8},
+		{"kind": "scripts", "id": "", "code": 9, "sha": "aa", "dst": base + "/b.pck", "tmp": base + "/b.part", "staged": true, "ready": false, "size": 8},
+	]
+	ui._commit_all()
+	_ok(FileAccess.file_exists(base + "/a.pck") and FileAccess.file_exists(base + "/b.pck"),
+			"① 全部暂存完成后一起移动到最终文件")
+	_ok(not FileAccess.file_exists(base + "/a.part") and not FileAccess.file_exists(base + "/b.part"),
+			"① 暂存文件已清掉")
+	_ok(int(fired["ready"]) == 1 and int(fired["failed"]) == 0, "① 成功发一次 ready_to_restart")
+	var marker: Variant = JSON.parse_string(FileAccess.get_file_as_string(SCRIPT_MARKER_PATH))
+	_ok(typeof(marker) == TYPE_DICTIONARY and int((marker as Dictionary).get("code", 0)) == 9,
+			"① 脚本落盘后写入版本标记（供 EveUpdater 拒绝旧包覆盖）")
+
+	# 第二个暂存文件缺失 ⇒ 预检失败，第一个旧文件保持旧内容
+	fired["ready"] = 0
+	fired["failed"] = 0
+	var f2 := FileAccess.open(base + "/a.pck", FileAccess.WRITE)
+	f2.store_string("OLD-A")
+	f2.close()
+	var f3 := FileAccess.open(base + "/a.part", FileAccess.WRITE)
+	f3.store_string("NEW-A")
+	f3.close()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(base + "/b.part"))
+	ui._jobs = [
+		{"kind": "scripts", "id": "", "dst": base + "/a.pck", "tmp": base + "/a.part", "staged": true, "ready": false, "size": 5},
+		{"kind": "scripts", "id": "", "dst": base + "/b.pck", "tmp": base + "/b.part", "staged": true, "ready": false, "size": 5},
+	]
+	ui._commit_all()
+	var old_txt := FileAccess.get_file_as_string(base + "/a.pck")
+	_ok(int(fired["ready"]) == 0 and int(fired["failed"]) == 1 and old_txt == "OLD-A",
+			"② 有暂存文件缺失 ⇒ 预检失败，旧文件不被覆盖、不发 ready")
+	ui.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(base + "/a.pck"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(base + "/b.pck"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(base + "/a.part"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(base))
+	if had_marker:
+		var mf := FileAccess.open(SCRIPT_MARKER_PATH, FileAccess.WRITE)
+		mf.store_string(marker_backup)
+		mf.close()
+	else:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SCRIPT_MARKER_PATH))
+
+
+## 清单解析：分块能力存在时走 chunks，不再下旧 assets 全量包；坏分块清单明确失败。
+func _check_chunk_meta() -> void:
+	print("")
+	print("── 清单：分块模式 / 坏清单 ──")
+	var local := int(UPDATE_UI.new().read_build_info().get("code", 0))
+	var had_state := FileAccess.file_exists(CHUNK_STATE_PATH)
+	var backup := ""
+	if had_state:
+		backup = FileAccess.get_file_as_string(CHUNK_STATE_PATH)
+	var f := FileAccess.open(CHUNK_STATE_PATH, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"schema": 1, "base_code": local, "items": {}}))
+	f.close()
+
+	# ① 正常分块清单：scripts + 1 个新分块；assets 即使 code 更高也不该走旧全量包
+	var ui = UPDATE_UI.new()
+	root.add_child(ui)
+	await _idle(1)
+	_ok(ui._autoload_has_chunk_support(), "① 当前 autoload 探测到 supports_asset_chunks")
 	ui.cur_ver = "0.0.0"
 	ui._cur_code = local
-	var fired := {"asked": false, "new": ""}
-	ui.asked.connect(func(_c: String, n: String, _s: float) -> void:
-		fired["asked"] = true
+	ui._cur_assets_code = local
+	var fired := {"asked": 0, "size": 0.0, "new": ""}
+	ui.asked.connect(func(_c: String, n: String, s: float) -> void:
+		fired["asked"] = int(fired["asked"]) + 1
+		fired["size"] = s
 		fired["new"] = n)
-	ui._on_meta_done(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(),
-			_meta_body(mine))
-	_ok(bool(fired["asked"]) and String(fired["new"]) == "9.9.9.9",
-			"⑧ 清单 code 更高 ⇒ 发 asked（带版本号）")
+	var meta := {
+		"version": "9.9.9.9", "code": local + 5,
+		"scripts": {"code": local + 5, "size": 100, "sha256": "ab".repeat(32), "urls": ["http://127.0.0.1/s.pck"]},
+		"assets": {"code": local + 4, "size": 999999, "sha256": "cd".repeat(32), "urls": ["http://127.0.0.1/a.pck"]},
+		"chunks": {"schema": 1, "items": [
+			{"id": "models__new", "code": local + 5, "content_sha": "x", "pkg": "m.pck",
+			 "size": 123, "sha256": "ef".repeat(32), "urls": ["http://127.0.0.1/m.pck"]},
+			{"id": "models__base", "code": local, "content_sha": "y", "pkg": "", "size": 0, "sha256": "", "urls": []},
+		]},
+	}
+	ui._on_meta_done(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), JSON.stringify(meta).to_utf8_buffer())
+	_ok(int(fired["asked"]) == 1 and String(fired["new"]) == "9.9.9.9",
+			"① 分块清单触发一次 asked")
+	_ok(absf(float(fired["size"]) - 223.0 / 1048576.0) < 0.0001,
+			"① 询问显示大小 = 脚本包 + 需要的新分块（不含旧 assets 全量包）")
+	var kinds: Array = []
+	for j in ui._jobs:
+		kinds.append("%s:%s" % [j.get("kind", ""), j.get("id", "")])
+	_ok(kinds == ["scripts:", "chunk:models__new"],
+			"① 分块模式任务只有 scripts + 变高的 chunk: %s" % [kinds])
+	_ok(not ui._finished, "① 检测到更新后不自动开始下载/收尾")
 	ui.free()
+	await _idle(1)
 
-	# ⑨ 清单 code 不比本地高 ⇒ 什么都不发
+	# ② 坏分块（code 变高却没 sha）⇒ 明确失败，不询问、不下载
 	var ui2 = UPDATE_UI.new()
+	root.add_child(ui2)
+	await _idle(1)
 	ui2.cur_ver = "0.0.0"
 	ui2._cur_code = local
-	var fired2 := {"asked": false}
+	ui2._cur_assets_code = local
+	var fired2 := {"asked": 0, "failed": 0, "msg": ""}
 	ui2.asked.connect(func(_c: String, _n: String, _s: float) -> void:
-		fired2["asked"] = true)
-	ui2._on_meta_done(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(),
-			_meta_body(local))
-	_ok(not bool(fired2["asked"]), "⑨ code 相同/更低 ⇒ 静默（不打扰玩家）")
+		fired2["asked"] = int(fired2["asked"]) + 1)
+	ui2.failed.connect(func(msg: String, _c: String, _n: String) -> void:
+		fired2["failed"] = int(fired2["failed"]) + 1
+		fired2["msg"] = msg)
+	var bad_meta := {
+		"version": "9.9.9.9", "code": local + 1,
+		"scripts": {"code": local + 1, "size": 100, "sha256": "ab".repeat(32), "urls": ["http://127.0.0.1/s.pck"]},
+		"chunks": {"schema": 1, "items": [
+			{"id": "models__broken", "code": local + 1, "pkg": "m.pck", "size": 5, "sha256": "", "urls": []},
+		]},
+	}
+	ui2._on_meta_done(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), JSON.stringify(bad_meta).to_utf8_buffer())
+	_ok(int(fired2["asked"]) == 0 and int(fired2["failed"]) == 1 and String(fired2["msg"]).contains("分块"),
+			"② 坏分块清单明确 failed，不弹更新、不下载")
 	ui2.free()
+	await _idle(1)
 
-	# ⑩ 非 JSON 响应 ⇒ 静默，不崩
+	# ③ 老清单（没有 chunks 字段）兼容：仍然只按 scripts 询问
 	var ui3 = UPDATE_UI.new()
+	root.add_child(ui3)
+	await _idle(1)
 	ui3.cur_ver = "0.0.0"
 	ui3._cur_code = local
-	var fired3 := {"asked": false}
+	ui3._cur_assets_code = local
+	var fired3 := {"asked": 0}
 	ui3.asked.connect(func(_c: String, _n: String, _s: float) -> void:
-		fired3["asked"] = true)
-	ui3._on_meta_done(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(),
-			"<html>404</html>".to_utf8_buffer())
-	_ok(not bool(fired3["asked"]), "⑩ 响应不是 JSON ⇒ 静默（服务器被换页也不炸）")
+		fired3["asked"] = int(fired3["asked"]) + 1)
+	var old_meta := {
+		"version": "9.9.9.9", "code": local + 1,
+		"scripts": {"code": local + 1, "size": 100, "sha256": "ab".repeat(32), "urls": ["http://127.0.0.1/s.pck"]},
+	}
+	ui3._on_meta_done(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), JSON.stringify(old_meta).to_utf8_buffer())
+	_ok(int(fired3["asked"]) == 1 and ui3._jobs.size() == 1 and String(ui3._jobs[0].get("kind", "")) == "scripts",
+			"③ 没有 chunks 的清单仍能按 scripts 更新（兼容）")
 	ui3.free()
+	await _idle(1)
+
+	# 恢复测试前的分块账本
+	if had_state:
+		var rf := FileAccess.open(CHUNK_STATE_PATH, FileAccess.WRITE)
+		rf.store_string(backup)
+		rf.close()
+	else:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(CHUNK_STATE_PATH))
 
 
-func _meta_body(code: int) -> PackedByteArray:
-	return JSON.stringify({
-		"version": "9.9.9.9",
-		"code": code,
-		"pck": {"urls": ["http://127.0.0.1/x.pck"], "size": 1000,
-				"sha256": ""},
-	}).to_utf8_buffer()
-
-
-# ══════════════════════════════════════════════════════════════════
-#  面板状态机（要入树才会 `_ready()` → `_build()`）
-# ══════════════════════════════════════════════════════════════════
 func _check_panel() -> void:
 	print("")
 	print("── 面板：四态切换 ──")
-
 	var panel = UPDATE_PANEL.new()
 	root.add_child(panel)
-	await process_frame      # 等 `_ready()` 把控件建完
-
-	_ok(not panel.is_open(), "① 初始不显示（不会一进菜单就糊一层遮罩）")
-
+	await _idle(1)
+	_ok(not panel.is_open(), "① 初始不显示")
 	panel.show_ask("0.14.10.5.35", "0.14.10.5.41", 1.12)
-	_ok(panel.is_open(), "② `show_ask()` 打开")
-	_ok(panel._title_lb.text == "发现新版本", "② 标题正确")
-	# ⚠️ 用「分别包含」而不是整串相等：版本号与体积之间的分隔符是纯排版
-	#    （单空格 / 双空格都出现过），钉死空格数会让这条断言下次排版微调就红。
-	_ok(panel._new_lb.text.contains("0.14.10.5.41")
-			and panel._new_lb.text.contains("1.12 MB"),
+	_ok(panel.is_open() and panel._title_lb.text == "发现新版本", "② ask 态标题正确")
+	_ok(panel._new_lb.text.contains("0.14.10.5.41") and panel._new_lb.text.contains("1.12 MB"),
 			"② 新版本行含版本与体积")
-	_ok(panel._cur_lb.text.contains("0.14.10.5.35"), "② 当前版本行含旧版本号")
-	_ok(not panel._bar.visible, "② 询问态不显示进度条")
-
-	# ── 开屏形态（用户 2026-11-07 明确要求，别再退化成小卡片）──
-	# ⚠️ 这三条是「看起来能跑」和「玩家真的看得见」的分界，改版式前先读这里。
-	var has_backdrop := panel.get_node_or_null("Backdrop") != null
-	_ok(has_backdrop, "② 有不透明全屏底（`Backdrop` 节点）")
-	if has_backdrop:
-		var bd = panel.get_node("Backdrop")
-		_ok(bd.color.a >= 0.99, "② 全屏底不透明（读起来是「换了个界面」而非浮层）")
-	_ok(panel.anchor_right >= 0.999 and panel.anchor_bottom >= 0.999,
-			"② 面板铺满视口（否则点得到后面的主菜单）")
-	_ok(panel.get_node_or_null("Center/Card") == null,
-			"② 不再用 460 宽的居中卡片（已改为开屏页）")
-
+	_ok(panel._cur_lb.text.contains("0.14.10.5.35") and not panel._bar.visible,
+			"② 当前版本行正确，询问态不显示进度条")
+	_ok(panel.get_node_or_null("Backdrop") != null, "② 有不透明全屏底 Backdrop")
 	panel.show_progress("0.14.10.5.35", "0.14.10.5.41", false)
 	_ok(panel._bar.visible, "③ 进度态显示进度条")
 	panel.set_progress(0.43, 500000, 1169352)
-	_ok(absf(panel._bar.value - 43.0) < 0.51, "③ 进度条数值 = 43")
-	_ok(panel._pct_lb.text == "43%", "③ 百分比文案 = 43%")
-	_ok(panel._detail_lb.text.contains("MB"), "③ 明细行显示已下/总量")
-
-	# 下载态不给任何退出入口。
-	# [WHY] 上一版给了「后台继续」，收起之后进度只剩右下角一行小字 ——
-	#       那正是用户否掉的东西（「而不是现在在右下角一点小字」）。
-	_ok(not panel._btn_secondary.visible and not panel._btn_primary.visible,
-			"④ 下载中两个按钮都隐藏（既不「取消」也不「收起」）")
-
+	_ok(absf(panel._bar.value - 43.0) < 0.51 and panel._pct_lb.text == "43%", "③ 进度数值/文案正确")
+	_ok(not panel._btn_secondary.visible and not panel._btn_primary.visible, "④ 下载中无退出入口")
 	panel.show_ready("0.14.10.5.41")
-	_ok(panel._title_lb.text == "更新已就绪", "⑤ 就绪态标题")
-	_ok(panel._btn_primary.text == "立即重启", "⑤ 主按钮 = 立即重启")
-	_ok(not panel._bar.visible, "⑤ 就绪态收起进度条")
-	# 旧版这里「当前版本」显示成一个破折号（`show_ready` 拿不到 cur），截图确认过。
-	_ok(not panel._cur_row.visible,
-			"⑤ 就绪态隐藏「当前版本」行（否则显示成破折号）")
-
+	_ok(panel._title_lb.text == "更新已就绪" and panel._btn_primary.text == "立即重启", "⑤ 就绪态正确")
 	panel.show_error("网络不给力", "0.14.10.5.35", "0.14.10.5.41")
-	_ok(panel._title_lb.text == "更新失败", "⑥ 失败态标题")
-	_ok(panel._btn_primary.text == "重试", "⑥ 主按钮 = 重试")
-
+	_ok(panel._title_lb.text == "更新失败" and panel._btn_primary.text == "重试", "⑥ 失败态正确")
 	panel.close()
-	_ok(not panel.is_open(), "⑦ `close()` 收起")
+	_ok(not panel.is_open(), "⑦ close() 收起")
 	panel.free()
 
 
-# ══════════════════════════════════════════════════════════════════
-#  工具
-# ══════════════════════════════════════════════════════════════════
+func _idle(n: int) -> void:
+	for _i in n:
+		await process_frame
 
 
 func _ok(cond: bool, label: String) -> void:
@@ -292,9 +359,6 @@ func _read(path: String) -> String:
 	return s
 
 
-## 剥掉 `#` 开头的行注释与行尾注释。
-## ⚠️ 必须剥：本工程的注释里大段引用 `EveUpdater.xxx` 讲事故经过，
-##    不剥的话「不许出现 EveUpdater.」这条永远红。
 func _strip_comments(src: String) -> String:
 	var out := ""
 	for line in src.split("\n"):

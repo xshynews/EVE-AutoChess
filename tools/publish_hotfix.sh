@@ -1,14 +1,22 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  发布热更包（双包：脚本包 + 素材包）
+#  发布热更包（路线 C：脚本包 + 素材分块）
 #
-#  ── 为什么是两个包（2026-11-28 用户拍板）────────────────────────────
-#  客户端启动时会挂**两个** pck（`EveUpdater._try_mount()`）：
+#  ── 路线 C（2026-12-31 起默认）────────────────────────────────────
+#  客户端启动时会挂 user://update.pck + user://asset_chunks/*.pck：
+#      scripts        ← 脚本包：scripts/ + data/ + build_info.json
+#      chunks.items   ← 素材分块：模型/舰船/音频等 130+ 个静止小 PCK，
+#                       每块有独立 code / sha256 / size / urls；客户端只下 code 变高的块。
+#      assets         ← 旧的全量素材包，只给不支持分块的 ≤0.16.1.4 客户端回退用。
+#  默认 PART=chunks：自动扫描 asset_chunks.py 的 content_sha，只重打并上传变化的素材块；
+#  没改素材就只发 6MB 脚本包。models/<目录> 与 ships3d/<舰船> 各自成块，改一个模型只下几 MB。
+#  ⛔ 不要再用 PART=assets 当日常发布；那是给老客户端的 600MB 全量兜底包。
+#
+#  ── 历史：双包（2026-11-28）──────────────────────────────────────
 #      user://update.pck   ← 脚本包：scripts/ + data/ + build_info.json
 #      user://assets.pck   ← 素材包：assets/* + .godot/imported/*
-#  两者**路径互斥**，挂载是叠加语义 ⇒ 互不覆盖。
-#  ⇒ 修脚本只发 1.4 MB 小包；改美术才发 327 MB 素材包。玩家不会为了一行
-#    脚本修复被迫重下 327 MB，也不会因为发了小包让新素材回退。
+#  两者路径互斥，挂载是叠加语义。路线 C 客户端已不再挂全量 assets.pck，
+#  改用 user://asset_chunks/ 下的小分块；旧客户端仍兼容 assets 字段。
 #
 #  ⚠️ 老客户端（基础包 ≤ b49 / 0.15.x）的 autoload 只会挂一个包，旧界面下载
 #     超时只有 60 秒，拿不到新完整包的大体积素材 ⇒ 本清单**故意不提供 `pck`**
@@ -17,22 +25,24 @@
 #     老玩家需下载新完整包；之后的新完整包客户端才走双包清单。
 #
 #  ── 三种模式 ──────────────────────────────────────────────────────
-#      PART=scripts  (默认)  只打脚本包；清单里 assets 字段沿用上次的值
-#      PART=assets              只打素材包；脚本包仍会重打（1.4 MB，见下）
-#      PART=both                两个都打
+#      PART=chunks  (默认)  脚本包 + 只重打变化的素材分块（推荐日常使用）
+#      PART=scripts        只打脚本包；清单里的素材分块沿用上次状态
+#      PART=assets         另发旧客户端用的全量素材包（600MB+），同时更新变化分块
+#      PART=both           旧全量素材包 + 脚本包 + 变化分块（仅兼容旧客户端时用）
 #
-#  ⚠️ 为什么 PART=assets 也重打脚本包：顶层 `code` 每次发布 +1，老客户端
-#     靠它判断更新。若只发素材包而不动 pck，老客户端会一直看到 code 落后。
-#     重打 1.4 MB 脚本包让 code 追上，代价可忽略。
+#  ⚠️ 为什么素材相关模式也重打脚本包：顶层 `code` 每次发布 +1，客户端靠它
+#     判断脚本更新；脚本包只有几 MB，重打一次让版本号对齐。
 #
-#  素材包 code 与脚本包 code **共用同一个顶层 code**（同一版本的两半）。
-#  客户端各自用 `res://build_info.json` 和 `res://assets/build_info.json`
-#  记账，所以只发脚本包时玩家不会重下素材包。
+#  素材分块的 code 与脚本包 code **共用同一个顶层 code**；未变化的块保留旧
+#  code/sha/urls，客户端不会重下。第一次运行没有 chunks 状态时，把当前分块
+#  登记为“初始基线”（不上传任何素材包）——请确保随后的新完整 EXE/APK 包含它们。
 #
 #  用法：
-#      tools/publish_hotfix.sh                    # 脚本包（默认）
-#      PART=assets tools/publish_hotfix.sh        # 素材包
-#      PART=both   tools/publish_hotfix.sh        # 双包
+#      tools/publish_hotfix.sh                    # 脚本 + 变化的素材分块（推荐）
+#      PART=scripts tools/publish_hotfix.sh       # 强制只发脚本
+#      PART=chunks  tools/publish_hotfix.sh       # 同上（默认）
+#      PART=assets  tools/publish_hotfix.sh       # 兼容旧客户端：全量素材包
+#      PART=both    tools/publish_hotfix.sh       # 兼容旧客户端：全量素材包+脚本
 #      DRY_RUN=1 tools/publish_hotfix.sh          # 只打包+算哈希，不上传
 #
 #  产出：
@@ -56,6 +66,7 @@ local_cfg() {
 
 GODOT="${GODOT_BIN:-$(local_cfg godot_bin)}"
 GODOT="${GODOT:-C:/godot/Godot_v4.7.2-stable_win64_console.exe}"
+export GODOT_BIN="${GODOT}"   # check_hotfix_safe.py 也要用同一个 4.8 引擎
 OUT_DIR="${OUT_DIR:-$(local_cfg export_dir)}"
 REPO="${REPO:-xshynews/EVE-AutoChess}"
 # 分发节点的公网地址（只出现在**运行时**的清单里，不入库成配置）
@@ -71,10 +82,10 @@ CODE="$(sed -n 's/^version\/code=\([0-9]*\)/\1/p' "${PROJ}/export_presets.cfg" |
 [ -n "${CODE}" ] || { echo "✗ 读不到 export_presets.cfg 的 version/code" >&2; exit 2; }
 
 # ── 模式开关 ─────────────────────────────────────────────────────────
-PART="${PART:-scripts}"
+PART="${PART:-chunks}"
 case "${PART}" in
-  scripts|assets|both) ;;
-  *) echo "✗ PART 只能是 scripts / assets / both，收到：${PART}" >&2; exit 2 ;;
+  chunks|scripts|assets|both) ;;
+  *) echo "✗ PART 只能是 chunks / scripts / assets / both，收到：${PART}" >&2; exit 2 ;;
 esac
 # 兼容旧习惯：ASSETS=1 等价于 PART=both（旧版 ASSETS 包是脚本+素材全量）
 if [ "${ASSETS:-0}" = "1" ]; then
@@ -88,7 +99,7 @@ SCRIPT_PCk_LOWER="${SCRIPT_PKG}"   # 占位：文件名大小写统一，GDScrip
 echo "版本 : ${VER} (code ${CODE})"
 echo "模式 : PART=${PART}"
 echo "输出 : ${OUT_DIR}/${SCRIPT_PKG}"
-[ "${PART}" = "scripts" ] || echo "       ${OUT_DIR}/${ASSET_PKG}"
+if [ "${PART}" = "assets" ] || [ "${PART}" = "both" ]; then echo "       ${OUT_DIR}/${ASSET_PKG}"; fi
 echo ""
 
 # ── 版本文件 ─────────────────────────────────────────────────────────
@@ -103,15 +114,18 @@ cat > "${PROJ}/build_info.json" <<EOF
   "code": ${CODE}
 }
 EOF
-mkdir -p "${PROJ}/assets"
 ASSETS_INFO="${PROJ}/assets/build_info.json"
-cat > "${ASSETS_INFO}" <<EOF
+rm -f "${ASSETS_INFO}"
+if [ "${PART}" = "assets" ] || [ "${PART}" = "both" ]; then
+  mkdir -p "${PROJ}/assets"
+  cat > "${ASSETS_INFO}" <<EOF
 {
-  "_note": "素材包版本。由 tools/publish_hotfix.sh 导出素材包前重写，导出后删除，别手改。",
+  "_note": "旧版全量素材包版本。由 tools/publish_hotfix.sh 导出素材包前重写，导出后删除，别手改。",
   "version": "${VER}",
   "code": ${CODE}
 }
 EOF
+fi
 
 # ══════════════════════════════════════════════════════════════════
 #  ★★ 2026-11-07 事故闸门：证明这份 pck 挂到**最老的客户端**上不会黑屏
@@ -193,8 +207,8 @@ echo ""
 #     Git Bash 会把 `{"code":...}` 里的引号/大括号转义破坏 ⇒ JSONDecodeError。
 #     所有参数一律走**环境变量**，python 内部自己拼 JSON。
 #
-#  状态文件记录两包各自的元信息：只发脚本包时，清单里的 assets 字段沿用
-#  上次素材包的信息（否则玩家每次脚本更新都会被要求重下 327MB）。
+#  状态文件记录 scripts / chunks / assets 各自的元信息：只发脚本包时，清单里
+#  的素材分块和 assets 字段沿用上次状态（玩家不会每次都被要求重下素材）。
 #  ⚠️ DRY_RUN 不写状态文件：测试打包不能污染真实发布状态。
 #  ⚠️ 包**不放自己的服务器**了（2026-10-30 定）：分发节点只有 4 Mbps 出网。
 #  ⚠️ `url` 单值给 0.14.10 那批老客户端（只读单值），必须指向自建。
@@ -203,11 +217,33 @@ GH_BASE="https://gh-proxy.com/https://github.com/${REPO}/releases/download"
 TAG="hotfix-${VER}-b${CODE}"
 
 STATE="${PROJ}/build/pack_state.json"
+CHUNKS_JSON="${PROJ}/build/chunks_manifest.json"
+CHUNK_UPLOADS_FILE="${PROJ}/build/_chunk_uploads.txt"
 mkdir -p "${PROJ}/build"
+rm -f "${CHUNKS_JSON}" "${CHUNK_UPLOADS_FILE}"
+
+# ── 2.5) 素材分块（路线 C：只重打 content_sha 变化的块；scripts 模式跳过）──
+if [ "${PART}" != "scripts" ]; then
+  CHUNK_FLAGS=""
+  [ "${DRY_RUN:-0}" = "1" ] && CHUNK_FLAGS="${CHUNK_FLAGS} --dry-run"
+  [ "${CHUNKS_FORCE:-0}" = "1" ] && CHUNK_FLAGS="${CHUNK_FLAGS} --force"
+  "${PYBIN}" "${PROJ}/tools/asset_chunks.py" build \
+    --out-dir "${OUT_DIR}" --code "${CODE}" --version "${VER}" \
+    --state "${STATE}" --out-json "${CHUNKS_JSON}" \
+    --built-list "${CHUNK_UPLOADS_FILE}" \
+    --public-base "${PUBLIC_BASE}" --gh-base "${GH_BASE}" --tag "${TAG}" \
+    ${CHUNK_FLAGS} || {
+    echo "✗ 素材分块打包失败" >&2
+    rm -f "${ASSETS_INFO}"
+    exit 1
+  }
+  [ -f "${CHUNK_UPLOADS_FILE}" ] || : > "${CHUNK_UPLOADS_FILE}"
+fi
 
 export EV_STATE="${STATE}" EV_VER="${VER}" EV_CODE="${CODE}" \
        EV_SCRIPT_PKG="${SCRIPT_PKG}" EV_SCRIPT_SIZE="${SCRIPT_SIZE}" EV_SCRIPT_SHA="${SCRIPT_SHA}" \
        EV_ASSET_PKG="${ASSET_PKG}" EV_ASSET_SIZE="${ASSET_SIZE}" EV_ASSET_SHA="${ASSET_SHA}" \
+       EV_CHUNKS_JSON="${CHUNKS_JSON}" \
        EV_GH_BASE="${GH_BASE}" EV_TAG="${TAG}" EV_PUBLIC_BASE="${PUBLIC_BASE}" \
        EV_OUT="${PROJ}/build/version.json" EV_DRY="${DRY_RUN:-0}"
 
@@ -224,15 +260,18 @@ asset_pkg  = env["EV_ASSET_PKG"]
 asset_size = env["EV_ASSET_SIZE"]
 asset_sha  = env["EV_ASSET_SHA"]
 gh, tag, base = env["EV_GH_BASE"], env["EV_TAG"], env["EV_PUBLIC_BASE"]
+chunks_json = env.get("EV_CHUNKS_JSON", "")
 
 # 读上次状态
 try:
-    st = json.load(open(state_path, encoding="utf-8"))
+    with open(state_path, encoding="utf-8") as f:
+        st = json.load(f)
 except Exception:
     st = {}
 prev_assets = st.get("assets", {})
+prev_chunks = st.get("chunks", {"schema": 1, "items": []})
 
-# 本次是否打了素材包
+# 本次是否打了旧客户端用的全量素材包
 has_assets = bool(asset_size)
 if has_assets:
     assets_info = {"code": code, "version": ver, "pkg": asset_pkg,
@@ -240,38 +279,59 @@ if has_assets:
 else:
     assets_info = prev_assets
 
-# 写状态（DRY_RUN 跳过）
+# 路线 C 分块清单：本次跑过 asset_chunks.py 就用新生成的，否则沿用状态
+if chunks_json and os.path.isfile(chunks_json):
+    with open(chunks_json, encoding="utf-8") as f:
+        chunks_spec = json.load(f)
+else:
+    chunks_spec = prev_chunks if isinstance(prev_chunks, dict) else {"schema": 1, "items": []}
+items = chunks_spec.get("items", []) if isinstance(chunks_spec, dict) else []
+changed_chunks = sum(1 for i in items if isinstance(i, dict) and i.get("pkg") and int(i.get("code", 0)) == code)
+
+# 写状态（DRY_RUN 跳过）。chunks 已由 asset_chunks.py 写入（非 DRY_RUN）；这里
+# 只在没有重跑分块（PART=scripts）时保留原值。
 if env["EV_DRY"] != "1":
     st["scripts"] = {"code": code, "version": ver, "pkg": script_pkg,
                      "size": script_size, "sha256": script_sha}
     st["assets"] = assets_info
-    json.dump(st, open(state_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    if chunks_json and os.path.isfile(chunks_json):
+        st["chunks"] = chunks_spec
+    with open(state_path, "w", encoding="utf-8") as f:
+        json.dump(st, f, ensure_ascii=False, indent=2)
 
 def pack_meta(pkg, size, sha, c, version):
     tag_for = "hotfix-%s-b%d" % (version, int(c))
-    return {"code": int(c), "urls": [gh + "/" + tag_for + "/" + pkg, base + "/update/pck/" + pkg],
+    return {"code": int(c), "urls": [base + "/update/pck/" + pkg, gh + "/" + tag_for + "/" + pkg],
             "url": base + "/update/pck/" + pkg, "size": int(size), "sha256": sha}
 
 script_meta = pack_meta(script_pkg, script_size, script_sha, code, ver)
-# [WHY] 2026-12-29 实测：客户端直连 gh-proxy 下 6MB 脚本包 30 秒仍 0 字节，120 秒超时后才回退自建站；
-#       脚本包很小，把自建站放第一候选、gh-proxy 留作备用，玩家点更新可数秒内完成。
-script_meta["urls"] = [script_meta["url"], script_meta["urls"][0]]
 
 if assets_info:
     assets_meta = pack_meta(assets_info["pkg"], assets_info["size"],
                             assets_info["sha256"], int(assets_info.get("code", code)),
                             assets_info.get("version", ver))
-    notes = "scripts and assets update"
+    # 旧全量素材包 600MB，仍按原约定先走 gh-proxy、自建站兜底。
+    tag_a = "hotfix-%s-b%d" % (assets_info.get("version", ver), int(assets_info.get("code", code)))
+    assets_meta["urls"] = [gh + "/" + tag_a + "/" + assets_info["pkg"],
+                           base + "/update/pck/" + assets_info["pkg"]]
 else:
     assets_meta = {}
+
+if changed_chunks:
+    notes = "scripts and %d asset chunk(s) update" % changed_chunks
+elif items:
+    notes = "scripts update (asset chunks unchanged)"
+else:
     notes = "scripts and data update (no assets)"
 
 manifest = {"version": ver, "code": code, "channel": "stable", "notes": notes,
-            "pck": {}, "scripts": script_meta, "assets": assets_meta, "relay": "xshy.top:27100"}
-json.dump(manifest, open(out_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-print("assets.code in manifest =", assets_meta.get("code", 0))
+            "pck": {}, "scripts": script_meta, "assets": assets_meta,
+            "chunks": chunks_spec, "relay": "xshy.top:27100"}
+with open(out_path, "w", encoding="utf-8") as f:
+    json.dump(manifest, f, ensure_ascii=False, indent=2)
+print("assets.code in manifest =", assets_meta.get("code", 0),
+      "| chunks =", len(items), "| changed chunks at code", code, "=", changed_chunks)
 '
-
 echo "清单 : build/version.json"
 
 if [ "${DRY_RUN:-0}" = "1" ]; then
@@ -287,6 +347,11 @@ export HTTP_PROXY="${HTTP_PROXY:-http://127.0.0.1:10808}"
 
 uploads=("${OUT_DIR}/${SCRIPT_PKG}")
 [ -z "${ASSET_SIZE}" ] || uploads+=("${OUT_DIR}/${ASSET_PKG}")
+if [ -f "${CHUNK_UPLOADS_FILE}" ]; then
+  while IFS= read -r pkg; do
+    [ -n "${pkg}" ] && uploads+=("${OUT_DIR}/${pkg}")
+  done < "${CHUNK_UPLOADS_FILE}"
+fi
 
 if gh release view "${TAG}" --repo "${REPO}" >/dev/null 2>&1; then
   echo "Release ${TAG} 已存在 ⇒ 覆盖上传 asset"
@@ -294,10 +359,10 @@ if gh release view "${TAG}" --repo "${REPO}" >/dev/null 2>&1; then
 else
   gh release create "${TAG}" "${uploads[@]}" --repo "${REPO}" \
     --title "热更包 V${VER}（PART=${PART}）" \
-    --notes "脚本包 + 素材包（本次 PART=${PART}）。老客户端只读 pck 字段。
+    --notes "本次 PART=${PART}：脚本包 + 素材分块（路线 C）。素材只上传本次变化的块。
 
 脚本 SHA256: ${SCRIPT_SHA}
-素材 SHA256: ${ASSET_SHA:-未发布}" --latest=false
+旧全量素材 SHA256: ${ASSET_SHA:-未发布}" --latest=false
 fi
 
 echo ""
@@ -311,6 +376,12 @@ echo "       ${GH_BASE}/${TAG}/${SCRIPT_PKG}"
   echo "     wget -O /var/www/eve/update/pck/${ASSET_PKG} \\"
   echo "       ${GH_BASE}/${TAG}/${ASSET_PKG}"
 }
-echo "     拉完必须对 SHA256（脚本 ${SCRIPT_SHA}；素材 ${ASSET_SHA:-无}）"
+if [ -s "${CHUNK_UPLOADS_FILE}" ]; then
+  echo "  1b) 本次新增/变化的素材分块（同样放到 /var/www/eve/update/pck/，逐个核对清单里的 sha256）："
+  while IFS= read -r pkg; do
+    [ -n "${pkg}" ] && echo "     ${OUT_DIR}/${pkg}"
+  done < "${CHUNK_UPLOADS_FILE}"
+fi
+echo "     拉完必须对 SHA256（脚本 ${SCRIPT_SHA}；素材 ${ASSET_SHA:-无}；分块以 version.json 的 chunks.items 为准）"
 echo "  2) 把 build/version.json 覆盖到 /var/www/eve/update/version.json"
 echo "  3) 验收：curl -s https://xshy.top/update/version.json 应看到 code=${CODE}"

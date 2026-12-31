@@ -1856,7 +1856,9 @@ func _contact_normal(visual: Node3D, at: Vector3, direction: Vector3, shield: bo
 # project every velocity onto the same pixel. Lock the fan at release.
 func spall_axis(normal: Vector3, reflected: Vector3, at: Vector3) -> Vector3:
 	var axis := (normal + reflected * .76).normalized()
-	var camera := get_viewport().get_camera_3d()
+	# 无头验收 / 节点已离树时没有 viewport/camera，不能空引用报脚本错。
+	var vp := get_viewport() if is_inside_tree() else null
+	var camera := vp.get_camera_3d() if vp != null else null
 	if camera:
 		var eye := at.direction_to(camera.global_position)
 		var along := axis.slide(eye)
