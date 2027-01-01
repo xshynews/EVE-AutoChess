@@ -318,6 +318,12 @@ var _online_wallet_sent_round := 0
 var _online_started_once := false
 var _online_finish_called := false
 
+## PC 星舰战斗「卡死/闪退」诊断面包屑：每秒写一次 user://，下次启动由 EveReport 随崩溃报告上传。
+## [WHY] 上报通道只带最后 120 行 stdout，且 [SHIELD] 之后无脚本报错；需要知道崩溃前
+##       所处的阶段、回合、战斗时间、舰船视觉数量与显存，才能在下一版定位。
+const CRASH_TRACE_PATH := "user://starchess_crash_trace.txt"
+var _trace_timer: Timer
+
 @onready var arena: EveBattleArena = $Arena
 @onready var _canvas: SURFACE = $Surface
 @onready var _field: FIELD = $Surface/Field
@@ -463,6 +469,7 @@ func _ready() -> void:
 		_seats.append(seat)
 	if _online_active:
 		_online_setup_network()
+	_setup_crash_trace()
 	time_left = _prep_time_limit()
 	if not _start_prep():
 		return
@@ -481,6 +488,7 @@ func _ready() -> void:
 	if TUNING.dev_enabled():
 		_build_tuning_bar()
 		if not _online_active: TUNING.start_fetch(self, false, Callable(self, "_on_tuning_refreshed"))
+	_write_crash_trace("battle_ready")
 
 
 func _exit_tree() -> void:
@@ -491,6 +499,72 @@ func _exit_tree() -> void:
 	# freshly queued layers on the persistent music host before mixer shutdown.
 	if is_queued_for_deletion() and is_instance_valid(_score):
 		_score.stop_all()
+
+
+func _setup_crash_trace() -> void:
+	_write_crash_trace("battle_ready")
+	if _trace_timer != null:
+		return
+	_trace_timer = Timer.new()
+	_trace_timer.name = "CrashTraceTimer"
+	_trace_timer.wait_time = 1.0
+	_trace_timer.autostart = true
+	_trace_timer.timeout.connect(func() -> void: _write_crash_trace("tick"))
+	add_child(_trace_timer)
+
+
+## 写一份体积极小的现场快照；每行 key=value，崩溃报告直接用整段文本。
+func _write_crash_trace(event: String) -> void:
+	var f := FileAccess.open(CRASH_TRACE_PATH, FileAccess.WRITE)
+	if f == null:
+		return
+	var phase := "prep"
+	if _match_ended:
+		phase = "ended"
+	elif fighting:
+		phase = "battle"
+	elif _desk != null:
+		phase = "auction"
+	elif _online_active:
+		phase = "online_" + String(_online_phase).to_lower()
+	var visuals := -1
+	var pooled := -1
+	if is_instance_valid(_field):
+		var nodes: Dictionary = _field.arena.fx_ship_nodes()
+		visuals = nodes.size()
+		var vp: Variant = _field.get("_visual_pool")
+		if typeof(vp) == TYPE_DICTIONARY:
+			pooled = 0
+			for bucket: Variant in (vp as Dictionary).values():
+				if typeof(bucket) == TYPE_ARRAY:
+					pooled += (bucket as Array).size()
+	var sim_ships := -1
+	if _sim != null and is_instance_valid(_sim):
+		sim_ships = _sim.ships.size()
+	f.store_line("written_at=%d" % int(Time.get_unix_time_from_system()))
+	f.store_line("mono_ms=%d" % Time.get_ticks_msec())
+	f.store_line("event=%s" % event)
+	f.store_line("phase=%s" % phase)
+	f.store_line("round=%d" % _round)
+	f.store_line("fighting=%s" % str(fighting))
+	f.store_line("in_overtime=%s" % str(in_overtime))
+	f.store_line("combat_time=%.1f" % combat_time)
+	f.store_line("sim_ships=%d" % sim_ships)
+	f.store_line("allies=%d" % _field.allies.size())
+	f.store_line("hostiles=%d" % _field.hostiles.size())
+	f.store_line("units=%d" % _units.size())
+	f.store_line("hand=%d" % _hand.size())
+	f.store_line("online=%s" % str(_online_active))
+	f.store_line("online_phase=%s" % _online_phase)
+	f.store_line("visuals=%d" % visuals)
+	f.store_line("pool=%d" % pooled)
+	f.store_line("nodes=%d" % int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)))
+	f.store_line("resources=%d" % int(Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)))
+	f.store_line("static_mem_kb=%d" % int(OS.get_static_memory_usage() / 1024))
+	f.store_line("video_mem_mb=%.1f" % (Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0))
+	f.store_line("texture_mem_mb=%.1f" % (Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0))
+	f.store_line("fps=%.1f" % Engine.get_frames_per_second())
+	f.close()
 
 
 func _draw_settings_gear() -> void:
@@ -2246,6 +2320,7 @@ func _on_battle() -> void:
 	cancel_card_target()
 	_deck.settle_card_fx()
 	fighting = true
+	_write_crash_trace("battle_start")
 	time_left = _battle_time_limit()
 	combat_time = 0.0
 	in_overtime = false
@@ -2600,6 +2675,7 @@ func _apply_draw_loss(skipped := false) -> void:
 func _advance_round(skipped := false) -> void:
 	if _match_ended:
 		return
+	_write_crash_trace("round_end")
 	# Skip can land between the last lethal hit and the commander's impact.
 	_apply_loss(false)
 	_field.clear_volley()
@@ -2647,6 +2723,7 @@ func _round_to_auction_stage(round_num: int) -> int:
 
 func _enter_next_round_prep(skipped := false) -> void:
 	_round += 1
+	_write_crash_trace("next_round_prep")
 	time_left = _prep_time_limit()
 	# 抢头彩入场时已预发下一回合星币，正式开整备不再重复发放同一笔收入。
 	if _auction_income_for_round != _round:
@@ -2851,6 +2928,14 @@ func _online_on_request_failed(kind: String, msg: String) -> void:
 	if kind == "gone":
 		_online_show_wait("对局已失效，请退出重试")
 		return
+	# [WHY] report/ack/wallet 由客户端自动重试瞬时网络失败；若最终仍失败（例如 4xx / 对局已变化），
+	# 必须清掉“已发送”标记，否则状态轮询永远不会再补发，整局会卡在等待阶段。
+	if kind == "report":
+		_online_reported_table = ""
+	elif kind == "ack":
+		_online_acked_table = ""
+	elif kind == "wallet":
+		_online_wallet_sent_round = 0
 	if (kind == "report" or kind == "ack") and (_online_phase == "TRANSITION" or _online_phase == "BATTLE"):
 		_online_show_wait("同步战斗结果失败，正在重试…")
 	elif kind == "fleet" and _online_phase == "PREP":

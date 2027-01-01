@@ -20,6 +20,8 @@ signal armory_cancelled()
 
 const SC_ICONS := preload("res://scripts/starchess/sc_icons.gd")
 const SHIP_CARD := preload("res://scripts/starchess/sc_shop_card.gd")
+## 本脚本自己取缩放助手，不依赖 sc_surface.gd 的未提交改动（热更干净打包时也能编译）。
+const UI_SCALE_MOBILE := preload("res://scripts/ui/eve_ui_scale.gd")
 const OPTICS: Shader = preload("res://scripts/starchess/sc_tactical_card_surface.gdshader")
 const EQUIPMENT = preload("res://scripts/data/sc_equip_table.gd")
 const SUPPORT = preload("res://scripts/data/sc_support_table.gd")
@@ -216,6 +218,10 @@ var _shop: Control
 var _snapshot: Dictionary = {}
 var _draft: Dictionary = {}
 var _offers: Array = []
+## 手机端支援牌三选一：先点选卡牌（只高亮，不立刻结算），再点卡牌下方的「确定选择」按钮。
+## [WHY] 手机触摸容易误触，旧版按下卡牌就立刻 support_picked；且玩家会误以为支援牌能拖拽。
+## [NOTE] 桌面端保持原行为（点卡即选），本变量仅在 _mobile_draft() 时使用。
+var _draft_selected := -1
 var _branches: Array = []
 var _bound_unit_idx := -1
 var _bound_name := ""
@@ -307,6 +313,43 @@ func _expanded() -> bool:
 	return not _combat_locked and _offers.size() == 3 and not _minimized and _mode == Mode.IDLE
 
 
+## 是否走手机触控版支援牌选择流程（PC 保持点卡即选）。
+func _mobile_draft() -> bool:
+	return UI_SCALE_MOBILE.is_mobile()
+
+
+## 手机端：点选一张支援牌，只更新高亮与确认按钮，不立即发 support_picked。
+func _select_support_offer(index: int) -> void:
+	if _combat_locked or not _mobile_draft() or index < 0 or index >= _offers.size():
+		return
+	_draft_selected = index
+	_audio_select()
+	_layout()
+	for i in 3:
+		_set_heat("Offer%d" % i)
+	queue_redraw()
+
+
+## 手机端：确认指定下标的那张支援牌（每张卡下方各有一枚确定按钮，直接点哪张就选哪张）。
+func _confirm_support_offer(index: int) -> void:
+	if _combat_locked or not _mobile_draft() or index < 0 or index >= _offers.size():
+		return
+	_draft_selected = -1
+	support_picked.emit(index)
+	# 结算后立刻刷新按钮状态（若还有排队的三选一则保持新一张待选）。
+	_layout()
+
+
+## 选卡反馈音（不改变结算；环境音效宿主不在时静默跳过）。
+func _audio_select() -> void:
+	var tree := get_tree()
+	if tree == null:
+		return
+	var node := tree.root.get_node_or_null("EveUiAudio")
+	if node != null and node.has_method("play"):
+		node.call("play", "ui.click")
+
+
 func _popup() -> Rect2:
 	if _mode == Mode.IDLE:
 		return _support_tip_rect()
@@ -341,6 +384,8 @@ func sync_state(snapshot: Dictionary) -> void:
 	var next: Dictionary = snapshot.duplicate(true)
 	var draft: Dictionary = next.get("pending_draft", {}) if next.get("pending_draft") is Dictionary else {}
 	var offers: Array = draft.get("offers", [])
+	if offers != _offers:
+		_draft_selected = -1
 	var new_draft: bool = offers.size() == 3 and (_offers.is_empty() or draft.get("level") != _draft.get("level"))
 	var queued := int(draft.get("queued_count", 0)) > int(_draft.get("queued_count", 0))
 	if new_draft or queued:
@@ -668,12 +713,18 @@ func _activate(key: String) -> void:
 		return
 	if _combat_locked or not _actions.has(key) or not _actions[key].is_valid():
 		return
+	if key.begins_with("ConfirmSupport"):
+		var ci := key.trim_prefix("ConfirmSupport").to_int()
+		if ci < 0 or ci >= _offers.size():
+			return
 	if _step < 4 and key.begins_with("Branch"):
 		return
 	_actions[key].call()
 
 
 func _lit(key: String) -> bool:
+	if key.begins_with("Offer") and _mobile_draft():
+		return (key == "Offer%d" % _draft_selected) if _draft_selected >= 0 else (key == _hot or key == _focus)
 	if key.begins_with("Offer") and _hot.begins_with("Offer"):
 		return key == _hot
 	return key == _hot or key == _focus or (
@@ -784,9 +835,21 @@ func _layout() -> void:
 				var card: Dictionary = _offers[i]
 				var exact: String = card.name + "\n" + card.desc if _offer_text(card) != card.desc else ""
 				var at := THEATER.position + Vector2(14 + 332 * i, 38)
+				var offer_action: Callable = _select_support_offer.bind(i) if _mobile_draft() else support_picked.emit.bind(i)
 				_slot("Offer%d" % i, Rect2(at, Vector2(292, 368)), card.name + "  " + card.desc,
-						support_picked.emit.bind(i), exact, TRIM[_grade(card)], Vector2(152, 82), false, _grade(card))
+						offer_action, exact, TRIM[_grade(card)], Vector2(152, 82), false, _grade(card))
 				_hits["Offer%d" % i].set_hardware(models[i], Vector2(98, 28), 108)
+				if _mobile_draft() and _draft_selected == i:
+					_hits["Offer%d" % i].accessibility_description = "已选中；点下方确定选择结算"
+			if _mobile_draft():
+				# 手机端：三张卡各自下方都放一枚「确定选择」，直接确认对应那张卡；
+				# 点卡本身只高亮不结算，避免手指一碰就误选。
+				for ci in 3:
+					var confirm_rect := Rect2(THEATER.position.x + 14.0 + 332.0 * ci,
+							THEATER.end.y + 16.0, 292.0, 80.0)
+					_slot("ConfirmSupport%d" % ci, confirm_rect, "确定选择",
+							_confirm_support_offer.bind(ci), "确定选择：%s" % str(_offers[ci].get("name", "")))
+					_hits["ConfirmSupport%d" % ci].accessibility_description = "确定选择第 %d 张支援牌：%s" % [ci + 1, str(_offers[ci].get("name", ""))]
 		else:
 			_slot("Restore", PILL, "展开支援牌", Callable() if _combat_locked else _toggle_draft,
 					"展开支援牌\n查看三张支援牌。" if _shop_up() else "")
@@ -950,6 +1013,7 @@ static func _phase_for(step: int) -> float:
 
 
 func confirm_support(tactics_before: int) -> void:
+	_draft_selected = -1
 	_sign_age = 0.
 	_first_reward = tactics_before
 	var count := _records("tactics").size()
@@ -1370,6 +1434,23 @@ func _draw_draft() -> void:
 		draw_set_transform(_rect(key).position)
 		_draw_offer(_offers[i], _lit(key))
 		draw_set_transform(Vector2.ZERO)
+	if _mobile_draft():
+		# 手机端：每张卡下方各一枚确认按钮；选中态或悬停时高亮该卡对应的按钮。
+		for ci in 3:
+			var ck := "ConfirmSupport%d" % ci
+			if not _hits.has(ck):
+				continue
+			var cr := _rect(ck)
+			var sel: bool = _draft_selected == ci
+			var hotc: bool = sel or _lit(ck)
+			_blade(cr, ICE_STEEL, hotc)
+			if sel or hotc:
+				draw_rect(Rect2(cr.position + Vector2(3., 3.), cr.size - Vector2(6., 6.)),
+						Color(ICE_STEEL, .30 if hotc else .18))
+			_title(cr.position.x, cr.position.y + cr.size.y * .5, cr.size.x, "确定选择", 22,
+					ICE_WHITE if (sel or hotc) else INK, CENTER)
+			SC_ICONS.draw_t3(self, Rect2(cr.position.x + 20., cr.position.y + cr.size.y * .5 - 12., 24., 24.),
+					&"check", ICE_WHITE if (sel or hotc) else INK)
 
 
 static func _offer_body(_card: Dictionary) -> Rect2:

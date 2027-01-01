@@ -87,6 +87,7 @@ SUITE=(
   verify_net_config
   verify_ddz_room
   verify_ddz_online_ui
+  verify_online_retry
   verify_intro
   verify_audio
 )
@@ -99,6 +100,7 @@ SCRIPT_SUITE=(
   verify_mobile_touch
   verify_keyword_terms
   verify_mobile_portrait
+  verify_mobile_support_confirm
 )
 
 # 完成标记，命中任意一条即视为脚本已跑完。

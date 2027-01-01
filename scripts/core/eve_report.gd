@@ -74,6 +74,10 @@ const LOG_LINES := 120
 const LOG_BYTES_MAX := 64 * 1024
 const BODY_BYTES_MAX := 300 * 1024
 
+## 星舰战斗面包屑（由 sc_battle.gd 每秒写一次）；只附到上一会话的崩溃报告。
+const STAR_CHESS_TRACE := "user://starchess_crash_trace.txt"
+const STAR_CHESS_TRACE_MAX := 4096
+
 const QUEUE_DIR := "user://report_queue"
 const QUEUE_MAX := 8
 const QUEUE_KEEP_SEC := 14 * 24 * 3600
@@ -449,6 +453,9 @@ func _send(kind: String, note: String) -> void:
 		#       `collect()` 里默认读的 `godot.log` 此时已是新会话的日志。
 		payload["log_source"] = _crash_log_name()
 		payload["log_tail"] = _crash_log_tail()
+		var chess_trace := _starchess_trace_for_prev_session()
+		if not chess_trace.is_empty():
+			payload["starchess_trace"] = chess_trace
 	if await _post(payload):
 		last_status = "已发送"
 		print("[EveReport] %s 上报成功" % kind)
@@ -640,6 +647,31 @@ func _crash_log_tail() -> String:
 	if n == "godot.log":
 		return _log_tail()
 	return _read_tail("user://logs/" + n)
+
+
+## 读取上一会话留下的星舰战斗面包屑。
+## [WHY] 文件会跨会话保留；用 _prev_ts（上一会话进主菜单的时间）过滤，
+##       避免主菜单崩溃时把更早一局的 trace 错贴到这次报告上。
+func _starchess_trace_for_prev_session() -> String:
+	if not FileAccess.file_exists(STAR_CHESS_TRACE):
+		return ""
+	var f := FileAccess.open(STAR_CHESS_TRACE, FileAccess.READ)
+	if f == null:
+		return ""
+	var txt := f.get_as_text()
+	f.close()
+	if txt.length() > STAR_CHESS_TRACE_MAX:
+		txt = txt.left(STAR_CHESS_TRACE_MAX)
+	var written_at := 0
+	for line in txt.split("\n"):
+		if line.begins_with("written_at="):
+			written_at = int(line.substr(11).strip_edges())
+			break
+	if written_at <= 0:
+		return ""
+	if _prev_ts > 0 and written_at + 10 < _prev_ts:
+		return ""
+	return txt
 
 
 func _crash_log_name() -> String:

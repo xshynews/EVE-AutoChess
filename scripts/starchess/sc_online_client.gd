@@ -15,6 +15,12 @@ signal request_failed(kind: String, msg: String)
 
 const POLL_INTERVAL := 1.0
 const POLL_HIDDEN_INTERVAL := 2.0
+## 关键上行（战报 / 推进回执 / 抢头彩钱包）在网络抖动时自动重试。
+## [WHY] 服务端这三个接口都是幂等的；旧版一次失败就出队并永久停在下发等待，
+##       表现为玩家整局卡死、像掉线。
+const RETRY_KINDS := ["report", "ack", "wallet"]
+const RETRY_DELAY_MS := 800
+const RETRY_DELAY_MAX_MS := 3000
 
 var code := ""
 var _v := 0
@@ -28,6 +34,11 @@ var _actions: Array = []
 var _stopped := false
 var _gone := false
 var last_ok_ms := 0
+
+
+func _ready() -> void:
+	# [WHY] 暂停菜单（F10）会暂停整棵场景树；联机心跳必须继续，否则服务端会按掉线处理。
+	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
 func start(room_code: String) -> void:
@@ -55,7 +66,8 @@ func _ensure_http() -> void:
 	if _poll_http == null:
 		_poll_http = HTTPRequest.new()
 		_poll_http.name = "PollHttp"
-		_poll_http.timeout = 10.0
+		# 必须明显短于服务端 DISCONNECT_DETECT_MS（8s），否则一次超时就会先被判掉线。
+		_poll_http.timeout = 4.0
 		add_child(_poll_http)
 	if _act_http == null:
 		_act_http = HTTPRequest.new()
@@ -170,34 +182,20 @@ func _drain_actions() -> void:
 	_send_next()
 
 
-func _send_next() -> void:
-	if _stopped or _actions.is_empty():
-		_acting = false
-		return
-	_ensure_http()
-	var act: Dictionary = _actions[0]
-	var err := _act_http.request(ACCOUNT.api_base() + str(act.get("path", "")), _headers(), HTTPClient.METHOD_POST, JSON.stringify(act.get("body", {})))
-	if err != OK:
-		_acting = false
-		request_failed.emit(str(act.get("kind", "")), "无法发起网络请求")
-		return
-	var res: Array = await _act_http.request_completed
-	if _stopped:
-		_acting = false
-		return
-	# 无论成败都出队：fleet 以最新覆盖，report/ack 在服务端重复调用无害
+func _retry_delay(act: Dictionary) -> void:
+	var n := maxi(1, int(act.get("retry", 1)))
+	var ms := mini(RETRY_DELAY_MAX_MS, int(round(float(RETRY_DELAY_MS) * pow(1.7, n - 1))))
+	await get_tree().create_timer(float(ms) / 1000.0, true, false, true).timeout
+
+
+func _finish_action(failed: bool, kind: String, msg: String, http_code: int) -> void:
 	_actions.pop_front()
-	var result := int(res[0])
-	var http_code := int(res[1])
-	var raw := (res[3] as PackedByteArray).get_string_from_utf8()
-	if result != HTTPRequest.RESULT_SUCCESS or http_code < 200 or http_code >= 300:
-		var msg := ""
-		var parsed: Variant = JSON.parse_string(raw)
-		if typeof(parsed) == TYPE_DICTIONARY:
-			msg = str((parsed as Dictionary).get("error", ""))
-		request_failed.emit(str(act.get("kind", "")), msg if not msg.is_empty() else "请求失败（%d）" % http_code)
+	if failed:
+		request_failed.emit(kind, msg)
+		if http_code == 404:
+			_gone = true
 		# 出价被服务器拒绝（如被抢先加价）时版本号不变，清掉本地缓存版本强制下一拍拿全量状态纠正
-		if str(act.get("kind", "")) == "bid" or str(act.get("kind", "")) == "wallet":
+		if kind == "bid" or kind == "wallet":
 			_v = 0
 	# 上行成功后马上补一拍状态，减少等下一拍
 	_poll_accum = _poll_interval
@@ -205,3 +203,52 @@ func _send_next() -> void:
 		_acting = false
 	else:
 		_send_next()
+
+
+func _send_next() -> void:
+	if _stopped or _gone or _actions.is_empty():
+		_acting = false
+		return
+	_ensure_http()
+	var act: Dictionary = _actions[0]
+	var kind := str(act.get("kind", ""))
+	var err := _act_http.request(ACCOUNT.api_base() + str(act.get("path", "")), _headers(), HTTPClient.METHOD_POST, JSON.stringify(act.get("body", {})))
+	if err != OK:
+		if kind in RETRY_KINDS:
+			act["retry"] = int(act.get("retry", 0)) + 1
+			await _retry_delay(act)
+			if _stopped:
+				_acting = false
+				return
+			_send_next()
+			return
+		_finish_action(true, kind, "无法发起网络请求", 0)
+		return
+	var res: Array = await _act_http.request_completed
+	if _stopped:
+		_acting = false
+		return
+	var result := int(res[0])
+	var http_code := int(res[1])
+	var raw := (res[3] as PackedByteArray).get_string_from_utf8()
+	var ok := result == HTTPRequest.RESULT_SUCCESS and http_code >= 200 and http_code < 300
+	if ok:
+		_finish_action(false, kind, "", http_code)
+		return
+	var msg := ""
+	var parsed: Variant = JSON.parse_string(raw)
+	if typeof(parsed) == TYPE_DICTIONARY:
+		msg = str((parsed as Dictionary).get("error", ""))
+	if msg.is_empty():
+		msg = "请求失败（%d）" % http_code
+	# 只对瞬时错误自动重试：网络层失败 / 限流 / 5xx。4xx 业务错误交给状态轮询和上层纠偏。
+	var transient := result != HTTPRequest.RESULT_SUCCESS or http_code == 429 or http_code >= 500
+	if kind in RETRY_KINDS and transient:
+		act["retry"] = int(act.get("retry", 0)) + 1
+		await _retry_delay(act)
+		if _stopped:
+			_acting = false
+			return
+		_send_next()
+		return
+	_finish_action(true, kind, msg, http_code)
