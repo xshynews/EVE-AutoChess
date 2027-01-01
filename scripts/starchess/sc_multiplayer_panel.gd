@@ -4,6 +4,8 @@ extends CanvasLayer
 ## [WHY] 不新增 autoload / class_name：大厅与账号面板都走 preload 路径，热更安全。
 ## 功能：在线玩家、房间列表、创建/加入/离开房间、快速匹配（休闲 2 人成局+AI 补位，排位 6 人真人）、
 ##       世界/房间聊天、段位与排行榜。轮询 GET /lobby/state 与 GET /chat。对局同步在 P3。
+## [2027-01-01] 6 席满桌规则：休闲房 AI 补位开 ⇒ 空位算 AI 席；关 ⇒ 必须 6 真人。
+##   满 6 席后仍由房主亲手点「开始对局」（不自动开局）；房间码改为「一键复制 + 从剪贴板自动填入」。
 
 signal closed
 signal request_login
@@ -52,6 +54,7 @@ var _rooms_scroll: ScrollContainer
 var _rooms_box: VBoxContainer
 var _join_code_edit: LineEdit
 var _join_btn: Button
+var _clip_join_btn: Button
 var _queue_label: Label
 var _quick_casual_btn: Button
 var _quick_ranked_btn: Button
@@ -68,6 +71,7 @@ var _room_code_label: Label
 var _copy_code_btn: Button
 var _leave_room_btn: Button
 var _start_btn: Button
+var _room_ai_btn: Button
 var _room_members_scroll: ScrollContainer
 var _room_members_box: VBoxContainer
 var _room_note: Label
@@ -439,19 +443,25 @@ func _build_lobby_view() -> void:
 	_rooms_box.add_theme_constant_override("separation", 5)
 	_rooms_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rooms_scroll.add_child(_rooms_box)
-	# 按房间码加入
+	# 免手输房间码：房主一键复制邀请码，其他人点「从剪贴板加入」自动识别并进房。
+	# [WHY] 房间码仍是服务端房间 key + WSS 中继房间名，无法完全省略，
+	#       所以把「手动输入」换成「自动读取剪贴板」，玩家不用抄也不用敲。
 	var join_row := HBoxContainer.new()
 	join_row.add_theme_constant_override("separation", 8)
-	var jl := _make_label("按房间码加入", 15, C_ACCENT, true)
+	var jl := _make_label("邀请加入", 15, C_ACCENT, true)
 	jl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	join_row.add_child(jl)
-	_join_code_edit = _make_edit("输入 8 位房间码", false, 8)
-	_join_code_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_join_code_edit.custom_minimum_size = Vector2(120., 36.)
-	_join_code_edit.text_submitted.connect(func(_t): _on_join_by_code())
+	_clip_join_btn = _make_button("从剪贴板自动加入", false, true)
+	_clip_join_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_clip_join_btn.custom_minimum_size = Vector2(160., 36.)
+	_clip_join_btn.pressed.connect(_on_join_from_clipboard)
+	join_row.add_child(_clip_join_btn)
+	# 隐藏的备用输入框：自动填入后走同一条 join 通道；无障碍/调试也能直接调 _on_join_by_code()
+	_join_code_edit = _make_edit("", false, 8)
+	_join_code_edit.visible = false
 	join_row.add_child(_join_code_edit)
-	_join_btn = _make_button("加入房间", false, true)
-	_join_btn.custom_minimum_size = Vector2(92., 36.)
+	_join_btn = _make_button("", false, true)
+	_join_btn.visible = false
 	_join_btn.pressed.connect(_on_join_by_code)
 	join_row.add_child(_join_btn)
 	_lobby_view.add_child(join_row)
@@ -515,9 +525,12 @@ func _build_room_view() -> void:
 	_room_code_label = _make_label("", 22, C_WARN, true)
 	_room_code_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	code_row.add_child(_room_code_label)
-	_copy_code_btn = _make_button("复制房间码", false, true)
+	_copy_code_btn = _make_button("复制邀请码", false, true)
 	_copy_code_btn.pressed.connect(_on_copy_code)
 	code_row.add_child(_copy_code_btn)
+	_room_ai_btn = _make_button("机器人补位：开", false, true)
+	_room_ai_btn.pressed.connect(_on_room_ai_toggle)
+	code_row.add_child(_room_ai_btn)
 	_start_btn = _make_button("开始对局", true, true)
 	_start_btn.pressed.connect(_on_start_match)
 	code_row.add_child(_start_btn)
@@ -893,7 +906,7 @@ func _render_lobby(data: Dictionary, _me: Dictionary) -> void:
 		qtext = "当前状态：正在休闲匹配中…\n"
 	elif _queued == "ranked":
 		qtext = "当前状态：正在排位匹配中…\n"
-	qtext += "休闲队列 %d / 满 %d 人成局（空位 AI 补位）    排位队列 %d / 满 %d 人成局（仅真人）" % [int(queue.get("casual", 0)), int(queue.get("casual_need", 2)), int(queue.get("ranked", 0)), int(queue.get("ranked_need", 6))]
+	qtext += "休闲队列 %d / 满 %d 人成局（空位 AI 补位，满 6 席后房主点开始）    排位队列 %d / 满 %d 人成局（仅真人）" % [int(queue.get("casual", 0)), int(queue.get("casual_need", 2)), int(queue.get("ranked", 0)), int(queue.get("ranked_need", 6))]
 	_queue_label.text = qtext
 
 
@@ -923,10 +936,14 @@ func _rebuild_rooms(rooms: Array) -> void:
 		row.add_child(_make_label("房主 %s" % str(r.get("host_name", "")), 13, C_DIM))
 		var cnt := int(r.get("member_count", 1))
 		var mx := int(r.get("max_players", 6))
+		var ai_seats := int(r.get("ai_seats", 0))
 		var started_room := bool(r.get("started", false))
-		row.add_child(_make_label("%d/%d" % [cnt, mx], 14, C_INK, true))
+		# 6 席满桌：AI 补位时显示「真人+AI/6」，真人仍可进房顶掉 AI 席；
+		# 关 AI 补位时显示「真人/6」，满 6 真人才不可加入。
+		var seat_txt := "%d+%dAI/%d" % [cnt, ai_seats, mx] if ai_seats > 0 else "%d/%d" % [cnt, mx]
+		row.add_child(_make_label(seat_txt, 14, C_INK, true))
 		if mode == "casual":
-			row.add_child(_make_label("AI补位" if bool(r.get("ai_fill", false)) else "无AI", 12, C_MUTED))
+			row.add_child(_make_label("AI补位" if bool(r.get("ai_fill", false)) else "仅真人", 12, C_MUTED))
 		var jb := _make_button("加入", true, true)
 		jb.custom_minimum_size = Vector2(66., 30.)
 		if started_room:
@@ -1000,10 +1017,13 @@ func _render_room(data: Dictionary, me: Dictionary) -> void:
 	var ai := bool(r.get("ai_fill", false))
 	var cnt := int(r.get("member_count", 0))
 	var mx := int(r.get("max_players", 6))
+	var ai_seats := int(r.get("ai_seats", 0))
+	var filled := int(r.get("filled_seats", cnt + ai_seats))
 	_room_title.text = str(r.get("name", "房间"))
 	var mode_text := "休闲房" if mode == "casual" else "排位房"
-	var fill_text := ("空位 AI 补位" if ai else "无 AI 补位") if mode == "casual" else "仅真人 · 禁止 AI 补位"
-	_room_info.text = "%s  ·  房主 %s  ·  %d/%d 人  ·  %s" % [mode_text, str(r.get("host_name", "")), cnt, mx, fill_text]
+	var fill_text := ("机器人补位（空位记 AI）" if ai else "仅真人（无 AI）") if mode == "casual" else "排位 · 仅真人"
+	var seat_txt := "%d 真人 + %d AI = %d/%d 席" % [cnt, ai_seats, filled, mx] if ai_seats > 0 else "%d/%d 席" % [cnt, mx]
+	_room_info.text = "%s  ·  房主 %s  ·  %s  ·  %s" % [mode_text, str(r.get("host_name", "")), seat_txt, fill_text]
 	_room_code_label.text = code
 	var members: Array = r.get("members", []) as Array if typeof(r.get("members", [])) == TYPE_ARRAY else []
 	var msig := JSON.stringify(members)
@@ -1033,14 +1053,19 @@ func _render_room(data: Dictionary, me: Dictionary) -> void:
 			row.add_child(_make_label("在线" if online else "离线", 12, C_OK if online else C_ERR))
 			_room_members_box.add_child(pc)
 	var is_host := bool(me.get("is_host", false))
+	# 房主可在房间内随时切换机器人补位（排位房禁止）
+	_room_ai_btn.visible = is_host and mode == "casual" and not started_room
+	_room_ai_btn.disabled = _act_busy
+	_room_ai_btn.text = "机器人补位：开" if ai else "机器人补位：关"
 	_start_btn.visible = is_host
-	var eligible := cnt >= 2 if mode == "casual" else cnt >= 6
+	var eligible := filled >= mx
 	_start_btn.disabled = started_room or _act_busy or not eligible
-	_start_btn.text = "对局进行中…" if started_room else "开始对局"
+	_start_btn.text = "对局进行中…" if started_room else ("开始对局" if eligible else "还差 %d 席" % (mx - filled))
 	if started_room:
 		_room_note.text = "对局已开始，正在进入战场…"
 	elif mode == "casual":
-		_room_note.text = "休闲房：2~6 人即可开局，空位由 AI 补位。" + ("你是房主：人到齐后点上方「开始对局」。" if is_host else "等待房主开始对局。")
+		_room_note.text = ("休闲房：机器人补位开时，空位自动算 AI 席（1 真人 + 5 AI 也能开）；关掉后必须 6 名真人。" +
+			("你是房主：坐满 6 席后点上方「开始对局」，不会自动开局。" if is_host else "等待房主坐满 6 席并点「开始对局」。"))
 	else:
 		_room_note.text = "排位房：必须 6 名真人玩家，不允许 AI 补位。" + ("你是房主：6 人到齐后点上方「开始对局」。" if is_host else "等待房主开始对局。")
 
@@ -1178,9 +1203,41 @@ func _on_create_room() -> void:
 func _on_join_by_code() -> void:
 	var code := _join_code_edit.text.strip_edges().to_upper()
 	if code.length() != 8:
-		_set_msg("请输入 8 位房间码", "error")
+		_set_msg("没有可加入的房间码", "error")
 		return
 	_on_join_room(code)
+
+
+## 从任意文本（纯房间码 / 邀请链接 / 聊天消息）里提取 8 位房间码；找不到返回空串。
+static func extract_room_code(raw: String) -> String:
+	var alphabet := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	var run := ""
+	for i in raw.length():
+		var ch := raw[i].to_upper()
+		if alphabet.contains(ch):
+			run += ch
+			if run.length() >= 8:
+				return run.substr(0, 8)
+		else:
+			run = ""
+	return ""
+
+
+## 从剪贴板自动识别 8 位房间码/邀请链接并进房（房主点「复制邀请码」后发给朋友即可）。
+func _on_join_from_clipboard() -> void:
+	var code := extract_room_code(DisplayServer.clipboard_get())
+	if code.is_empty():
+		_set_msg("剪贴板里没有 8 位邀请码：请先在群里复制房主发的邀请码，再点这里自动加入", "error")
+		return
+	_join_code_edit.text = code
+	_on_join_room(code)
+
+
+## 房主在房间内切换机器人补位（调服务端，所有成员同步）
+func _on_room_ai_toggle() -> void:
+	var r: Dictionary = _current_room
+	var want := not bool(r.get("ai_fill", false))
+	_act("/lobby/rooms/ai", {"ai_fill": want}, _on_room_state_result, "")
 
 
 func _on_join_room(code: String) -> void:
@@ -1216,7 +1273,8 @@ func _on_room_state_result(data: Dictionary, _unused := "") -> void:
 		var room_obj: Dictionary = data.get("room", {}) as Dictionary
 		var code := str(me2.get("room_code", ""))
 		var rn := str(room_obj.get("name", "房间"))
-		_set_msg("已进入「%s」，房间码 %s（可点「复制房间码」发给朋友）" % [rn, code], "ok")
+		var ai_txt := "机器人补位开" if bool(room_obj.get("ai_fill", true)) else "仅真人"
+		_set_msg("已进入「%s」· %s · 满 6 席后由房主点「开始对局」；点「复制邀请码」发给朋友即可一键加入" % [rn, ai_txt], "ok")
 		_join_code_edit.text = ""
 		_chat_channel = "world"
 		_set_chat_channel("room")
@@ -1253,7 +1311,7 @@ func _on_copy_code() -> void:
 	if code.is_empty():
 		return
 	DisplayServer.clipboard_set(code)
-	_set_msg("房间码 %s 已复制到剪贴板" % code, "info")
+	_set_msg("邀请码 %s 已复制：发给朋友，对方点「从剪贴板自动加入」即可进房，无需手输" % code, "info")
 
 
 func _act(path: String, body: Variant, on_ok: Callable, ok_msg := "") -> void:
