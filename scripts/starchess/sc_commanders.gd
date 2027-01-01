@@ -21,9 +21,9 @@ const ROWS: Array = [
 		"bias": "导弹 / 盾抗",
 	},
 	{
-		"id": "gallente_tender", "name": "联邦整备统领",
+		"id": "gallente_tender", "name": "联邦后勤统领",
 		"empire": "gallente", "empire_cn": "盖伦特", "flow": "tender",
-		"desc": "母舰整备：每回合开始为全体友舰回复少量耐久。",
+		"desc": "母舰维护：每回合开始为全体友舰回复少量耐久。",
 		"bias": "混合炮 / 甲抗",
 	},
 	{

@@ -9,7 +9,7 @@ const TACTICS := preload("res://scripts/data/sc_tactical_cards.gd")
 const SUPPORT := preload("res://scripts/data/sc_support_table.gd")
 
 # [Base hull, upgraded hull]. The base names match EveShipAssetIndex.
-# Star Chess assigns Cerberus to two cards and uses a refit for Abaddon.
+# Star Chess assigns Cerberus to two cards; Abaddon upgrades to the Navy Issue.
 # The Star Chess Punisher upgrade is displayed as Retribution in English.
 const SHIP_NAMES_EN: Dictionary[String, Array] = {
 	"condor": ["Condor", "Harpy"],
@@ -53,7 +53,7 @@ const SHIP_NAMES_EN: Dictionary[String, Array] = {
 	"maller": ["Maller", "Sacrilege"],
 	"augoror": ["Augoror", "Guardian"],
 	"coercer": ["Coercer", "Heretic"],
-	"abaddon": ["Abaddon", "Abaddon (Refit)"],
+	"abaddon": ["Abaddon", "Abaddon Navy Issue"],
 	"harbinger": ["Harbinger", "Absolution"],
 	"prophecy": ["Prophecy", "Damnation"],
 	"thorax": ["Thorax", "Deimos"],
@@ -99,19 +99,12 @@ const KEYWORDS: Dictionary[String, String] = {
 	"电子战免疫": "EWAR immunity",
 	"瘫痪": "Disable",
 	"部署": "Deploy",
-	"退场": "Withdraw",
-	"登场": "Deploy",
-	"整备": "Prepare",
-	"牺牲": "Detonate",
-	"合成": "Merge",
-	"开团": "Engage",
 	"开战": "Battle start",
 	"释放": "Activate",
 	"特性": "Trait",
 	"击毁": "Kill",
-	"凯旋": "Victory",
-	"败阵": "Defeat",
-	"连携": "Link",
+	"战胜": "Victory",
+	"战败": "Defeat",
 	"策略": "Strategy",
 	"转瞬": "Fleeting",
 	"短程跃迁": "Micro jump",
@@ -121,7 +114,6 @@ const KEYWORDS: Dictionary[String, String] = {
 	"装甲": "Armor",
 	"护盾": "Shield",
 	"等级": "Level",
-	"闪现": "Blink",
 	"夺取": "Capture",
 	"策略牌": "Strategy card",
 	"效应牌": "Effect card",
@@ -253,7 +245,7 @@ const MATCH_TOKENS: Dictionary[String, Array] = {
 	"liquidate": ["平等交易", "Fair Exchange"],
 	"handicap": ["胜之不武", "Unfair Advantage"],
 	"broken_core": ["破损核心", "Broken Core"],
-	"entry_cache": ["锦囊", "Tactical Pouch"],
+	"entry_cache": ["入场缓存", "Entry Cache"],
 	"reign": ["统治方案", "Imperial Strategy"],
 	"same_tier_training": ["有福同享", "Shared Fortune"],
 	"rift": ["混沌裂隙", "Chaos Rift"],
@@ -398,7 +390,7 @@ const SUPPORT_NAMES_EN: Dictionary[String, String] = {
 	"sp_auto_638003": "Unfair Advantage",  # 胜之不武
 	"sp_auto_636516": "Thorn Cage",  # 荆棘牢笼
 	"sp_auto_636115": "The More the Better",  # 多多益善
-	"sp_auto_636117": "Imperial Prep Edict",  # 皇家整备敕令
+	"sp_auto_636117": "Imperial Prep Edict",  # 皇家预备敕令
 	"sp_auto_636514": "Fateful Encounter",  # 因缘际会
 	"sp_auto_636201": "Black Market Core",  # 黑市核心
 	"sp_auto_636202": "Paid in Full",  # 钱货两讫
@@ -446,7 +438,7 @@ const SUPPORT_NAMES_EN: Dictionary[String, String] = {
 	"sp_auto_636417": "Automated Factory",  # 全自动工厂
 	"sp_auto_636418": "Orbital Support Tower",  # 轨道支援控制塔
 	"sp_auto_636505": "Divine Protection",  # 神明庇佑
-	"sp_auto_636211": "Sacrifice Program",  # 牺牲者计划
+	"sp_auto_636211": "Detonation Program",  # 殉爆计划
 	"sp_auto_636205": "Core Components",  # 核心散件
 	"sp_auto_636204": "Core Machine",  # 核心机
 	"sp_auto_636203": "Precision Structure",  # 精密化结构
@@ -503,13 +495,13 @@ const SUPPORT_NAMES_EN: Dictionary[String, String] = {
 	"sp_auto_681001": "Hold Position",  # 买橘子去
 	"sp_auto_634032": "Shield Erosion",  # 蚀盾
 	"sp_auto_634030": "Fleet Expansion",  # 编队扩容
-	"sp_auto_634028": "Battle Preparation",  # 战前整备
+	"sp_auto_634028": "Battle Preparation",  # 战前预备
 	"sp_auto_634014": "Delayed Gratification",  # 延迟满足
 	"sp_auto_633020": "Fully Armed",  # 披甲执锐
 	"sp_auto_633014": "Faction Firepower Override",  # 阵营识别·火力解限
 	"sp_auto_632012": "Catch Your Breath",  # 调息
 	"sp_auto_681011": "Fleet Recruitment",  # 招商引舰
-	"sp_auto_681012": "Double Preparation",  # 双发整备
+	"sp_auto_681012": "Double Preparation",  # 双发预备
 	"sp_auto_681013": "Double Detonation",  # 双发殉爆
 	"sp_auto_623001": "Three of a Kind",  # 一掷三舰
 	"sp_auto_681015": "Double Deployment",  # 双发入场
@@ -549,8 +541,8 @@ const UI_TERMS: Dictionary[String, Array] = {
 	"use": ["使用", "Use"],
 	"used": ["已用", "Used"],
 	"loaded": ["已装载", "Loaded"],
-	"awakened": ["已觉醒", "Awakened"],
-	"not_awakened": ["未觉醒", "Not awakened"],
+	"awakened": ["已科技升级", "Tech upgraded"],
+	"not_awakened": ["未科技升级", "Not upgraded"],
 	"in_combat": ["战斗中", "In combat"],
 	"secret_cards": ["秘技牌", "Secret cards"],
 	"no_secrets": ["暂无秘技牌", "No secret cards"],
@@ -597,7 +589,7 @@ const UI_TERMS: Dictionary[String, Array] = {
 	"phase": ["阶段", "Phase"],
 	"prep": ["备战", "Prep"],
 	"prep_phase": ["备战阶段", "Preparation"],
-	"formation": ["布阵整备", "Formation"],
+	"formation": ["布阵备战", "Formation"],
 	"battle": ["战斗", "Battle"],
 	"start_battle": ["开始战斗", "Start battle"],
 	"combat": ["战斗", "Combat"],
@@ -784,9 +776,9 @@ const UI_TERMS: Dictionary[String, Array] = {
 	"equipment_forge": ["装备仓·定向锻造", "Equipment bay · Targeted forge"],
 	"no_equipment": ["暂无待挂载装备", "No modules available"],
 	"no_ships": ["尚未部署舰船", "No ships deployed"],
-	"tactics": ["战术牌", "Tactics"],
-	"tactical_hand": ["战术副手牌", "Tactical hand"],
-	"no_tactics": ["暂无可用战术牌", "No tactics available"],
+	"tactics": ["策略牌", "Strategy cards"],
+	"tactical_hand": ["策略副手牌", "Strategy hand"],
+	"no_tactics": ["暂无可用策略牌", "No strategy cards"],
 	"select_target": ["选择目标", "Select target"],
 	"select_ship": ["选择舰船", "Select ship"],
 	"target_hint": ["选择舰船或点击棋盘目标", "Choose a ship or a board target"],

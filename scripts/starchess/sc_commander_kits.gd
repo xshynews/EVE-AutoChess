@@ -40,7 +40,7 @@ const KITS := {
 	MERCHANT:{
 		"skill":{"name":"小额回报", "card_id":"small_return", "desc":"每次合流或主动使用计数加一，满 4 次获得【小额投资】。"},
 		"secret":{"name":"回报丰厚", "card_id":"big_invest", "card_name":"大额投资", "desc":"每使用 6 张小额投资，获得一张大额投资。"},
-		"exclusive":{"name":"富甲天下", "desc":"觉醒时获得【投资天才】，指定一艘在场友舰，获得 4 张同名牌。"}},
+		"exclusive":{"name":"富甲天下", "desc":"科技升级时获得【投资天才】，指定一艘在场友舰，获得 4 张同名牌。"}},
 	MIMIC:{
 		"skill":{"name":"复制手操", "card_id":"manual_copy", "desc":"获得【复制】（消耗 1 星币起，每施放 4 次消耗 +1），复制上次手动打出的非镜像舰船；复制出的舰船打出后回到待复制状态。"},
 		"secret":{"name":"复制专家", "card_id":"batch_copy", "card_name":"批量复制", "desc":"每使用 4 张复制，获得一张批量复制。"},
@@ -66,7 +66,7 @@ const KITS := {
 		"skill":{"name":"轮换检修", "desc":"等级最低的友舰永久 +2 级。"},
 		"secret":{"name":"星港扩容", "card_id":"dock", "card_name":"船坞扩建",
 			"desc":"舰队总等级达到 30 / 90 / 180 时各获得一张。"},
-		"exclusive":{"name":"并联整备", "desc":"额外整备次低等级舰，全队战斗回复提高 25%。"}},
+		"exclusive":{"name":"双重检修", "desc":"轮换检修额外作用1艘低等级舰，全队战斗回复提高 25%。"}},
 	GATE:{
 		"skill":{"name":"门盾充能", "desc":"最前一排友舰各获得 60 点临时装甲。"},
 		"secret":{"name":"阵地轮值", "card_id":"guard", "card_name":"帝国卫队",

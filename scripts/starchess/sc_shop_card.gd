@@ -11,22 +11,19 @@ const HARDWARE := preload("res://scripts/starchess/sc_hardware_icons.gd")
 const SC_ICONS := preload("res://scripts/starchess/sc_icons.gd")
 const RANK_CREST := preload("res://scripts/starchess/sc_rank_crest.gd")
 const TIMINGS := {
-	"入场": "舰船加入编队时触发", "预备": "整备阶段开始时触发", "合流": "合流或打出对应舰船时触发",
+	"入场": "舰船加入编队时触发", "预备": "备战阶段开始时触发", "合流": "合流或打出对应舰船时触发",
 	"接敌": "战斗开始接敌时触发", "殉爆": "舰船被击毁时触发", "突击": "开战突进接敌时触发",
 	"共振": "满足共振条件时触发", "谐波": "满足共鸣条件时触发", "特性": "舰船固有精锐特性",
-	"整备": "整备阶段开始时", "登场": "舰船加入编队时", "退场": "舰船离开编队时",
-	"开团": "战斗开始时", "牺牲": "舰船被击毁时", "复生": "舰船重新投入战斗时",
-	"凯旋": "战斗胜利结算时", "败阵": "战斗失败结算时", "合成": "同名舰船合流时",
-	"释放": "电容充满且有可选目标时", "击毁": "击毁敌舰时", "连携": "满足连携条件时",
-	"部署": "舰船加入编队时", "开战": "战斗开始时",
+	"复生": "舰船重新投入战斗时", "战胜": "战斗胜利结算时", "战败": "战斗失败结算时",
+	"释放": "电容充满且有可选目标时", "击毁": "击毁敌舰时",
+	"撤退": "舰船撤回编队时",
 }
 # Stable keyword identifiers used by the interface verifier. Card faces print the tag itself.
 const SYMBOLS := {
 	"入场":"deploy", "预备":"prep", "合流":"upgrade", "接敌":"start",
 	"殉爆":"death", "突击":"kill", "共振":"link", "谐波":"link", "特性":"cast",
-	"整备":"prep", "登场":"deploy", "退场":"salvage", "开团":"start", "牺牲":"death",
-	"复生":"revive", "凯旋":"victory", "败阵":"defeat", "合成":"upgrade",
-	"释放":"cast", "击毁":"kill", "连携":"link", "部署":"deploy", "开战":"start",
+	"复生":"revive", "战胜":"victory", "战败":"defeat", "撤退":"salvage",
+	"释放":"cast", "击毁":"kill",
 }
 
 const SURFACE := preload("res://scripts/starchess/sc_card_surface.gdshader")
@@ -967,7 +964,7 @@ func configure(data: Dictionary, energy: int, matching: bool, in_stock: bool = t
 	_metadata_only = false
 	tooltip_text = details(data)
 	if merge:
-		tooltip_text += "\n%s  +%d 级" % [TIMINGS["合成"], _merge_gain()]
+		tooltip_text += "\n合流  +%d 级" % _merge_gain()
 	if ship.has("module"):
 		tooltip_text += "\n" + str(ship.module)
 	if in_hand and SYSTEMS.is_motherhive(data):
@@ -1066,7 +1063,7 @@ static func details(data: Dictionary) -> String:
 
 static func trigger(data: Dictionary, matching := false) -> String:
 	if matching:
-		return "合成"
+		return "合流"
 	if data.get("trigger", "") in TIMINGS and not META.upgraded(data):
 		return data.trigger
 	var row := META.ship(str(data.get("id", "")))

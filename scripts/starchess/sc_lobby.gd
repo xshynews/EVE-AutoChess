@@ -720,7 +720,7 @@ func _showcase(vis: float) -> void:
 	var awaken_ink := Color(CHAMPAGNE_BRASS, alpha)
 	_kit_entry(x, y, W, UI_ICONS.t2_texture(&"awakened"),
 			Color(CHAMPAGNE_BRASS.lerp(ICE_WHITE, .24), alpha),
-			"Lv.%d 觉醒" % c.exclusive.level, str(c.exclusive.name),
+			"Lv.%d 科技升级" % c.exclusive.level, str(c.exclusive.name),
 			str(c.exclusive.desc), awaken_ink, alpha)
 
 

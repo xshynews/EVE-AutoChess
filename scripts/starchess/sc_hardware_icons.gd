@@ -170,7 +170,7 @@ const _TACTICS: Dictionary[String, Array] = {
 
 	# Match and support rewards can enter the rail without a catalog card.
 	"split": ["tac_aux_armor", "母巢分担30%伤害"],
-	"exchange": ["tac_cap_flux", "3能量换锦囊"],
+	"exchange": ["tac_cap_flux", "3能量换效应牌"],
 	"steal": ["tac_sovereign_seal", "窃取至多20级皇权"],
 	"broken_core": ["tac_core_std", "仅触发核心效果"],
 	"discover": ["tac_fleet_select", "选一艘舰船入手"],
@@ -253,7 +253,7 @@ const _SUPPORT_TERMS: Dictionary[String, Array] = {
 	"mod_drone_array": ["盖伦特", "无人机", "母巢", "召唤", "克隆", "gallente", "drone", "summon"],
 	"mod_missile": ["加达里", "导弹", "鱼雷", "caldari", "missile"],
 	"mod_laser": ["激光", "光束", "灼烧", "点燃", "laser"],
-	"mod_cloak_emitter": ["隐", "免死", "无敌", "复生", "闪现", "cloak", "blink"],
+	"mod_cloak_emitter": ["隐", "免死", "无敌", "复生", "短程跃迁", "cloak", "blink"],
 	"tac_warp_drop": ["增援", "援军", "跃迁", "空投", "突击", "warp", "reinforce", "deploymissing"],
 	"mod_drone_nav_link": ["编队", "阵型", "协同", "同势力", "相邻", "连携", "formation", "faction"],
 	"mod_stasis_web": ["太空舱", "眩晕", "减速", "控制", "stun", "podsec"],
@@ -288,7 +288,7 @@ static func _static_init() -> void:
 		if id != "discover":
 			_tactic_ids[Catalog.tactic_name(id, "zh").to_lower()] = id
 			_tactic_ids[Catalog.tactic_name(id, "en").to_lower()] = id
-	_tactic_ids["破损古币"] = "broken_core"
+	_tactic_ids["破损核心"] = "broken_core"
 
 
 static func _equip_id(row: Dictionary) -> String:

@@ -1339,7 +1339,7 @@ func _show_rejection(reason: String, cell := Vector2i(-1, -1)) -> void:
 			_warning_icons = [&"lock", &"equip_slot"]
 		"暂无舰船":
 			_warning_icons = [&"fleet", &"empty_slot"]
-		"装备不存在", "未知装备", "装备或目标不存在", "目标不存在", "舰船不存在", "战术牌不存在", "装备或舰船已变化":
+		"装备不存在", "未知装备", "装备或目标不存在", "目标不存在", "舰船不存在", "策略牌不存在", "装备或舰船已变化":
 			_warning_icons = [&"hand", &"target", &"refresh_pip"]
 		"没有可用的协议或符合条件的友舰":
 			_warning_icons = [&"protocol", &"ally", &"warning"]

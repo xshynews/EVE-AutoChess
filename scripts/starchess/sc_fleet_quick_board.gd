@@ -60,7 +60,7 @@ func _ready() -> void:
 	clip_contents = false
 
 	_btn_switch = _make_hbtn("切换构成", _on_switch_pressed, 13)
-	_btn_switch.tooltip_text = "打开舰队构成管理页切换/编辑（仅整备期可切换）"
+	_btn_switch.tooltip_text = "打开舰队构成管理页切换/编辑（仅备战阶段可切换）"
 	_btn_guide = _make_hbtn("攻略 ›", _on_guide_pressed, 13)
 	_btn_guide.tooltip_text = "打开当前构成的完整详情页（思路 / 克制 / 推荐牌说明）"
 	_btn_close = _make_hbtn("×", _on_close_pressed, 16)
@@ -614,7 +614,7 @@ func _draw() -> void:
 
 	if _plan.is_empty():
 		_txt(Vector2(0.0, 210.0), "当前还没有启用的目标构成", 18, ICE_WHITE, true, HORIZONTAL_ALIGNMENT_CENTER, size.x)
-		_txt(Vector2(0.0, 244.0), "整备期点击右上「选择构成」挑一套阵容即可", 13, DIM, false, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		_txt(Vector2(0.0, 244.0), "备战阶段点击右上「选择构成」挑一套阵容即可", 13, DIM, false, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 		return
 
 	match _tab:

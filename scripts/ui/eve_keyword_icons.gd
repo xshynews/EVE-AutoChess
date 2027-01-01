@@ -6,10 +6,10 @@ extends RefCounted
 ## 16x. Halve three times with bilinear filtering for a 2x alpha mask.
 ## See EveTierIcon for why we use a fixed size and LINEAR without mipmaps.
 const LABELS := {
-	"prep":"整备", "deploy":"登场", "salvage":"退场", "start":"开团",
-	"death":"牺牲", "revive":"复生", "victory":"凯旋", "defeat":"败阵",
-	"upgrade":"合成", "blink":"闪现", "siphon":"夺取", "overdrive":"临时过载",
-	"cast":"施法", "kill":"击毁", "counter":"反制", "link":"连携",
+	"prep":"预备", "deploy":"入场", "salvage":"撤退", "start":"接敌",
+	"death":"殉爆", "revive":"复生", "victory":"战胜", "defeat":"战败",
+	"upgrade":"合流", "blink":"短程跃迁", "siphon":"夺取", "overdrive":"临时过载",
+	"cast":"释放", "kill":"击毁", "counter":"反制", "link":"共振",
 }
 const GLYPHS := {
 	"prep": "M6 2.5H14L18.5 10L14 17.5H6L1.5 10Z M10 6V14M6 10H14",

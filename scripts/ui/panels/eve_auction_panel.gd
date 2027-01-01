@@ -267,7 +267,7 @@ func open(model: BOOK, player: int, music: EveAudio, inspector: INSPECTOR) -> vo
 	pass_btn.draw.connect(_draw_exit_trigger.bind(pass_btn, false))
 	pass_btn.modulate.a = 0.0
 
-	resume = _make_trigger("Continue", PASS_RECT, "返回整备", _close)
+	resume = _make_trigger("Continue", PASS_RECT, "返回备战阶段", _close)
 	resume.draw.connect(_draw_exit_trigger.bind(resume, true))
 	resume.modulate.a = 0.0
 	resume.hide()

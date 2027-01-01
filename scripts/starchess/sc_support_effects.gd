@@ -121,26 +121,26 @@ const _COMPILED_RULES := {
 	"sp_auto_636103": {"num":106,"kind":"prism","hits":6,"growth":0.01}, # 银 · 光棱塔
 	"sp_auto_646001": {"num":107,"kind":"grant","equip":"eq_mxy5hxn634b9"}, # 银 · 破妄之刃
 	"sp_auto_636105": {"num":108,"kind":"round_start","royalty_per_commander_level":3}, # 银 · 场外供能
-	"sp_auto_636106": {"num":109,"kind":"prep_equip","goal":5,"limit":3}, # 银 · 积极整备
+	"sp_auto_636106": {"num":109,"kind":"prep_equip","goal":5,"limit":3}, # 银 · 皇家特供
 	"sp_auto_638008": {"num":110,"kind":"blink_kill","duration":0.5}, # 银 · 瞬影连斩
 	"sp_auto_638003": {"num":111,"kind":"victory_handicap","uses":3,"bonus":20,"cost_damage":10}, # 银 · 胜之不武
 	"sp_auto_636516": {"num":112,"kind":"thorn_cage","interval":5,"duration":2}, # 银 · 荆棘牢笼
 	"sp_auto_636115": {"num":113,"kind":"fleet_attacks","initial_royalty":10,"every":10,"royalty":1}, # 银 · 动能灌注
 	"sp_auto_636117": {"num":114,"kind":"extra_prep"}, # 银 · 智能装甲
 	"sp_auto_636514": {"num":115,"kind":"fate_totem"}, # 银 · 因缘际会
-	"sp_auto_636201": {"num":116,"kind":"prismatic_core","bonus":7}, # 银 · 多彩古币
+	"sp_auto_636201": {"num":116,"kind":"prismatic_core","bonus":7}, # 银 · 黑市核心
 	"sp_auto_636202": {"num":117,"kind":"sell_core","goal":3,"equip":"eq_mxy5h25oqweb"}, # 银 · 以物易物
 	"sp_auto_636512": {"num":118,"kind":"totem_shield","per_round":100}, # 银 · 坚不可摧
 	"sp_auto_636510": {"num":119,"kind":"temporary_totem"}, # 银 · 图腾启灵
 	"sp_auto_636206": {"num":120,"kind":"core_legacy"}, # 银 · 传家宝
-	"sp_auto_636209": {"num":121,"kind":"bonus_core","bonus":2}, # 银 · 古币翻新
+	"sp_auto_636209": {"num":121,"kind":"bonus_core","bonus":2}, # 银 · 黑市特供
 	"sp_auto_636506": {"num":122,"kind":"bloom_seed","initial_ship":"algos","heal":0.03}, # 银 · 生命绽放
 	"sp_auto_636213": {"num":123,"kind":"sacrifice_gift","initial_ship":"cyclone","bonus":3}, # 银 · 献祭之赐
 	"sp_auto_636415": {"num":124,"kind":"round_start","ships":1,"initial_ships":1,"faction":"盖伦特"}, # 银 · 贤士登门
 	"sp_auto_636215": {"num":125,"kind":"break_core"}, # 银 · 零钱兑换
 	"sp_auto_636413": {"num":126,"kind":"deduction_strategy"}, # 银 · 乘胜追击
 	"sp_auto_636217": {"num":127,"kind":"final_guard","speed":0.5,"per_death":0.25}, # 银 · 最终守卫
-	"sp_auto_636218": {"num":128,"kind":"sacrifice_core","goal":3}, # 银 · 古币契约
+	"sp_auto_636218": {"num":128,"kind":"sacrifice_core","goal":3}, # 银 · 核心回收
 	"sp_auto_613002": {"num":129,"kind":"round_start","initial_vouchers":1,"tiers":[3],"xp":1,"coins_if_max":1}, # 银 · 保持进步
 	"sp_auto_636412": {"num":130,"kind":"devour","initial_ship":"myrmidon","goal":6,"hp_gain":0.3}, # 银 · 鲸吞
 	"sp_auto_636221": {"num":131,"kind":"lucky_core","chance":0.5}, # 银 · 幸运硬币
@@ -151,7 +151,7 @@ const _COMPILED_RULES := {
 	"sp_auto_636317": {"num":136,"kind":"battle_start","faction":"加达里","empty_hp":1,"recovery":0.2}, # 银 · 膨化生命
 	"sp_auto_636306": {"num":137,"kind":"dragon","initial_ship":"caracal"}, # 银 · 孤胆狞獾
 	"sp_auto_636307": {"num":138,"kind":"ally_cast","initial_ship":"scorpion","center":"scorpion","radius":1,"faction":"加达里","exclude_center":true,"cap":10}, # 银 · 卧龙威势
-	"sp_auto_636314": {"num":139,"kind":"double_entry"}, # 银 · 锦囊妙计
+	"sp_auto_636314": {"num":139,"kind":"double_entry"}, # 银 · 谋断
 	"sp_auto_636310": {"num":140,"kind":"share_crit","initial_ship":"caracal"}, # 银 · 勇冠三军
 	"sp_auto_636219": {"num":141,"kind":"core_power","count":4}, # 金 · 钱生战力
 	"sp_auto_636313": {"num":142,"kind":"control_growth","shield_dmg":20,"bonus":1}, # 金 · 控制感应
@@ -237,10 +237,10 @@ const _COMPILED_RULES := {
 	"sp_auto_633014": {"num":222,"kind":"battle_start","same_faction":6,"both_damage":50,"atk_speed":0.5}, # 金 · 同心协力
 	"sp_auto_632012": {"num":223,"kind":"round_start","hp":3,"xp_if_full":4}, # 金 · 泉水
 	"sp_auto_681011": {"num":224,"kind":"buy_capacity","cost":8,"capacity":1,"limit":3}, # 金 · 扩编高峰
-	"sp_auto_681012": {"num":225,"kind":"round_start","initial_ships":1,"ships":1,"keyword":"预备"}, # 金 · 补给线：整备
+	"sp_auto_681012": {"num":225,"kind":"round_start","initial_ships":1,"ships":1,"keyword":"预备"}, # 金 · 双发预备
 	"sp_auto_681013": {"num":226,"kind":"round_start","initial_ships":1,"ships":1,"keyword":"殉爆"}, # 金 · 补给线：牺牲
 	"sp_auto_623001": {"num":227,"kind":"grant","ships":3,"tiers":[4,5],"faction":"","coins":0,"choices":0}, # 金 · 三人游
-	"sp_auto_681015": {"num":228,"kind":"round_start","initial_ships":1,"ships":1,"keyword":"入场"}, # 金 · 补给线：登场
+	"sp_auto_681015": {"num":228,"kind":"round_start","initial_ships":1,"ships":1,"keyword":"入场"}, # 金 · 双发入场
 	"sp_auto_681016": {"num":229,"kind":"rift","multiplier":2}, # 金 · 混沌次元
 	"sp_auto_622010": {"num":230,"kind":"play_ship","tier":3,"level":6}, # 金 · 中流砥柱
 	"sp_auto_622008": {"num":231,"kind":"battle_start","low_only_copy":true}, # 金 · 小咖秀
@@ -432,7 +432,7 @@ static func telemetry(seat: Dictionary, card_id: String) -> Dictionary:
 				label = "等级 %d/%d" % [count,goal]
 			"prep_equip":
 				active = e.get("paid",0)<e.limit
-				label = "整备 %d/%d · 装备 %d/%d" % [count,goal,e.get("paid",0),e.limit]
+				label = "预备 %d/%d · 装备 %d/%d" % [count,goal,e.get("paid",0),e.limit]
 			"crystal_dome": label = "护盾 %d" % count
 			"core_power": label = "已累计 +%d 级" % count
 			"royalty_exchange","prism","convert_royalty","royalty":
@@ -568,8 +568,8 @@ func _run(event: String, ctx: Dictionary) -> void:
 			# repeats on an already deployed unit. A redeploy is not a publication.
 			var unit: Dictionary = ctx.get("u",{})
 			if not ctx.has("unit_index") and not ctx.get("bonus_prep",false) and not unit.is_empty():
-				if ctx.keyword in ["入场","登场","预备","整备"] and bool(unit.get("_entry_settled",false)): return
-				if ctx.keyword in ["预备","整备"]:
+				if ctx.keyword in ["入场","预备"] and bool(unit.get("_entry_settled",false)): return
+				if ctx.keyword in ["预备"]:
 					if unit.get("_support_prep_round",-1) == s.round: return
 					unit._support_prep_round = s.round
 			_keyword(ctx.keyword)
@@ -1214,7 +1214,7 @@ func _bronze_a(n: int, event: String, e: Dictionary, ctx: Dictionary) -> void:
 					if e.active: ctx.token.uses = 2
 					_update_bank(e)
 		32:
-			if event=="keyword" and ctx.keyword in ["预备","整备"]:
+			if event=="keyword" and ctx.keyword in ["预备"]:
 				for u in sys._board(s):
 					if u.id==e.ship and (ctx.u.is_empty() or is_same(u,ctx.u)):
 						u.perm_atk_speed = u.get("perm_atk_speed",0.)+e.atk_speed
@@ -1638,7 +1638,7 @@ func _silver(n: int, event: String, e: Dictionary, ctx: Dictionary) -> void:
 				@warning_ignore("integer_division")
 				Keywords.add_amarr_royalty(s,(hundredths-remainder)/100)
 		109:
-			if event == "keyword" and ctx.keyword in ["预备","整备"] and e.get("paid",0)<e.limit:
+			if event == "keyword" and ctx.keyword in ["预备"] and e.get("paid",0)<e.limit:
 				if sys._count(e,"stacks") == e.goal:
 					e.stacks = 0
 					sys._count(e,"paid")
@@ -1667,7 +1667,7 @@ func _silver(n: int, event: String, e: Dictionary, ctx: Dictionary) -> void:
 				e.stacks = 0
 		114:
 			if event == "pick": s.armory.append(_random_amarr_royal_item())
-			if event == "keyword" and ctx.keyword in ["预备","整备"] and not ctx.get("bonus_prep",false):
+			if event == "keyword" and ctx.keyword in ["预备"] and not ctx.get("bonus_prep",false):
 				var unit: Dictionary = ctx.get("u",{})
 				for item in unit.get("equips",[]):
 					if sys._item(item).get("params",{}).get("star_source",false): _silver_repeat(unit,true,true)
@@ -1726,7 +1726,7 @@ func _silver(n: int, event: String, e: Dictionary, ctx: Dictionary) -> void:
 				var before: float = ratio+float(ctx.amount)/victim.total_max_hp()
 				if (before > .7 and ratio <= .7) or (before > .3 and ratio <= .3): victim.skill_cap = victim.skill_cap_max
 		139:
-			if event == "pick": sys._token(s,"entry_cache",{"name":"锦囊","desc":"本回合打出的入场舰船额外触发一次入场。"})
+			if event == "pick": sys._token(s,"entry_cache",{"name":"入场缓存","desc":"本回合打出的入场舰船额外触发一次【入场】效果。"})
 			if event == "use" and ctx.token.id == "entry_cache":
 				ctx.ok = true
 				e.replay_round = s.round
@@ -1812,7 +1812,7 @@ func _expire_dragon_leech(ship: EveShip, now: float) -> void:
 
 func _has_blink(ship: EveShip, unit: Dictionary) -> bool:
 	return Keywords._has_assault(unit) or unit.get("blink",false) or unit.get("id","")=="abaddon" \
-		or "闪现" in unit.get("keywords",[]) or ship.skill_memory.get("equipment",[]).any(func(p): return p.has("opening_warp"))
+		or ship.skill_memory.get("equipment",[]).any(func(p): return p.has("opening_warp"))
 
 
 func _silver_alive(k, team: int) -> Array:
@@ -2148,7 +2148,7 @@ func _silver_sacrifice(k, victim: EveShip) -> bool:
 	var u: Dictionary = k.originals.get(victim.id,{})
 	if u.is_empty(): return false
 	var tags: Array = u.get("keywords",[])
-	if "殉爆" in tags or "牺牲" in tags or u.get("scythe_mark",false): return true
+	if "殉爆" in tags or u.get("scythe_mark",false): return true
 	for owned in k.seats[victim.team].get("supports",[]):
 		if owned.effect.get("num",0)==143 and victim.faction_name()=="加达里": return true
 		if owned.effect.get("num",0)==162 and victim.faction_name()=="米玛塔尔": return true
@@ -2160,7 +2160,7 @@ func _silver_death(n: int,event: String,e: Dictionary,ctx: Dictionary) -> void:
 		e.stacks = 0
 		e.levels = 0
 		e.spent = false
-	if event=="keyword" and ctx.keyword in ["牺牲","殉爆"]:
+	if event=="keyword" and ctx.keyword in ["殉爆"]:
 		if n==128: _silver_contract(e)
 		if n==123 and ctx.get("revived",false):
 			# Native resonance already granted Cyclone its rank bonus.

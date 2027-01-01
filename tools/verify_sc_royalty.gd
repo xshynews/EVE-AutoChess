@@ -287,7 +287,7 @@ func _run() -> void:
 	var actual_names: Array = []
 	for rid in Equipment.amarr_royal_ids(): actual_names.append(str(Equipment.find(rid).get("name")))
 	_ok(actual_names == expected_names, "5 royal equipment names match spec", str(actual_names))
-	_ok(str(SupTable.CARDS["sp_auto_636117"].name) == "皇家整备敕令" and not str(SupTable.CARDS["sp_auto_636112"].desc).contains("星源装备"),
+	_ok(str(SupTable.CARDS["sp_auto_636117"].name) == "皇家预备敕令" and not str(SupTable.CARDS["sp_auto_636112"].desc).contains("星源装备"),
 		"support cards use clean names/desc", str(SupTable.CARDS["sp_auto_636117"].name))
 	_ok(EffectCards.Table.find("fx_mxt1sqyldqdw").name == "皇权加授" and str(EffectCards.Table.find("fx_mxt20g96dty3").text).contains("5件艾玛专属装备"),
 		"effect cards use overridden names/text (皇权加授, 皇家秘藏)")

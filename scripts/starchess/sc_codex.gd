@@ -226,7 +226,7 @@ static func _commander(c: Dictionary) -> Entry:
 	entry.sections["%s   ·   %s" % [mode, skill_name]] = skill.desc
 	entry.sections["秘技   ·   %s" % secret.name] = secret.desc
 	entry.sections["秘藏牌   ·   %s" % secret.card_name] = secret.card_desc
-	entry.sections["Lv.%d 觉醒   ·   %s" % [exclusive.level, exclusive.name]] = exclusive.desc
+	entry.sections["Lv.%d 科技升级   ·   %s" % [exclusive.level, exclusive.name]] = exclusive.desc
 	_add_branches(entry, secret)
 	_add_branches(entry, exclusive)
 	for card: Dictionary in TACTICS.all():
@@ -628,7 +628,7 @@ func _sections(parent: VBoxContainer, entry: Entry) -> void:
 		for key: String in group:
 			var block := _column(parent, 3)
 			if not key.is_empty():
-				var ink: Color = AMBER if key.contains("觉醒") else entry.tint
+				var ink: Color = AMBER if key.contains("科技升级") else entry.tint
 				FONT.heavy_on(_label(block, key, 16, ink, true))
 			_label(block, str(group[key]), 18, BODY, true)
 

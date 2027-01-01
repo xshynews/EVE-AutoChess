@@ -26,7 +26,7 @@ static var _hulls := TABLE.ROWS.map(func(row): return row[0])
 ##    所以先用「帝国 = 流派」的直连，改流派只动这张表。
 const FACTION_FLOW := {
 	"加达里": "warp",      # 折跃空投流
-	"盖伦特": "tender",    # 母舰整备流
+	"盖伦特": "tender",    # 母舰维护流
 	"艾玛": "stargate",    # 星门阵地流
 	"米玛塔尔": "command", # 战术指令流
 }

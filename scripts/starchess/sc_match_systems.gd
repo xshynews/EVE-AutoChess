@@ -1103,7 +1103,7 @@ func use_tactic(s: Dictionary, tactic_idx: int, unit_idx: int, rng: RandomNumber
 		choice_idx: int = -1, target_cell: Vector2i = Vector2i(-1,-1)) -> Dictionary:
 	_support_event(s,"sync",{},rng)
 	var tactics: Array = s.get("tactics",[])
-	if not _valid(tactics,tactic_idx): return _result(false,"战术牌不存在")
+	if not _valid(tactics,tactic_idx): return _result(false,"策略牌不存在")
 	var token: Dictionary = tactics[tactic_idx]
 	# Kit cards share IDs with legacy edict/protocol tokens. Only the kit
 	# dispatcher can validate their charges, cost and protocol branch.
@@ -1692,7 +1692,7 @@ func on_round_end(s: Dictionary, won: bool, rng: RandomNumberGenerator, draw := 
 		if u.has("energy_exchange") and u.get("energy",0)>=u.energy_exchange:
 			var tier := mini(5,s.level)
 			_token(s,"exchange",{"name":"能量转换","tier":tier,"unit_id":u.id,"target_mode":"ally_ship",
-				"desc":"消耗3能量，获得%d阶战场效应锦囊。" % tier})
+				"desc":"消耗3能量，获得%d阶战场效应牌。" % tier})
 			u.erase("energy_exchange")
 		for key in ["round_kills","temp_cap_delta","temp_armor","temp_armor_dmg","temp_shield_dmg"]:
 			u.erase(key)

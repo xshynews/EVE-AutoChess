@@ -231,7 +231,7 @@ func _update_upgrade_copy() -> void:
 	var cap := int(_upgrade_offer.get("cap_delta", 0))
 	var text := ""
 	if need <= 0:
-		text = "升级商店  ·  Lv.%d（已满级）\n棋手已达最高等级" % level
+		text = "升级商店  ·  Lv.%d（已满级）\n指挥官已达最高等级" % level
 	else:
 		var fee := "免费" if cost <= 0 else "%d 能量" % cost
 		text = "升级商店  ·  Lv.%d → Lv.%d\n升级费用：%s" % [level, next, fee]

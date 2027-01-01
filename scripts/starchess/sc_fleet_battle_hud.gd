@@ -559,7 +559,7 @@ func _open_fleet_page() -> void:
 	if not _hud_allowed():
 		return
 	if game._prep_blocked():
-		_flash_msg("整备期才能切换舰队构成")
+		_flash_msg("备战阶段才能切换舰队构成")
 		return
 	if _page != null and is_instance_valid(_page):
 		return
