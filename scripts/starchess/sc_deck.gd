@@ -28,8 +28,13 @@ const COMBAT_REVEAL_Y := 960.
 const COMBAT_PRINT_LIFT := 20.
 const PITCH := 246.
 const HAND_ICON := Vector2(1753, 43)
-const SALVAGE := Rect2(734, 237, 452, 89)
-const MAGNET := Vector2(960, 137)
+# 右下双区框左区（加速轨道/能量读数）就是出售按钮：拖牌悬停与拆解时原地变成出售态。
+const SALE_FACE := Rect2(1636., 224., 148., 62.)
+const SALE_DROP := Rect2(1626., 210., 158., 88.)
+# 热区悬停时拖动中的卡牌吸附到按钮正上方，不挡住按钮上的报价。
+const SALE_MAGNET := Vector2(1710., 130.)
+# 拆解台：按钮正上方、玩家列表与阵容区之间的右侧空档；卡片飞到这里激光拆解。
+const SALE_JAW := Vector2(1710., -52.)
 const SHOP_CONTROL_WIDTH := 140.
 const SHOP_CARD_GAP := 20.
 const SHOP_WALLET_H := 62.
@@ -45,12 +50,11 @@ const ENGAGE_RECT := Rect2(1666., 162., 216., 50.)
 const FLEET_RECT := Rect2(1668., 228., 100., 40.)
 const SHOP_BOX_RECT := Rect2(1636., 224., 246., 62.)
 const DOCK_TRAVEL := Vector2(0, 224)
-const SALE_TRAVEL := Vector2(0, 132)
+const SALE_SLIDE := Vector2(0, 12)
 
-enum SaleTarget { NONE, BAY, SHOP_ROW, SHOP_PANEL }
+enum SaleTarget { NONE, BAY }
 var _sale_target := SaleTarget.NONE
 var _sale_origin := SaleTarget.NONE
-var _sale_overlay := SURFACE.new()
 var _sale_reason := ""
 var transfer_card := {}
 var _played := {}
@@ -158,7 +162,6 @@ var _staged_salvage: Dictionary = {}
 var _salvage_bay_hold := 0.
 var _salvage_bay_age := 0.
 var _salvage_last_amount := 0
-var _salvage_tuck := 0.
 var _salvage_rig: SURFACE
 var _fg_sweeps: Array[Control] = []
 var _received := 1.
@@ -348,20 +351,16 @@ func _ready() -> void:
 	_hand_label = DockGroup.new([_header], 128.)
 	visibility_changed.connect(_deck_visibility)
 	# The field tests sale_zone.visible synchronously, including on Escape.
-	# Its independent painted face can finish exiting after the gesture ends.
+	# Its independent painted face anchors on the shop button of the bottom-right dock.
 	sale_zone = SURFACE.new()
-	mount(sale_zone, SALVAGE)
+	mount(sale_zone, SALE_DROP)
 	sale_zone.hide()
-	mount(_sale_face, SALVAGE)
-	_sale_face.pivot_offset = SALVAGE.size * .5
+	# 出售态画在右下双区框左区（商店/能量区）之上，盖住原本的能量读数。
+	mount(_sale_face, SALE_FACE)
+	_sale_face.pivot_offset = SALE_FACE.size * .5
 	_sale_face.z_index = 8
 	_sale_face.hide()
 	_sale_face.draw.connect(_draw_sale)
-	_sale_overlay.z_index = 11
-	_sale_overlay.mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED
-	mount(_sale_overlay, Rect2(Vector2.ZERO, size))
-	_sale_overlay.hide()
-	_sale_overlay.draw.connect(_draw_shop_sale_overlay)
 	_xfer_fx.name = "RequisitionBusFX"
 	_xfer_fx.z_index = 9
 	_xfer_fx.mouse_filter = MOUSE_FILTER_IGNORE
@@ -970,14 +969,13 @@ func _swap_layers(deal := false, clear_preview := true) -> void:
 
 
 func _sync_hand_pose(relayout := false) -> void:
-	var tuck := smoothstep(0., 1., _salvage_tuck)
 	var rest := smoothstep(0., 1., _combat_rest) if game.fighting else 0.
 	var draft := smoothstep(0., 1., _draft_tuck) if not game.fighting else 0.
 	# Keep the portrait and name visible. The keyword row starts below the viewport.
-	var drop := DRAFT_DROP * draft + roundf(156. * tuck) + COMBAT_DROP * rest
+	var drop := DRAFT_DROP * draft + COMBAT_DROP * rest
 	hand_layer.position.y = size.y - HAND_REVEAL + drop
 	var shade := Color.WHITE.lerp(DRAFT_SHADE, draft)
-	hand_layer.modulate = Color.WHITE if game.fighting else shade.lerp(Color(.42, .52, .64, .08), tuck)
+	hand_layer.modulate = Color.WHITE if game.fighting else shade
 	for card in hand:
 		card.reserve_tuck = 0.
 		card.slate_back = draft
@@ -1383,7 +1381,6 @@ func _depart_for_auction() -> void:
 func collapse(combat: bool, show_hand := false, deal := true) -> void:
 	if _hand_motion:
 		_hand_motion.kill()
-	_salvage_tuck = 0.
 	_draft_tuck = 0.
 	_combat_rest = 0.
 	_combat_pointer = Vector2.INF
@@ -1553,31 +1550,12 @@ func upgraded() -> void:
 	queue_redraw()
 
 
-func _shop_panel() -> Rect2:
-	# 旧左下能量面板不再作为拖拽出售目标；只保留展开时左列锁定区。
-	return (shop_layer.get_transform() * lock_shop.get_rect()) if shop_open else Rect2()
-
-
-func _sale_area(target: int) -> Rect2:
-	if target == SaleTarget.SHOP_PANEL:
-		return _shop_panel()
-	if not shop_open:
-		return Rect2()
-	var left := offers[0].position.x - 8. if not offers.is_empty() else 360.
-	var right := offers[-1].position.x + CARD.SHOP_FACE.x + 8. if not offers.is_empty() else 1560.
-	var height := OFFER_TOP + CARD.SHOP_FACE.y - SHOP_RAIL_Y
-	return Rect2(left, SHOP_DOCK.position.y + SHOP_RAIL_Y, right - left, height)
-
-
 func _sale_target_at(pointer: Vector2) -> SaleTarget:
 	if game.fighting or game._desk or not is_visible_in_tree():
 		return SaleTarget.NONE
-	if SALVAGE.has_point(pointer):
+	# 唯一出售落点：右下双区框左区（商店/能量按钮）。商店牌列、锁定按钮、手牌区都不再触发出售。
+	if SALE_DROP.has_point(pointer):
 		return SaleTarget.BAY
-	if _sale_area(SaleTarget.SHOP_PANEL).has_point(pointer):
-		return SaleTarget.SHOP_PANEL
-	if _sale_area(SaleTarget.SHOP_ROW).has_point(pointer):
-		return SaleTarget.SHOP_ROW
 	return SaleTarget.NONE
 
 
@@ -1592,39 +1570,18 @@ func _sale_allowed() -> bool:
 func discard_staged_salvage() -> void:
 	_staged_salvage = {}
 	if not sale_zone.visible and _salvage_bay_hold <= 0.:
-		_sale_face.slide(false, SALE_TRAVEL, 0., .26)
+		_sale_face.slide(false, SALE_SLIDE, 0., .24)
 
 
-func _draw_sale_quote(canvas: SURFACE, action: Vector2, payout: Vector2, amount: int, ink: Color, px: int) -> void:
-	var icon_rect := Rect2(action - Vector2(16., 16.), Vector2(32., 32.))
+func _draw_sale_quote(canvas: SURFACE, left: float, cy: float, amount: int, ink: Color) -> void:
+	# 紧凑横排报价：出售图标 + 「+N」 + 能量图标，落在按钮内 74px 宽的报价位（x = left .. left+74）。
 	if amount <= 0 and not MATCH_SYSTEMS.can_sell_tactic(_sale_card):
-		SC_ICONS.draw_t2(canvas, icon_rect, &"lock", ink)
-		SC_ICONS.draw_t3(canvas, Rect2(payout - Vector2(11., 11.), Vector2(22., 22.)), &"unsellable", ink)
+		SC_ICONS.draw_t2(canvas, Rect2(left + 8., cy - 13., 26., 26.), &"lock", ink)
+		SC_ICONS.draw_t3(canvas, Rect2(left + 36., cy - 11., 22., 22.), &"unsellable", ink)
 		return
-	SC_ICONS.draw_t2(canvas, icon_rect, &"sell", ink)
-	canvas.txt(payout.x - 40., payout.y, 52., "+%d" % amount, px, ink, true, CENTER)
-	SC_ICONS.draw_t2(canvas, Rect2(payout.x + 16., payout.y - 12., 24., 24.), &"energy", ink)
-
-
-func _draw_shop_sale_overlay() -> void:
-	for target in [SaleTarget.SHOP_ROW, SaleTarget.SHOP_PANEL]:
-		var rect := _sale_area(target)
-		var active: bool = target == _sale_target
-		var ink := HOLO_ICE if active else ACCENT
-		if not _sale_allowed():
-			ink = RED if active else STEEL
-		var opacity := .92 + .08 * sin(_sale_phase * TAU) if active else .52
-		holo_glass(_sale_overlay, rect, ink, .32 if active else .10, 6., active, opacity)
-		holo_brackets(_sale_overlay, rect.grow(-3.), Color(ink, opacity), 15., active, 1.35, active)
-		var width := minf(rect.size.x, 310.)
-		var label := Rect2(rect.get_center() - Vector2(width * .5, 23.), Vector2(width, 46.))
-		_sale_overlay.draw_rect(label, Color("040912", .94))
-		holo_brackets(_sale_overlay, label, ink, 7., false, 1.15, false)
-		var center := label.get_center().round()
-		var gap := 46. if _sale_allowed() else 20.
-		var compact := width < 150.
-		_draw_sale_quote(_sale_overlay, center - Vector2(36. if compact else gap, 0.), center + Vector2(14. if compact else 20., 0.),
-				_quote, ink, 20 if active else 16)
+	SC_ICONS.draw_t2(canvas, Rect2(left, cy - 10., 20., 20.), &"sell", ink)
+	canvas.txt(left + 21., cy, 33., "+%d" % amount, 21, ink, true, CENTER)
+	SC_ICONS.draw_t2(canvas, Rect2(left + 56., cy - 9., 18., 18.), &"energy", ink)
 
 
 func stage_hand_salvage(index: int, release_global: Vector2) -> void:
@@ -1679,7 +1636,6 @@ func show_sale(card: Dictionary, point: Vector2, origin: Vector2) -> bool:
 		game._inspector.clear_preview()
 		if sale_zone.visible:
 			sale_zone.hide()
-			_sale_overlay.hide()
 			_sale_target = SaleTarget.NONE
 		_set_magnet(false)
 		for face in hand:
@@ -1697,23 +1653,22 @@ func show_sale(card: Dictionary, point: Vector2, origin: Vector2) -> bool:
 		_sale_card = card
 		_sale_open_t = 0.
 		_sale_phase = 0.
-		# A press on the bottom of a hand card may be under the emerging
-		# target. Require the pointer to enter it before accepting a sale.
+		# A press on the bottom of a hand card may already overlap the target.
+		# Require the pointer to enter the sell button before accepting a sale.
 		_sale_origin = _sale_target_at(local * origin)
 		_sale_armed = _sale_origin == SaleTarget.NONE
-		_sale_overlay.show()
 		sale_zone.show()
-		_sale_face.slide(true, SALE_TRAVEL, 0., .24 if _sale_face.visible else .32)
+		# 按钮左区原位滑入出售态（盖住能量读数）。
+		_sale_face.slide(true, SALE_SLIDE, 0., .20, true)
 	_sale_target = _sale_target_at(pointer)
 	_sale_armed = _sale_armed or _sale_target != _sale_origin
 	_quote = game.salvage_value(card)
 	_sale_reason = "" if _sale_allowed() else game.salvage_block_reason(card)
 	_set_magnet(_sale_target != SaleTarget.NONE and _sale_armed and _sale_allowed())
-	_sale_overlay.queue_redraw()
 	for face in hand:
 		if face._dragging:
 			var to_face := face.get_global_transform().affine_inverse()
-			var magnet := to_face * (get_global_transform() * MAGNET)
+			var magnet := to_face * (get_global_transform() * SALE_MAGNET)
 			face.drag_to(to_face * point, 1. - smoothstep(-84., 48., pointer.y),
 					magnet if _sale_hot and _sale_target == SaleTarget.BAY else Vector2.INF)
 			break
@@ -1740,89 +1695,72 @@ func _magnet_pose(t: float) -> void:
 
 
 func cancel_sale() -> void:
-	_sale_overlay.hide()
 	_sale_target = SaleTarget.NONE
 	_sale_origin = SaleTarget.NONE
 	_sale_armed = false
 	if sale_zone.visible:
 		sale_zone.hide()
 		if _staged_salvage.is_empty() and _salvage_bay_hold <= 0.:
-			_sale_face.slide(false, SALE_TRAVEL, 0., .26)
+			_sale_face.slide(false, SALE_SLIDE, 0., .22)
 		_set_magnet(false)
 	for card in hand:
 		card.cancel_press()
 		card.modulate = Color.WHITE
+	_sale_face.queue_redraw()
 
 
 func _draw_sale() -> void:
-	# Architectural Cold Smoked-Slate Reclamation & Salvage Bay + Clamped Industrial Dismantle State.
+	# 右下双区框左区（加速轨道/能量区）出售态：原位盖住能量读数，改画 立绘 + 报价。
 	var zone := _sale_face
 	var dismantling := _salvage_bay_hold > 0. and not sale_zone.visible
 	var cut_u := clampf(_salvage_bay_age / .42, 0., 1.) if dismantling else 0.
 	var tungsten := Color("f09e38")
 	var tungsten_hot := Color("ffd992")
 	var heat := 1. if dismantling else clampf(zone.lift, 0., 1.)
+	var allowed := dismantling or _sale_allowed()
 	var ink := tungsten.lerp(tungsten_hot, .35 * (1. - cut_u)) if dismantling else RED.lerp(AMBER, .28 * heat)
-	var face := Rect2(4., 5., zone.size.x - 8., 76.)
-	var cy := face.get_center().y
-	zone.draw_rect(face, Color("04080f", .90 if dismantling else (.84 + .08 * heat)), true)
-	holo_glass(zone, face, ink if (heat > .04 or dismantling) else STEEL, .44 + .08 * heat, 5.,
-			heat > .06 or dismantling, .52 + .42 * heat)
-	# Outer corner locking calipers + internal mechanical clamp jaws (step inward tightly during active laser cut!).
-	holo_brackets(zone, face.grow(0. if dismantling else lerpf(5., 0., heat)),
-			Color(ink, .88 if dismantling else (.40 + .50 * heat)), 12., false, 1.2, false)
-	var jaw_inset := 23. if dismantling else lerpf(10., 17., smoothstep(0., 1., heat))
-	var jaw_col := Color(ink if dismantling else STEEL.lerp(ink, heat), .92 if dismantling else (.46 + .44 * heat))
-	for side: float in [-1., 1.]:
-		var jx := face.get_center().x + side * (face.size.x * .5 - jaw_inset)
-		zone.draw_polyline(PackedVector2Array([
-			Vector2(jx - side * 6., cy - 18.), Vector2(jx, cy - 18.),
-			Vector2(jx, cy + 18.), Vector2(jx - side * 6., cy + 18.),
-		]), jaw_col, 1.25 if dismantling else 1.15, false)
-		var cx := jx - side * 6.
-		zone.draw_polyline(PackedVector2Array([
-			Vector2(cx - side * 4.5, cy - 5.), Vector2(cx, cy), Vector2(cx - side * 4.5, cy + 5.),
-		]), Color(jaw_col, jaw_col.a * (.72 + .28 * heat)), 1.15, true)
-		if dismantling:
-			zone.draw_polyline(PackedVector2Array([
-				Vector2(cx - side * 9.5, cy - 4.), Vector2(cx - side * 5.5, cy), Vector2(cx - side * 9.5, cy + 4.),
-			]), Color(tungsten_hot, .76 * (1. - cut_u * .5)), 1.05, true)
-	# Active top tungsten cutting progress bar during dismantle.
+	if not allowed:
+		ink = RED.lerp(STEEL, .40 * heat)
+	var pulse := .5 + .5 * sin(_sale_phase * TAU)
+	var face := Rect2(30., 0., 118., 62.)
+	# 盖住双区框左区（连外框线一起由本层重画），左外侧 +收入 字样在出售态不显示。
+	zone.draw_rect(face.grow(1.), Color("050b12", .96), true)
+	zone.draw_rect(face.grow(-.5), Color("1a1109", .58).lerp(Color("2c1a0b", .72), heat), true)
+	zone.draw_rect(face.grow(-.5), Color(ink, .92 if dismantling else (.46 + .46 * heat)), false,
+			1.2 + (.45 + .35 * pulse) * heat)
+	zone.draw_line(Vector2(face.position.x + 10., face.position.y + 1.),
+			Vector2(face.end.x - 10., face.position.y + 1.),
+			Color(ink.lerp(HOLO_ICE, .35), .48 + .42 * heat), 1.4)
+	# 底边滚动危险刻度（沿用回收槽的工业细节）。
+	var tick_step := 11.
+	var tick_count := 8
+	var phase_shift := (_sale_phase * tick_step) if (heat > .03 or dismantling) else 0.
+	var haz_col := Color(STEEL.lerp(ink, .35 + .65 * heat), .26 + .42 * heat)
+	for ti in tick_count:
+		var tx := face.position.x + 10. + fposmod(float(ti) * tick_step + phase_shift, float(tick_count) * tick_step)
+		zone.draw_line(Vector2(tx + 3., face.end.y - 4.5), Vector2(tx, face.end.y - 1.5), haz_col, 1.0, true)
+	holo_brackets(zone, face.grow(1.5), Color(ink, .52 + .46 * heat), 9., heat > .2, 1.25, false)
+	# 立绘小窗。
+	var port_r := Rect2(35., 9., 32., 44.)
+	panel(zone, port_r.grow(1.), Color("050910", .62),
+			Color(ink if dismantling else Color(0.76, 0.86, 0.94), .30 + .30 * heat), 0, 1)
+	holo_brackets(zone, port_r.grow(1.), Color(STEEL.lerp(ink, heat), .42 + .38 * heat), 4.5, false, 1.0, false)
+	if MATCH_SYSTEMS.can_sell_tactic(_sale_card):
+		SC_ICONS.draw_t3(zone, port_r.grow(-4.), &"capacitor", HOLO_ICE)
+	elif _sale_card.has("id"):
+		zone.portrait(CARD.hull_key(_sale_card), port_r)
+	# 细竖分隔线。
+	zone.draw_line(Vector2(69.5, face.position.y + 12.), Vector2(69.5, face.end.y - 12.),
+			Color(0.76, 0.86, 0.94, .22 + .18 * heat), 1.0, false)
+	# 拆解中：底边钨金切割进度条。
 	if dismantling:
-		var prog_track := Rect2(face.position.x + 18., face.position.y + 2., face.size.x - 36., 2.5)
+		var prog_track := Rect2(face.position.x + 8., face.end.y - 6., face.size.x - 16., 2.5)
 		zone.draw_rect(prog_track, Color("09101a", .75), true)
 		zone.draw_rect(Rect2(prog_track.position, Vector2(prog_track.size.x * cut_u, prog_track.size.y)),
 				Color(tungsten_hot, .92), true)
-	# Top & bottom precision angled hazard shutter tick tracks.
-	var tick_step := 12.
-	var tick_count := int((face.size.x - 52.) / tick_step)
-	var phase_shift := (_sale_phase * tick_step) if (heat > .03 or dismantling) else 0.
-	var haz_col := Color(STEEL.lerp(ink, .35 + .65 * heat), .24 + .38 * heat)
-	for ti in tick_count:
-		var tx := face.position.x + 26. + fposmod(float(ti) * tick_step + phase_shift, float(tick_count) * tick_step)
-		if not dismantling:
-			zone.draw_line(Vector2(tx, face.position.y + 1.5), Vector2(tx + 3.5, face.position.y + 4.5), haz_col, 1.0, true)
-		zone.draw_line(Vector2(tx + 3.5, face.end.y - 4.5), Vector2(tx, face.end.y - 1.5), haz_col, 1.0, true)
-	# Keep the hull portrait visible beside the sale action.
-	var port_r := Rect2(26., 19., 60., 48.)
-	panel(zone, port_r.grow(1.), Color("050910", .54), Color(ink if dismantling else Color(0.76, 0.86, 0.94), .24 + .24 * heat), 0, 1)
-	holo_brackets(zone, port_r.grow(1.), Color(STEEL.lerp(ink, heat), .40 + .38 * heat), 4.5, false, 1.0, false)
-	if MATCH_SYSTEMS.can_sell_tactic(_sale_card):
-		SC_ICONS.draw_t3(zone, port_r.grow(-6.), &"capacitor", HOLO_ICE)
-	elif _sale_card.has("id"):
-		zone.portrait(CARD.hull_key(_sale_card), port_r)
-	# Precision 1px vertical optical divider rule with T-caps.
-	var div_x := 224.5
-	zone.draw_line(Vector2(div_x, face.position.y + 12.), Vector2(div_x, face.end.y - 12.),
-			Color(0.76, 0.86, 0.94, .22 + .18 * heat), 1.0, false)
-	zone.draw_line(Vector2(div_x - 2.5, face.position.y + 12.), Vector2(div_x + 2.5, face.position.y + 12.),
-			Color(ink, .48 + .36 * heat), 1.0, false)
-	zone.draw_line(Vector2(div_x - 2.5, face.end.y - 12.), Vector2(div_x + 2.5, face.end.y - 12.),
-			Color(ink, .48 + .36 * heat), 1.0, false)
-	# Keep the salvage quote in one place.
 	var disp_quote := _salvage_last_amount if dismantling else _quote
-	var quote_ink := tungsten_hot if dismantling else AMBER.lerp(HOLO_ICE, .34 * heat)
-	_draw_sale_quote(zone, Vector2(155., cy), Vector2(328., cy), disp_quote, quote_ink if _sale_allowed() else RED, 22)
+	var quote_ink := tungsten_hot if dismantling else (AMBER.lerp(HOLO_ICE, .34 * heat) if allowed else RED)
+	_draw_sale_quote(zone, 70., 30., disp_quote, quote_ink)
 
 
 func refunded(amount: int) -> void:
@@ -1835,10 +1773,10 @@ func refunded(amount: int) -> void:
 		_quote = amount
 		_salvage_bay_hold = .48
 		_salvage_bay_age = 0.
-		if not game.fighting:
-			_salvage_tuck = 1.
-			_sync_hand_pose(true)
-		_sale_face.show()
+		if not _sale_face.visible:
+			_sale_face.position = SALE_FACE.position
+			_sale_face.modulate.a = 1.
+			_sale_face.show()
 		_sale_face.queue_redraw()
 		_spawn_salvage_dismantle(payload, amount)
 	_effect(.54, _draw_salvage.bind(amount), 9)
@@ -1857,19 +1795,18 @@ func _spawn_salvage_dismantle(payload: Dictionary, amount: int) -> void:
 	_salvage_rig = rig
 
 	var start_c: Vector2 = payload["center"]
-	var shop_sale := int(payload.get("target", 0)) != SaleTarget.BAY
-	var arrival := .38 if shop_sale else .16
-	start_c.x = clampf(start_c.x, 76. if shop_sale else 340., 1844. if shop_sale else 1580.)
-	start_c.y = clampf(start_c.y, SHOP_DOCK.position.y + 80. if shop_sale else 40., 290.)
+	var arrival := .30
+	start_c.x = clampf(start_c.x, 120., 1800.)
+	start_c.y = clampf(start_c.y, 30., 290.)
 	var start_s := float(payload["scale"])
-	var jaw_c := Vector2(SALVAGE.get_center().x, 120.)
+	var jaw_c := SALE_JAW
 	var jaw_s := .78
 
 	var shroud := SURFACE.new()
 	shroud.size = size
 	shroud.mouse_filter = MOUSE_FILTER_IGNORE
 	rig.add_child(shroud)
-	shroud.draw.connect(_draw_salvage_shroud.bind(shroud, rig, jaw_c, jaw_s))
+	shroud.draw.connect(_draw_salvage_shroud.bind(shroud, rig, jaw_c, jaw_s, arrival))
 
 	var echo := CARD.new()
 	echo._snapshot = true
@@ -1889,7 +1826,7 @@ func _spawn_salvage_dismantle(payload: Dictionary, amount: int) -> void:
 	gantry.size = size
 	gantry.mouse_filter = MOUSE_FILTER_IGNORE
 	rig.add_child(gantry)
-	gantry.draw.connect(_draw_salvage_gantry.bind(gantry, rig, jaw_c, jaw_s, amount))
+	gantry.draw.connect(_draw_salvage_gantry.bind(gantry, rig, jaw_c, jaw_s, amount, arrival))
 
 	var tw := rig.create_tween()
 	tw.tween_method(func(t: float):
@@ -1911,17 +1848,17 @@ func _spawn_salvage_dismantle(payload: Dictionary, amount: int) -> void:
 		rig.queue_free())
 
 
-func _draw_salvage_shroud(s: SURFACE, rig: SURFACE, jaw_c: Vector2, jaw_s: float) -> void:
+func _draw_salvage_shroud(s: SURFACE, rig: SURFACE, jaw_c: Vector2, jaw_s: float, arrival: float) -> void:
 	var t := clampf(rig.reveal, 0., 1.)
-	var pinch_u := 1. - pow(1. - clampf(t / .16, 0., 1.), 4.)
+	var gate := maxf(.16, arrival * .86)
+	var pinch_u := 1. - pow(1. - clampf(t / gate, 0., 1.), 4.)
 	var fade_out := 1. - smoothstep(.82, 1., t)
 	var a := pinch_u * fade_out
 	if a <= .01:
 		return
 	var card_sz := CARD.FACE * jaw_s
 	var card_r := Rect2(jaw_c - card_sz * .5, card_sz)
-	var bay_r := Rect2(card_r.position.x - 10., card_r.position.y - 6.,
-			card_sz.x + 20., maxf(card_sz.y + 12., SALVAGE.position.y - (card_r.position.y - 6.) + 2.))
+	var bay_r := Rect2(card_r.position.x - 10., card_r.position.y - 6., card_sz.x + 20., card_sz.y + 12.)
 	s.draw_rect(bay_r, Color("04080f", .84 * a), true)
 	s.draw_rect(bay_r, Color(0.52, 0.66, 0.80, .14 * a), false, 1.0)
 	var mid_x := roundf(bay_r.get_center().x) + .5
@@ -1933,7 +1870,7 @@ func _draw_salvage_shroud(s: SURFACE, rig: SURFACE, jaw_c: Vector2, jaw_s: float
 				Color(0.52, 0.66, 0.80, .10 * a), 1.0, false)
 
 
-func _draw_salvage_gantry(g: SURFACE, rig: SURFACE, jaw_c: Vector2, jaw_s: float, amount: int) -> void:
+func _draw_salvage_gantry(g: SURFACE, rig: SURFACE, jaw_c: Vector2, jaw_s: float, amount: int, arrival: float) -> void:
 	_ensure_fonts()
 	var t := clampf(rig.reveal, 0., 1.)
 	var card_sz := CARD.FACE * jaw_s
@@ -1943,7 +1880,8 @@ func _draw_salvage_gantry(g: SURFACE, rig: SURFACE, jaw_c: Vector2, jaw_s: float
 	var fade_out := 1. - smoothstep(.86, 1., t)
 
 	# Stage 1 (0.00..0.07s): Bilateral hydraulic jaw brackets snap inward onto left & right card edges!
-	var pinch_u := 1. - pow(1. - clampf(t / .16, 0., 1.), 4.)
+	var pin_gate := maxf(.16, arrival * .86)
+	var pinch_u := 1. - pow(1. - clampf(t / pin_gate, 0., 1.), 4.)
 	var jaw_pad := lerpf(18., -1.5, pinch_u)
 	var rail_l := card_r.position.x - 10.
 	var rail_r := card_r.end.x + 10.
@@ -1966,7 +1904,8 @@ func _draw_salvage_gantry(g: SURFACE, rig: SURFACE, jaw_c: Vector2, jaw_s: float
 		]), Color(core_hot.lerp(tungsten, .4), .88 * pinch_u * fade_out), 1.35, false)
 
 	# Stage 2 (0.05..0.42s): External Dual-Emitter Tungsten Cutting Gantry sweeping top-to-bottom!
-	var cut_u := clampf((t - .12) / .88, 0., 1.)
+	var cut_start := maxf(.12, arrival * .82)
+	var cut_u := clampf((t - cut_start) / (1. - cut_start), 0., 1.)
 	if cut_u <= .002:
 		return
 	var cut_prog := cut_u * cut_u * (3. - 2. * cut_u)
@@ -2036,31 +1975,27 @@ func _draw_bus_segment(fx: SURFACE, pts: PackedVector2Array, u0: float, u1: floa
 
 
 func _draw_salvage(fx: SURFACE, amount: int) -> void:
-	# V8 Rectilinear 0-deg / 45-deg Avionics Circuit Trace + Tungsten-Amber -> Cold-Cyan Energy Reserve Surge!
+	# 拆解台 → 右下商店按钮：能量沿垂直导管回流进按钮，按钮亮起并浮出 +N。
 	var t := clampf(fx.reveal, 0., 1.)
-	var bay_rect := Rect2(SALVAGE.position.x + 4., SALVAGE.position.y + 5., SALVAGE.size.x - 8., 76.)
+	var e_bar := SALE_FACE
 	var ease_k := 1. - pow(1. - minf(1., t / .45), 3.)
 	var tungsten := Color(0.96, 0.60, 0.16)
 	var core_hot := Color(1.0, 0.90, 0.62)
 	var cyan_ice := ACCENT.lerp(HOLO_ICE, .45)
-	holo_brackets(fx, bay_rect.grow(lerpf(5., 0., ease_k)), Color(tungsten, (1. - t) * .86), 11., false, 1.15, false)
+	holo_brackets(fx, e_bar.grow(lerpf(7., 1., ease_k)), Color(tungsten, (1. - t) * .86), 11., false, 1.15, false)
 
-	var e_bar := _shop_wallet.get_rect()
-	var p0 := Vector2(SALVAGE.position.x + 4., 284.)
-	var p2 := Vector2(e_bar.end.x, e_bar.get_center().y)
-	var p1 := Vector2(p2.x, p0.y - absf(p0.x - p2.x))
-	var bus := PackedVector2Array([p0, p1, p2])
-
-	# Route the refund along the left side of the field to the live balance.
+	var p0 := Vector2(e_bar.get_center().x, SALE_JAW.y + 117.)
+	var p2 := Vector2(e_bar.get_center().x, e_bar.position.y)
+	var bus := PackedVector2Array([p0, p2])
 	var bus_fade := 1. - smoothstep(.58, 1., t)
 	if bus_fade > .02:
 		fx.draw_polyline(bus, Color(tungsten.lerp(ACCENT, .35), .32 * bus_fade), 1.15, true)
-		for node_pt: Vector2 in [p0, p1, p2]:
+		for node_pt: Vector2 in [p0, p2]:
 			var np := Rect2(node_pt - Vector2(2., 2.), Vector2(4., 4.))
 			fx.draw_rect(np, Color("050912", .90 * bus_fade), true)
 			fx.draw_rect(np, Color(core_hot.lerp(cyan_ice, .5), .84 * bus_fade), false, 1.0)
 
-	# High-speed Tungsten-Amber -> Cold-Cyan charge packet racing along the rectilinear bus into e_bar!
+	# 高速能量包沿导管流入按钮
 	var pkt_head := clampf((t - .04) / .42, 0., 1.)
 	var pkt_tail := clampf((t - .18) / .44, 0., 1.)
 	if pkt_head > pkt_tail:
@@ -2069,23 +2004,19 @@ func _draw_salvage(fx: SURFACE, amount: int) -> void:
 		_draw_bus_segment(fx, bus, lerpf(pkt_tail, pkt_head, .35), pkt_head,
 				Color(core_hot, .98), Color(HOLO_ICE, .98), 1.3)
 
-	# Energy Reserve Bar Charge Surge + Framed Tabular +XX Callout right above the bar!
+	# 按钮能量读数区扫描浪涌 + 上方浮出 +N
 	if t > .18:
 		var surge_u := clampf((t - .18) / .82, 0., 1.)
 		var surge_env := sin(PI * minf(1., surge_u * 1.12)) * (1. - smoothstep(.66, 1., surge_u))
 		var surge_col := tungsten.lerp(cyan_ice, smoothstep(.15, .75, surge_u))
 		var lock_k := 1. - pow(1. - minf(1., surge_u * 2.4), 3.)
-		holo_brackets(fx, e_bar.grow(lerpf(5., 1., lock_k)),
+		holo_brackets(fx, e_bar.grow(lerpf(6., 1., lock_k)),
 				Color(surge_col.lerp(HOLO_ICE, .35), .92 * (1. - surge_u * .85)), 6., false, 1.15, false)
-		eve_probe_swipe(fx, e_bar.grow(1.), clampf(surge_u * 1.35, 0., 1.), surge_col, true, false)
-
-		# Frame the wallet's signed delta without drawing a second amount over it.
-		if amount > 0 and _change > 0 and surge_env > .02:
-			var lift_y := lerpf(3., 0., lock_k)
-			var tag_r := Rect2(e_bar.position.x + 56., e_bar.position.y + 5. + lift_y, 48., 18.)
-			var tag_poly := chamfer_path(tag_r, 2.5)
-			tag_poly.append(tag_poly[0])
-			fx.draw_polyline(tag_poly, Color(surge_col.lerp(HOLO_ICE, .35), .84 * surge_env), 1.0, true)
+		eve_probe_swipe(fx, e_bar.grow(2.), clampf(surge_u * 1.35, 0., 1.), surge_col, true, false)
+		if amount > 0 and surge_env > .02:
+			var lift_y := lerpf(4., 24., lock_k)
+			fx.txt(e_bar.position.x, e_bar.position.y - lift_y, e_bar.size.x, "+%d" % amount, 20,
+					Color(core_hot.lerp(HOLO_ICE, .28 * surge_u), clampf(surge_env * 1.35, 0., 1.)), true, CENTER)
 
 
 func _spawn_hand_uplink_tick(top_deck_pos: Vector2, ink: Color) -> void:
@@ -2652,7 +2583,6 @@ func _process(delta: float) -> void:
 		_sale_phase = fposmod(_sale_phase + delta / (.34 if fast_ticks else .95), 1.)
 		_sale_face.queue_redraw()
 		if sale_zone.visible and not game.fighting:
-			_sale_overlay.queue_redraw()
 			for face in hand:
 				var peer_target := .18 if (_sale_hot and not face._dragging) else 1.
 				if absf(face.modulate.a - peer_target) > .005:
@@ -2663,12 +2593,7 @@ func _process(delta: float) -> void:
 		_salvage_bay_hold = maxf(0., _salvage_bay_hold - delta)
 		_sale_face.queue_redraw()
 		if _salvage_bay_hold == 0. and not sale_zone.visible:
-			_sale_face.slide(false, SALE_TRAVEL, 0., .24)
-	if not game.fighting:
-		var tuck_goal := 1. if (_salvage_bay_hold > 0. and not sale_zone.visible) else 0.
-		if absf(_salvage_tuck - tuck_goal) > .001:
-			_salvage_tuck = move_toward(_salvage_tuck, tuck_goal, delta / (.08 if tuck_goal > .5 else .20))
-			_sync_hand_pose(true)
+			_sale_face.slide(false, SALE_SLIDE, 0., .24)
 	if start.visible and _recoil < 1.:
 		start.queue_redraw()
 	if not _xfer_traces.is_empty():
@@ -2767,6 +2692,9 @@ func _draw_shop_box_frame(b: Control) -> void:
 # 左区（商店）：左侧暗色 +N 下回合收入；图标+当前数字在提醒时做「缩小变暗 ↔ 放大变亮」呼吸。
 func _draw_shop_zone(b: Control) -> void:
 	if not is_instance_valid(b):
+		return
+	# 出售态（拖牌悬停/拆解）由 _sale_face 覆盖绘制，这里让位不画能量读数。
+	if (sale_zone != null and sale_zone.visible) or _salvage_bay_hold > 0.:
 		return
 	var dim_col := Color(STEEL, .66).lerp(HOLO_ICE, .2 * float(shop_open))
 	HUD._etched_str(b, _figures, 0., 31., 26., "+%d" % _income(), 17, dim_col, CENTER)
@@ -2940,8 +2868,7 @@ func _draw() -> void:
 		for face in hand:
 			if face._dragging:
 				var drag_pt := _hand_face(face) * (CARD.FACE * .5)
-				var bay_pt := SALVAGE.get_center()
-				draw_line(drag_pt, bay_pt, Color(RED, .28), 1.0, true)
+				draw_line(drag_pt, SALE_FACE.get_center(), Color(RED, .28), 1.0, true)
 				break
 
 
