@@ -374,6 +374,9 @@ var _upd_panel = null
 ##   ⚠️ 只建一次，之后靠 `visible` 切换（与版权声明面板同口径，避免闪烁 / 丢引用）。
 var _ack_panel: PanelContainer = null
 var _ack_btn: Button = null
+## ★ 2027-01-01：「Bug 反馈」按钮（鸣谢名单正上方，同尺寸）——
+##   原来反馈入口藏在右下角版本号里（玩家根本不知道能点），单独立一枚亮边框按钮。
+var _bug_btn: Button = null
 
 
 func _ready() -> void:
@@ -996,6 +999,7 @@ func _arrive() -> void:
 	Motion.enter(_content.get_node("Sys"), Vector2(0,-80), .13)
 	Motion.enter(_content.get_node("ModesCaption"), Vector2(-68,0), .18)
 	Motion.enter(_content.get_node("VersionTag"), Vector2(0,52), .64)
+	Motion.enter(_bug_btn, Vector2(0,52), .68)
 	Motion.enter(_ack_btn, Vector2(0,52), .72)
 
 
@@ -1010,6 +1014,7 @@ func _depart(target: String) -> void:
 	Motion.leave(_content.get_node("Brand"), Vector2(-115,-42), .08)
 	Motion.leave(_content.get_node("Sys"), Vector2(0,-108), .06)
 	Motion.leave(_content.get_node("VersionTag"), Vector2(0,76), .08)
+	Motion.leave(_bug_btn, Vector2(0,76), .06)
 	Motion.leave(_ack_btn, Vector2(0,76), .04)
 	Motion.leave(_strip_row, Vector2(168,-32), .14)
 	for c in [_settings, _ack_panel, _credits_panel, _codex_btn, _update_tag, _toast, _codex, _upd_panel]:
@@ -1128,9 +1133,20 @@ func _on_version_tag_input(ev: InputEvent) -> void:
 		# ⛔ 这里以前是 `EveReport.open_feedback()` —— 裸引用一个 autoload 名。
 		#    老客户端的 autoload 列表里没有它 ⇒ 编译期 Parse Error ⇒ 整屏黑。
 		#    改成运行时拿实例，见 `_ensure_reporter()`。
-		var rep := _ensure_reporter()
-		if rep != null and rep.has_method("open_feedback"):
-			rep.open_feedback()
+		_open_feedback()
+
+
+## 「Bug 反馈」按钮：走与版本号完全相同的诊断上报入口（同一条弹窗 / 同一条通道）。
+func _on_bug_pressed() -> void:
+	_open_feedback()
+
+
+## 打开「发送诊断信息」弹窗（右下角版本号 与 Bug 反馈按钮 共用）。
+## ⛔ 不许在这里写 `EveReport.xxx`（它不是 autoload，见 `_ensure_reporter()`）。
+func _open_feedback() -> void:
+	var rep := _ensure_reporter()
+	if rep != null and rep.has_method("open_feedback"):
+		rep.open_feedback()
 
 
 ## ★ 2026-10-10 主界面**右下角**版本号（显示 `V<application/config/version>`）。
@@ -1176,8 +1192,8 @@ func _build_version_tag() -> void:
 	utag.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	utag.offset_left = -460.0
 	utag.offset_right = -56.0
-	utag.offset_top = -98.0
-	utag.offset_bottom = -74.0
+	utag.offset_top = -132.0
+	utag.offset_bottom = -108.0
 	utag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	utag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	utag.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1206,6 +1222,26 @@ func _build_version_tag() -> void:
 	ack_btn.pressed.connect(_on_ack_pressed)
 	_content.add_child(ack_btn)
 	_ack_btn = ack_btn
+
+	# ── 「Bug 反馈」按钮（鸣谢名单正上方，同尺寸 / 同列）──
+	# ★ 2027-01-01（用户）：「bug 反馈按钮很不明显」⇒ 在右下角鸣谢名单上面
+	#   单独立一枚和它差不多大小的按钮，点开就是诊断上报（闪退 / 报错 / 卡关都能发）。
+	#   皮肤用 `accent`（常态带青边）—— 让它在亮星云底上看得见，风格仍是 1px 直角灰青。
+	var bug_btn := Button.new()
+	bug_btn.name = "BugReportBtn"
+	bug_btn.text = "Bug 反馈"
+	BTN_THEME.apply(bug_btn, "accent")
+	FONT.fs(bug_btn, 12)
+	bug_btn.custom_minimum_size = Vector2(84, 26)
+	bug_btn.tooltip_text = "遇到闪退、报错、卡死等问题，点这里把现场发给作者"
+	bug_btn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	bug_btn.offset_left = -170.0
+	bug_btn.offset_right = -56.0
+	bug_btn.offset_top = -106.0
+	bug_btn.offset_bottom = -82.0
+	bug_btn.pressed.connect(_on_bug_pressed)
+	_content.add_child(bug_btn)
+	_bug_btn = bug_btn
 
 
 ## 把更新状态同步到右下角那行小字。空文本 = 隐藏（绝大多数时候应该隐藏）。

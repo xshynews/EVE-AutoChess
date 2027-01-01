@@ -91,6 +91,41 @@ func _step_settings_close() -> void:
 	_ok(not bool(sw.get("visible")), "★★ 点 ✕ ⇒ 设置窗关闭（主菜单的 closed 接线正确）")
 
 
+## [8] Bug 反馈入口：右下角「鸣谢名单」正上方同尺寸按钮 + 点开即诊断上报弹窗。
+func _step_bug_entry() -> void:
+	print("[8] Bug 反馈入口（右下角 · 鸣谢名单正上方）")
+	var ack: Button = _menu.get("_ack_btn")
+	var bug: Button = _menu.get("_bug_btn")
+	_ok(bug != null, "主菜单有「Bug 反馈」按钮节点")
+	if bug == null or ack == null:
+		return
+	_ok(bug.is_visible_in_tree() and String(bug.text).find("反馈") >= 0,
+			"按钮默认可见且文案带「反馈」（%s）" % bug.text)
+	var br := bug.get_global_rect()
+	var ar := ack.get_global_rect()
+	_ok(absf(br.size.x - ar.size.x) <= 1.0 and absf(br.size.y - ar.size.y) <= 1.0,
+			"与鸣谢名单按钮同尺寸（%.0fx%.0f vs %.0fx%.0f）"
+			% [br.size.x, br.size.y, ar.size.x, ar.size.y])
+	_ok(absf(br.position.x - ar.position.x) <= 1.0 and br.end.y <= ar.position.y + 1.0
+			and ar.position.y - br.end.y <= 6.0,
+			"位于鸣谢名单正上方同列（bug y=%.0f..%.0f / ack y=%.0f..%.0f）"
+			% [br.position.y, br.end.y, ar.position.y, ar.end.y])
+	# 点下去 ⇒ 弹出「发送诊断信息」确认窗（与右下角版本号同一条入口）
+	# ⚠️ 弹窗要 add_child 到 /root：_ready 期间 root 还在装配子节点 ⇒ 先等一帧。
+	await get_tree().process_frame
+	bug.pressed.emit()
+	var dlg: ConfirmationDialog = null
+	for n in get_tree().root.get_children():
+		if n is ConfirmationDialog and String((n as ConfirmationDialog).title) == "发送诊断信息":
+			dlg = n
+			break
+	_ok(dlg != null, "★ 点 Bug 反馈 ⇒ 弹出「发送诊断信息」确认窗")
+	if dlg != null:
+		_ok(dlg.ok_button_text == "发送" and dlg.cancel_button_text == "取消",
+				"确认窗有「发送 / 取消」两个按钮")
+		dlg.queue_free()
+
+
 func _read_raw(p: String) -> PackedByteArray:
 	if not FileAccess.file_exists(p):
 		return PackedByteArray()
@@ -123,6 +158,7 @@ func _ready() -> void:
 	_step_nested_modes()
 	_step_run_entry()
 	_step_settings_close()
+	await _step_bug_entry()
 
 	# Let the menu music hosts finish their scene-exit fades before engine shutdown.
 	_menu.queue_free()
