@@ -56,6 +56,18 @@ func _run() -> void:
 	win.content_scale_size = Vector2i(1920, 1080)
 	await process_frame
 
+	# 备份热更状态文件：下面会写入 boot_fail=2，验证竖屏主菜单走完后会把它清零（否则会触发热更回滚）
+	var had_state := FileAccess.file_exists("user://update_state.cfg")
+	var state_bak := FileAccess.get_file_as_bytes("user://update_state.cfg") if had_state else PackedByteArray()
+	var state_cf := ConfigFile.new()
+	state_cf.load("user://update_state.cfg")
+	var state_d: Dictionary = state_cf.get_value("update", "state", {})
+	if typeof(state_d) != TYPE_DICTIONARY:
+		state_d = {}
+	state_d["boot_fail"] = 2
+	state_cf.set_value("update", "state", state_d)
+	state_cf.save("user://update_state.cfg")
+
 	var packed: PackedScene = load(MENU_SCENE)
 	if packed == null:
 		_ok(false, "加载主菜单场景")
@@ -71,6 +83,10 @@ func _run() -> void:
 	_ok(win.content_scale_mode == Window.CONTENT_SCALE_MODE_CANVAS_ITEMS and win.content_scale_aspect == Window.CONTENT_SCALE_ASPECT_EXPAND, "竖屏基准：canvas_items + expand")
 	_ok(menu.get("_portrait") == true, "主菜单识别为竖屏分支（_portrait=true）")
 	_ok(menu.has_method("_pt_refresh"), "竖屏主菜单构建逻辑存在")
+	var state_after := ConfigFile.new()
+	state_after.load("user://update_state.cfg")
+	var state_after_d: Dictionary = state_after.get_value("update", "state", {})
+	_ok(int(state_after_d.get("boot_fail", -1)) == 0, "竖屏主菜单完成后清零 boot_fail（防热更包被误回滚）")
 	var top_btns: Dictionary = menu.get("_pt_top_btns")
 	_ok(top_btns.size() == 4, "一级模式 Tab = 4（星舰/自走棋/娱乐总汇/版权声明），实际 %d" % top_btns.size())
 	for id in top_btns.keys():
@@ -150,13 +166,31 @@ func _run() -> void:
 	_ok(cta.get_global_rect().end.y <= vis.end.y + 1.0, "主按钮在可见视口内（bottom=%.0f ≤ %.0f）" % [cta.get_global_rect().end.y, vis.end.y])
 	_ok(cta.get_global_rect().position.y >= 0.0, "主按钮顶部非负")
 
-	# 5) 离开主菜单 → 窗口恢复旧横屏基准
-	root.remove_child(menu)
-	menu.queue_free()
+	# 5) 竖屏主菜单真点「开始 · 标准 6 人局」→ 必须无错进星舰大厅，并恢复旧横屏基准
+	menu.call("_pt_on_top", "starchess")
 	await process_frame
-	await process_frame
+	current_scene = menu
+	menu.call("_on_start_pressed")
+	await create_timer(1.4).timeout
+	for i in 8:
+		await process_frame
+	_ok(current_scene != null and current_scene != menu and String(current_scene.scene_file_path) == "res://scenes/starchess/sc_lobby.tscn",
+			"竖屏「开始 · 标准 6 人局」正常进入星舰大厅（当前=%s）" % (String(current_scene.scene_file_path) if current_scene != null else "null"))
 	_ok(win.content_scale_size == Vector2i(1920, 1080), "离开竖屏主菜单：恢复 1920×1080 旧基准")
 	_ok(win.content_scale_factor == 1.0, "恢复后 content_scale_factor = 1.0")
+	if current_scene != null and current_scene != menu:
+		current_scene.queue_free()
+		current_scene = null
+	await process_frame
+
+	# 还原热更状态文件
+	if had_state:
+		var fw := FileAccess.open("user://update_state.cfg", FileAccess.WRITE)
+		if fw != null:
+			fw.store_buffer(state_bak)
+			fw.close()
+	elif FileAccess.file_exists("user://update_state.cfg"):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://update_state.cfg"))
 
 	SCALE.force_mobile = false
 	PORTRAIT.force_portrait = false

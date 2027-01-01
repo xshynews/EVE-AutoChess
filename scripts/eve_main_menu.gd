@@ -1061,20 +1061,29 @@ func _depart(target: String) -> void:
 	set_process_unhandled_input(false)
 	Motion.enable(self, false)
 	get_viewport().gui_release_focus()
-	for i in _mode_btns.size():
-		Motion.leave(_mode_btns[i], Vector2(-236,0), .034*i)
-	Motion.leave(_content.get_node("ModesCaption"), Vector2(-125,0), 0.)
-	Motion.leave(_content.get_node("Brand"), Vector2(-115,-42), .08)
-	Motion.leave(_content.get_node("Sys"), Vector2(0,-108), .06)
-	Motion.leave(_content.get_node("VersionTag"), Vector2(0,76), .08)
-	Motion.leave(_bug_btn, Vector2(0,76), .06)
-	Motion.leave(_ack_btn, Vector2(0,76), .04)
-	Motion.leave(_strip_row, Vector2(168,-32), .14)
-	for c in [_settings, _ack_panel, _credits_panel, _codex_btn, _update_tag, _toast, _codex, _upd_panel]:
-		if c and c.visible:
-			Motion.leave(c, Vector2(0,96), 0.)
 	var sweep := create_tween()
-	sweep.tween_interval(.28)
+	if _portrait:
+		# [FIX 2027-01-01] 竖屏主菜单没有桌面版的 Brand / ModesCaption / _strip_row 等节点；
+		# 旧桌面退场动画会拿 null 调 Motion.leave 刷一串 SCRIPT ERROR。竖屏只淡出自己的内容层。
+		if _pt_margins != null:
+			sweep.tween_property(_pt_margins, "modulate:a", 0.0, 0.18)
+		else:
+			sweep.tween_interval(0.18)
+		sweep.tween_interval(0.10)
+	else:
+		for i in _mode_btns.size():
+			Motion.leave(_mode_btns[i], Vector2(-236,0), .034*i)
+		Motion.leave(_content.get_node("ModesCaption"), Vector2(-125,0), 0.)
+		Motion.leave(_content.get_node("Brand"), Vector2(-115,-42), .08)
+		Motion.leave(_content.get_node("Sys"), Vector2(0,-108), .06)
+		Motion.leave(_content.get_node("VersionTag"), Vector2(0,76), .08)
+		Motion.leave(_bug_btn, Vector2(0,76), .06)
+		Motion.leave(_ack_btn, Vector2(0,76), .04)
+		Motion.leave(_strip_row, Vector2(168,-32), .14)
+		for c in [_settings, _ack_panel, _credits_panel, _codex_btn, _update_tag, _toast, _codex, _upd_panel]:
+			if c and c.visible:
+				Motion.leave(c, Vector2(0,96), 0.)
+		sweep.tween_interval(.28)
 	var star_context := load(STAR_CONTEXT_PATH) as Script
 	if star_context != null:
 		sweep.tween_callback(star_context.transition.bind(self, target, .45))
@@ -2508,6 +2517,9 @@ func _ready_portrait() -> void:
 		get_viewport().size_changed.connect(_pt_apply_safe)
 	_pt_refresh(true)
 	_pt_arrive()
+	# [WHY] 与桌面路径一致：界面全部建完才算启动成功；竖屏分支漏了这句会让
+	#   EveUpdater 的 boot_fail 每次启动 +1，连续 3 次就把热更包当坏包删掉回退。
+	EveUpdater.mark_boot_ok()
 	_start_update_check()
 	_boot_reporter()
 
