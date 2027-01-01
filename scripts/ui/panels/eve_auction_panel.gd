@@ -266,6 +266,9 @@ func open(model: BOOK, player: int, music: EveAudio, inspector: INSPECTOR) -> vo
 	pass_btn = _make_trigger("Pass", PASS_RECT, "跳过等待", _pass_round)
 	pass_btn.draw.connect(_draw_exit_trigger.bind(pass_btn, false))
 	pass_btn.modulate.a = 0.0
+	# 联机抢头彩由服务器统一倒计时，没有「跳过等待」；按钮保留布局但不显示
+	if book.has_method("is_remote_mode") and bool(book.call("is_remote_mode")):
+		pass_btn.visible = false
 
 	resume = _make_trigger("Continue", PASS_RECT, "返回备战阶段", _close)
 	resume.draw.connect(_draw_exit_trigger.bind(resume, true))
@@ -604,7 +607,8 @@ func _sync() -> void:
 	var held := book.holding(me)
 	var available := not done and held < 0
 	_locked = not available
-	pass_btn.visible = not done
+	var remote_book := book.has_method("is_remote_mode") and bool(book.call("is_remote_mode"))
+	pass_btn.visible = (not done) and not remote_book
 	resume.visible = done
 	_sync_exit_buttons(done)
 

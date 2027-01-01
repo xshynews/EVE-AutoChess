@@ -1228,7 +1228,22 @@ func _launch(c: Dictionary, e: Dictionary) -> void:
 				if pool.is_empty(): return
 				t = pool[sim.rng.randi_range(0,pool.size()-1)]
 		"thorax":
-			if not Targets.valid(t) or t.body.position.distance_to(s.body.position) > CELL*r.reach:
+			# [2027-01-01] 星舰万象棋「挡枪判定 / 可漏射」：每发独立判命中率
+			#   = scatter × 2格内敌舰数，封顶 scatter_cap（见 eve_skill_rules.gd thorax）。
+			#   命中 ⇒ 随机挑一艘范围内的敌舰结算这一发；落空 ⇒ 直接 return，
+			#   不写 launched、不发 shot（稍后 contact 找不到目标自然跳过，零伤害）。
+			#   只有 sc_v21（星舰）走这条；EVE 战役仍是原逻辑（锁最近、发发必中）。
+			var scatter: float = float(r.get("scatter", 0.)) if s.has_meta(&"sc_v21") else 0.
+			if scatter > 0.:
+				var foes := aim.around(s, s.body.position, CELL * float(r.reach))
+				if foes.is_empty():
+					return
+				var chance := minf(float(r.get("scatter_cap", .75)), scatter * float(foes.size()))
+				if sim.rng.randf() >= chance:
+					return
+				t = foes[sim.rng.randi_range(0, foes.size() - 1)]
+				c.target = t
+			elif not Targets.valid(t) or t.body.position.distance_to(s.body.position) > CELL*r.reach:
 				t = aim.nearest(s, s.body.position, CELL*r.reach)
 				if not t: return
 				c.target = t

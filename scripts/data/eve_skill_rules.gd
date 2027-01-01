@@ -122,7 +122,10 @@ const BOOK := {
 	"abaddon": {"pick":"far", "reach":-1, "flat":100, "shield":1., "mark":.15, "dash":490, "first":1008},
 	"harbinger": {"flat":30, "radius":1, "restore":.3, "duration":6, "first":2000},
 	"prophecy": {"flat":50, "armor":1., "stage2":[100,1.], "radius":2, "evolution":[10,20], "dash":365, "first":1800},
-	"thorax": {"pick":"near", "reach":2, "flat":10, "armor":.1, "each":true, "rounds":80, "interval":62.5, "fire":240, "first":600},
+	# [2027-01-01] 星舰万象棋平衡：一发射满 + 80 发全喂最近一艘 ⇒ 一轮 914 对甲伤害（同阶vexor≈167/maller≈200），
+	# 孤船直接融化。加「挡枪判定」：每发独立判命中率 = scatter × 2格内敌舰数，封顶 scatter_cap；命中随机落在
+	# 其中一艘上，落空不结算（无伤害、不发 shot 事件）。只在星舰生效（s.has_meta(&"sc_v21")），EVE 战役不动。
+	"thorax": {"pick":"near", "reach":2, "flat":10, "armor":.1, "each":true, "rounds":80, "interval":62.5, "fire":240, "first":600, "scatter":.30, "scatter_cap":.75},
 	"vexor": {"pick":"random", "reach":-1, "flat":15, "armor":.25, "focus":.6, "drones":3, "ticks":3, "first":879, "flight":169},
 	"exequror": {"pick":"armor", "reach":-1, "flat":50, "armor":.7, "links":3, "linger":3, "ticks":5, "first":1000},
 	"brutix": {"pick":"near", "flat":50, "armor":1., "second":3000, "secondary":[100,1.], "radius":1},

@@ -1029,7 +1029,7 @@ void fragment() {
 		"augoror": "切换至后勤形态\n立即为友军修甲 {flat}+{armor} 自身甲伤\n友军每秒回复 {capacitor} 点电容，持续 {time}",
 		"abaddon": "标记并突击最远敌舰，期间不可选中\n沿途造成 {flat}+{shield} 盾伤\n消耗标记，追加目标总生命 {mark} 的甲伤",
 		"prophecy": "普攻叠一层，达 {first_rank} 层和 {last_rank} 层时进化\n{radius} 格内有敌舰时移至敌人较少处\n{first_rank} 层甲伤 {flat}+{armor}\n{last_rank} 层甲伤 {stage2_hit}",
-		"thorax": "对 {reach} 格内最近的敌舰连续射击 {rounds} 次\n{time}内每击造成 {flat}+{armor} 甲伤\n击毁后立即转向下一目标",
+		"thorax": "对 {reach} 格内敌舰连续射击 {rounds} 次\n{time}内每击造成 {flat}+{armor} 甲伤\n范围内每艘敌舰提供 30% 命中（上限 75%），落空无伤害",
 		"vexor": "派出 {drones} 架无人机随机攻击，持续 {time}\n每架每秒造成 {flat}+{armor} 甲伤\n多架集火同一目标时伤害降至 {focus}",
 		"exequror": "链接装甲最低的 {links} 艘友舰，持续 {time}\n每秒修甲 {flat}+{armor} 甲伤，触线受等量伤害\n伤害可叠加，离开后持续 {linger} 秒",
 		"brutix": "集火最近敌舰，造成 {flat}+{armor} 甲伤\n{second} 秒后对同一目标覆盖射击\n对目标 {radius} 格内敌舰造成 {secondary} 甲伤",
