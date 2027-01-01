@@ -110,20 +110,91 @@ func _step_bug_entry() -> void:
 			and ar.position.y - br.end.y <= 6.0,
 			"位于鸣谢名单正上方同列（bug y=%.0f..%.0f / ack y=%.0f..%.0f）"
 			% [br.position.y, br.end.y, ar.position.y, ar.end.y])
-	# 点下去 ⇒ 弹出「发送诊断信息」确认窗（与右下角版本号同一条入口）
+	# 点下去 ⇒ 弹出「问题反馈」弹窗（与右下角版本号同一条入口）
 	# ⚠️ 弹窗要 add_child 到 /root：_ready 期间 root 还在装配子节点 ⇒ 先等一帧。
 	await get_tree().process_frame
 	bug.pressed.emit()
-	var dlg: ConfirmationDialog = null
+	var dlg: Control = _find_dlg()
+	_ok(dlg != null, "★ 点 Bug 反馈 ⇒ 弹出「问题反馈」弹窗（/root/BugFeedbackDialog）")
+	if dlg == null:
+		return
+	var title_lb: Label = dlg.find_child("Title", true, false) as Label
+	_ok(title_lb != null and title_lb.text == "问题反馈", "弹窗标题为「问题反馈」")
+	var edit: LineEdit = dlg.find_child("NoteEdit", true, false) as LineEdit
+	_ok(edit != null and edit.placeholder_text != "", "弹窗带单行输入框（可写一句「当时在做什么」）")
+	var cancel_btn: Button = dlg.find_child("Cancel", true, false) as Button
+	var send_btn: Button = dlg.find_child("Send", true, false) as Button
+	_ok(cancel_btn != null and cancel_btn.text == "取消"
+			and send_btn != null and send_btn.text == "发送",
+			"弹窗有「取消 / 发送」两个按钮")
+	# 取消 = 什么都不发只收起
+	cancel_btn.pressed.emit()
+	await get_tree().process_frame
+	_ok(_find_dlg() == null, "点取消 ⇒ 弹窗收起、不发任何东西")
+
+	# 发送链路：dry_run 只走「弹窗 → 信号」，不发网络；note 要 trim + 截到 120 字
+	var rep: Node = _menu.get("_reporter")
+	if rep == null or not rep.has_signal("feedback_submitted"):
+		_ok(false, "主菜单的 EveReportRuntime 暴露 feedback_submitted 信号")
+		return
+	var got: Array = []
+	var cb := func(n: String) -> void: got.append(n)
+	rep.feedback_submitted.connect(cb)
+	rep.open_feedback(true)
+	await get_tree().process_frame
+	var dlg2: Control = _find_dlg()
+	_ok(dlg2 != null, "reporter.open_feedback() 直接可开弹窗（版本号入口同一条路）")
+	if dlg2 != null:
+		var e2: LineEdit = dlg2.find_child("NoteEdit", true, false) as LineEdit
+		var s2: Button = dlg2.find_child("Send", true, false) as Button
+		e2.text = "  选完指挥官、点开始时闪退 \n"
+		s2.pressed.emit()
+		await get_tree().process_frame
+		_ok(got.size() == 1 and got[0] == "选完指挥官、点开始时闪退",
+				"点发送 ⇒ 带出玩家描述（trim 后：%s）" % (str(got[0]) if got.size() > 0 else "无"))
+		_ok(_find_dlg() == null, "点发送 ⇒ 弹窗收起")
+	rep.feedback_submitted.disconnect(cb)
+
+	# ── 崩溃日志抓取：应取「闪退那次」的轮转日志，而不是当前 godot.log ──
+	var tmp_dir := "user://_verify_rot_tmp"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(tmp_dir))
+	for fn in ["godot.log", "last_session.log", "godot2026-01-01T10.00.00.log",
+			"godot2027-01-01T11.00.00.log", "unrelated.log"]:
+		var w := FileAccess.open(tmp_dir + "/" + fn, FileAccess.WRITE)
+		if w != null:
+			w.store_line("marker " + fn)
+			w.close()
+	var picked: String = rep._newest_rotated_log(tmp_dir)
+	_ok(picked.get_file() == "godot2027-01-01T11.00.00.log",
+			"最新轮转日志 = 上一次会话（排除 godot.log / last_session.log / 非 godot 文件）→ %s" % picked.get_file())
+	var newest_rot: String = rep._newest_rotated_log()
+	var src_name: String = rep._crash_log_name()
+	var src_ok: bool = (src_name == newest_rot.get_file()) if newest_rot != "" else (src_name == "godot.log")
+	_ok(src_ok, "本机 _crash_log_name() 指向最新轮转日志（%s；无轮转时才退回 godot.log）" % src_name)
+	# 尾部按行截到 LOG_LINES：200 行只留最后 120 行
+	var big := tmp_dir + "/big.log"
+	var wb := FileAccess.open(big, FileAccess.WRITE)
+	if wb != null:
+		for i in range(200):
+			wb.store_line("line-%03d" % i)
+		wb.close()
+	var tail: String = rep._read_tail(big)
+	# 文件 200 行 + 末尾换行 ⇒ split 出 201 项；留最后 120 项 = line-081..line-199（+空行）
+	_ok(tail.find("line-199") >= 0 and tail.find("line-000") < 0 and tail.find("line-081") >= 0
+			and tail.find("line-080") < 0,
+			"日志尾只留最后 120 行（line-081..line-199）")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_dir + "/big.log"))
+	for fn in ["godot.log", "last_session.log", "godot2026-01-01T10.00.00.log",
+			"godot2027-01-01T11.00.00.log", "unrelated.log"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_dir + "/" + fn))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_dir))
+
+
+func _find_dlg() -> Control:
 	for n in get_tree().root.get_children():
-		if n is ConfirmationDialog and String((n as ConfirmationDialog).title) == "发送诊断信息":
-			dlg = n
-			break
-	_ok(dlg != null, "★ 点 Bug 反馈 ⇒ 弹出「发送诊断信息」确认窗")
-	if dlg != null:
-		_ok(dlg.ok_button_text == "发送" and dlg.cancel_button_text == "取消",
-				"确认窗有「发送 / 取消」两个按钮")
-		dlg.queue_free()
+		if n.name == "BugFeedbackDialog" and n is Control:
+			return n as Control
+	return null
 
 
 func _read_raw(p: String) -> PackedByteArray:

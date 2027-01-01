@@ -40,8 +40,17 @@ extends Node
 ##  | kind      | 时机                                | 含日志 | 玩家要点吗 |
 ##  |-----------|-------------------------------------|--------|-----------|
 ##  | `heartbeat` | 每 24 小时最多一条；**首次启动立刻发** | 否     | 不需要    |
-##  | `crash`     | 上次启动没走到主菜单 / 没正常退出     | 是     | 不需要    |
-##  | `manual`    | 玩家点右下角版本号                    | 是     | 要点      |
+##  | `crash`     | 上次启动没走到主菜单 / 没正常退出     | 是（闪退那次） | 不需要 |
+##  | `manual`    | 玩家点右下角「Bug 反馈」按钮 / 版本号 | 是（本次） | 要点   |
+##
+##  [2027-01-01] 两处升级：
+##   ① `crash` 的日志尾改抓**闪退那次**：Godot 每次启动会把上一次的
+##      `logs/godot.log` 轮转成 `logs/godot<时间戳>.log`（引擎初始化时、
+##      早于任何脚本），所以崩溃后重启时 `godot.log` 已是新会话的空日志。
+##      旧实现只读 `godot.log` ⇒ 崩溃报告里最值钱的报错堆栈全丢。见 `_newest_rotated_log()`。
+##   ② 手动反馈弹窗从 Godot 原生 `ConfirmationDialog` 换成自绘（与
+##      `EveConfirmDialog` 同一套窗口语言），并加了「当时在做什么（可不填）」
+##      输入框 —— 桌面端日志是重启后的轮转日志，玩家写的一句话比日志更值钱。
 ##
 ##  [WHY] 心跳是 2026-11-07 用户定的「一定要把上传通道打通」：
 ##        崩溃是低频事件，只靠它验证通道等于永远验不出来。心跳每台机器每天一条，
@@ -53,6 +62,13 @@ extends Node
 ## [SRC] 2026-11-28 接入备案生效后切回标准 443（迁移当天曾因机房拦截临时走 :8443）。
 const ENDPOINT := "https://xshy.top/report"
 const REQ_TIMEOUT := 15.0
+
+## 手动反馈弹窗的皮肤依赖（都是基础包里早就有、不会被热更改动的公共件）。
+## ⛔ 别写 `EveWindow.xxx` / `EveButtonTheme.xxx` 裸类名 —— 走 preload 路径，
+##    不依赖 global class 注册表（热更铁律）。
+const FONT := preload("res://scripts/ui/eve_font.gd")
+const BTN_THEME := preload("res://scripts/ui/eve_button_theme.gd")
+const WIN := preload("res://scripts/ui/eve_window.gd")
 
 const LOG_LINES := 120
 const LOG_BYTES_MAX := 64 * 1024
@@ -138,22 +154,259 @@ func mark_ui_ready() -> void:
 		_write_stage(1)
 
 
-## ── 手动反馈（玩家点主菜单右下角版本号）──────────────────────────
-func open_feedback() -> void:
-	var dlg := ConfirmationDialog.new()
-	dlg.title = "发送诊断信息"
-	dlg.dialog_text = (
-		"把当前状态发给作者吗？\n\n"
-		+ "包含：设备型号、屏幕与渲染参数、版本号、当前所在场景、最近 %d 行日志。\n"
-		+ "**不包含存档、不包含任何账号信息。**") % LOG_LINES
-	dlg.ok_button_text = "发送"
-	dlg.cancel_button_text = "取消"
-	dlg.min_size = Vector2i(560, 260)
-	dlg.confirmed.connect(func() -> void: _send("manual", ""))
-	dlg.close_requested.connect(dlg.queue_free)
-	if get_tree() != null and get_tree().root != null:
-		get_tree().root.add_child(dlg)
-		dlg.popup_centered()
+## ── 手动反馈（主菜单右下角「Bug 反馈」按钮 / 版本号）──────────────────
+## 自检/探针可传 `dry_run = true`：只走弹窗与信号，不真的发网络请求。
+## 提交时发 `feedback_submitted(note)`，`note` = 玩家写的一句话（可为空）。
+signal feedback_submitted(note: String)
+
+const FEEDBACK_TITLE := "问题反馈"
+const FEEDBACK_MASK := "当时在做什么？（可不填）"
+const FEEDBACK_PLACEHOLDER := "比如：选完指挥官、点开始游戏时闪退"
+const FEEDBACK_NOTE_MAX := 120
+
+## [WHY] 2027-01-01 换掉原生 `ConfirmationDialog`：它是真正的 OS 窗口
+##       （系统标题栏 + 灰底），与游戏窗口语言不搭，文案里的 `**` 还原样显示。
+##       现在与 `EveConfirmDialog` 同一套：实底面板 + 1px 边框 + 26 高标题栏 +
+##       压暗 scrim + 自绘 ✕；再补一个单行输入框让玩家写「当时在做什么」。
+## ⚠️ 弹窗挂在 `/root` 下（主菜单是普通 Control，没有专用弹窗层），
+##    名字固定 `BugFeedbackDialog`，重复点只留一个。
+func open_feedback(dry_run: bool = false) -> void:
+	if not is_inside_tree():
+		return
+	var tree := get_tree()
+	if tree == null or tree.root == null:
+		return
+	var old := tree.root.get_node_or_null("BugFeedbackDialog")
+	if old != null:
+		old.queue_free()
+	tree.root.add_child(_build_feedback_dialog(dry_run))
+
+
+func _build_feedback_dialog(dry_run: bool) -> Control:
+	# ① Control 而不是 Window：Window 会变成真正的 OS 窗口（同 EveConfirmDialog 顶注）
+	var layer := Control.new()
+	layer.name = "BugFeedbackDialog"
+	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+
+	# ② 全屏压暗（与 EveConfirmDialog 同色同手法）
+	var dim := ColorRect.new()
+	dim.name = "Scrim"
+	dim.color = Color(0.02, 0.03, 0.04, 0.45)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(dim)
+
+	var center := CenterContainer.new()
+	center.name = "Center"
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(center)
+
+	# ③ 卡片：EveWindow / EveConfirmDialog 同款面板（实底 · 1px 边框 · 直角）
+	var card := PanelContainer.new()
+	card.name = "Card"
+	card.custom_minimum_size = Vector2(560, 0)
+	var sb := StyleBoxFlat.new()
+	# [NOTE] EveWindow.C_PANEL_SOLID 是 0.94 透明，弹窗压在亮字卡片上会透出底下的字；
+	#        模态确认框要实底 ⇒ 压成不透明（色相不变）。
+	sb.bg_color = Color(WIN.C_PANEL_SOLID.r, WIN.C_PANEL_SOLID.g, WIN.C_PANEL_SOLID.b, 1.0)
+	sb.border_color = WIN.C_BORDER
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(0)
+	sb.content_margin_left = 0
+	sb.content_margin_right = 0
+	sb.content_margin_top = 0
+	sb.content_margin_bottom = 0
+	card.add_theme_stylebox_override("panel", sb)
+	center.add_child(card)
+
+	var col := VBoxContainer.new()
+	col.name = "Root"
+	col.add_theme_constant_override("separation", 0)
+	card.add_child(col)
+	col.add_child(_build_feedback_title_bar())
+
+	# ── 主体 ──
+	var pad := MarginContainer.new()
+	pad.name = "Body"
+	pad.add_theme_constant_override("margin_left", 14)
+	pad.add_theme_constant_override("margin_right", 14)
+	pad.add_theme_constant_override("margin_top", 12)
+	pad.add_theme_constant_override("margin_bottom", 12)
+	col.add_child(pad)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	pad.add_child(box)
+
+	var msg := Label.new()
+	msg.name = "Message"
+	msg.text = ("把当前状态发给作者吗？\n"
+			+ "包含：设备型号、屏幕与渲染参数、版本号、所在界面、最近 %d 行日志。\n"
+			+ "不含存档、不含账号信息。") % LOG_LINES
+	FONT.fs(msg, 12)
+	msg.add_theme_color_override("font_color", WIN.C_TEXT)
+	# ⛔ 不开 autowrap：工程踩过「autowrap Label 进容器 ⇒ 宽度塌成一列」（同 EveConfirmDialog）
+	msg.autowrap_mode = TextServer.AUTOWRAP_OFF
+	msg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(msg)
+
+	var cap := Label.new()
+	cap.name = "NoteCaption"
+	cap.text = FEEDBACK_MASK
+	FONT.fs(cap, 11)
+	cap.add_theme_color_override("font_color", WIN.C_TEXT_DIM)
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(cap)
+
+	var edit := LineEdit.new()
+	edit.name = "NoteEdit"
+	edit.max_length = FEEDBACK_NOTE_MAX
+	edit.placeholder_text = FEEDBACK_PLACEHOLDER
+	edit.custom_minimum_size = Vector2(0, 30)
+	edit.caret_blink = true
+	FONT.fs(edit, 13)
+	edit.add_theme_color_override("font_color", WIN.C_TEXT)
+	edit.add_theme_color_override("font_placeholder_color", WIN.C_TEXT_FAINT)
+	edit.add_theme_color_override("caret_color", WIN.C_ACCENT)
+	edit.add_theme_color_override("selection_color", Color(0.33, 0.89, 0.76, 0.28))
+	edit.add_theme_stylebox_override("normal", _feedback_edit_box(WIN.C_BORDER))
+	edit.add_theme_stylebox_override("focus", _feedback_edit_box(WIN.C_ACCENT))
+	edit.add_theme_stylebox_override("read_only", _feedback_edit_box(WIN.C_BORDER))
+	box.add_child(edit)
+
+	var acts := HBoxContainer.new()
+	acts.name = "Actions"
+	acts.add_theme_constant_override("separation", 8)
+	acts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(acts)
+
+	var cancel_btn := Button.new()
+	cancel_btn.name = "Cancel"
+	cancel_btn.text = "取消"
+	cancel_btn.custom_minimum_size = Vector2(0, 28)
+	cancel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cancel_btn.focus_mode = Control.FOCUS_ALL
+	BTN_THEME.apply(cancel_btn, "hud")
+	acts.add_child(cancel_btn)
+
+	var send_btn := Button.new()
+	send_btn.name = "Send"
+	send_btn.text = "发送"
+	send_btn.custom_minimum_size = Vector2(0, 28)
+	send_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	send_btn.focus_mode = Control.FOCUS_ALL
+	BTN_THEME.apply(send_btn, "accent")
+	acts.add_child(send_btn)
+
+	# 接线：取消 / ✕ / 点遮罩 = 什么都不发只收起；发送（或输入框回车）= 提交
+	cancel_btn.pressed.connect(layer.queue_free)
+	var close_ref: Button = _find_by_name(card, "CloseBtn") as Button
+	if close_ref != null:
+		close_ref.pressed.connect(layer.queue_free)
+	send_btn.pressed.connect(_submit_feedback.bind(layer, edit, dry_run))
+	edit.text_submitted.connect(func(_t: String) -> void: _submit_feedback(layer, edit, dry_run))
+	layer.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			layer.queue_free())
+	# 默认焦点给输入框（顺手就能打字；不想写直接点发送）
+	edit.call_deferred("grab_focus")
+	return layer
+
+
+func _feedback_edit_box(border: Color) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0.030, 0.043, 0.052, 0.92)
+	s.border_color = border
+	s.set_border_width_all(1)
+	s.set_corner_radius_all(0)
+	s.content_margin_left = 8
+	s.content_margin_right = 8
+	s.content_margin_top = 5
+	s.content_margin_bottom = 5
+	return s
+
+
+## 标题栏：`EveConfirmDialog._build_title_bar()` 同款（左角 2×12 竖线 + 12 号字 + ✕）。
+func _build_feedback_title_bar() -> Control:
+	var bar := PanelContainer.new()
+	bar.name = "TitleBar"
+	bar.custom_minimum_size = Vector2(0, WIN.HEADER_H)
+	var hsb := StyleBoxFlat.new()
+	hsb.bg_color = WIN.C_TITLE_BG
+	hsb.border_color = WIN.C_BORDER
+	hsb.border_width_bottom = 1
+	hsb.content_margin_left = 7
+	hsb.content_margin_right = 7
+	bar.add_theme_stylebox_override("panel", hsb)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	bar.add_child(row)
+
+	var tick := ColorRect.new()
+	tick.color = Color(0.45, 0.62, 0.68, 0.55)
+	tick.custom_minimum_size = Vector2(2, 12)
+	tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(tick)
+
+	var title := Label.new()
+	title.name = "Title"
+	title.text = FEEDBACK_TITLE
+	title.add_theme_color_override("font_color", WIN.C_TEXT)
+	FONT.fs(title, 12)
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(title)
+
+	# ✕ 用无底 Button（flat）：常态融进标题栏，hover 转暖红（同 EveConfirmDialog 语义）
+	var close_btn := Button.new()
+	close_btn.name = "CloseBtn"
+	close_btn.text = "✕"
+	close_btn.flat = true
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.custom_minimum_size = Vector2(22, 18)
+	close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	close_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	close_btn.tooltip_text = "关闭"
+	close_btn.add_theme_color_override("font_color", Color(0.62, 0.71, 0.75, 0.82))
+	close_btn.add_theme_color_override("font_hover_color", Color(1.00, 0.70, 0.66, 0.98))
+	close_btn.add_theme_color_override("font_pressed_color", Color(1.00, 0.70, 0.66, 0.98))
+	FONT.fs(close_btn, 11)
+	row.add_child(close_btn)
+	return bar
+
+
+func _find_by_name(n: Node, nm: String) -> Node:
+	if n == null:
+		return null
+	if n.name == nm:
+		return n
+	for c in n.get_children():
+		var r := _find_by_name(c, nm)
+		if r != null:
+			return r
+	return null
+
+
+## 提交：收起弹窗 → 广播 note → 发送（dry_run 只到信号为止）。
+func _submit_feedback(layer: Control, edit: LineEdit, dry_run: bool) -> void:
+	if layer == null or not is_instance_valid(layer):
+		return
+	var note := ""
+	if edit != null and is_instance_valid(edit):
+		note = String(edit.text).strip_edges().replace("\n", " ").replace("\r", " ")
+		if note.length() > FEEDBACK_NOTE_MAX:
+			note = note.substr(0, FEEDBACK_NOTE_MAX)
+	layer.queue_free()
+	feedback_submitted.emit(note)
+	print("[EveReport] manual 反馈提交（描述 %d 字）" % note.length())
+	if dry_run:
+		return
+	_send("manual", note)
 
 
 ## ── 心跳：正常运行也传一条 ────────────────────────────────────
@@ -191,6 +444,11 @@ func _report_crash(stage: int) -> void:
 
 func _send(kind: String, note: String) -> void:
 	var payload := collect(kind, note)
+	if kind == "crash":
+		# [WHY] 崩溃的日志尾要抓**闪退那次**的轮转文件，见 `_newest_rotated_log()`。
+		#       `collect()` 里默认读的 `godot.log` 此时已是新会话的日志。
+		payload["log_source"] = _crash_log_name()
+		payload["log_tail"] = _crash_log_tail()
 	if await _post(payload):
 		last_status = "已发送"
 		print("[EveReport] %s 上报成功" % kind)
@@ -362,25 +620,69 @@ func _scene_name() -> String:
 	return String(t.current_scene.name)
 
 
-## 日志尾部。
+## 日志尾部（本次会话）。
 ## ⚠️ 桌面端没有切后台快照（老 `EveBoot` 那段只在 mobile 跑），所以退到 godot.log。
-##    代价是「被强杀的当次」日志已被引擎截断 —— 能拿到的是本次启动的日志。
+##    崩溃报告 ⛔ 不走这里 —— 见 `_crash_log_tail()`（要抓的是闪退那次）。
 func _log_tail() -> String:
 	const SNAP := "user://logs/last_session.log"
 	const CUR := "user://logs/godot.log"
-	var path := ""
 	if FileAccess.file_exists(SNAP):
-		path = SNAP
-	elif FileAccess.file_exists(CUR):
-		path = CUR
-	if path == "":
+		return _read_tail(SNAP)
+	if FileAccess.file_exists(CUR):
+		return _read_tail(CUR)
+	return ""
+
+
+## 崩溃报告专用：抓**上一次（闪退的）会话**的日志尾。
+## 优先级：移动端切后台快照 last_session.log → 最新的轮转日志 → godot.log（首次启动无轮转时兜底）。
+func _crash_log_tail() -> String:
+	var n := _crash_log_name()
+	if n == "godot.log":
+		return _log_tail()
+	return _read_tail("user://logs/" + n)
+
+
+func _crash_log_name() -> String:
+	const SNAP := "user://logs/last_session.log"
+	if FileAccess.file_exists(SNAP):
+		return "last_session.log"
+	var p := _newest_rotated_log()
+	return p.get_file() if p != "" else "godot.log"
+
+
+## 最新的一份**轮转日志**（= 上一次会话留下的那份）。
+## [WHY] Godot 4.x 每次启动都会把上一次的 `logs/godot.log` 轮转成
+##       `logs/godot<时间戳>.log`（引擎初始化时做，早于任何脚本）。所以闪退后
+##       重启到主菜单时，`godot.log` 已是新会话的空日志，真正含报错堆栈的是最新
+##       的轮转文件。`last_session.log` 与当前 `godot.log` 都排除；按修改时间取最新，
+##       同一秒（批量生成）时按文件名（内含时间戳）兜底。
+## 没有轮转文件（首次运行）返回 ""。`dir_path` 可传别的目录（自检用）。
+func _newest_rotated_log(dir_path: String = "user://logs") -> String:
+	var d := DirAccess.open(dir_path)
+	if d == null:
 		return ""
+	var best := ""
+	var best_t := 0
+	for n in d.get_files():
+		if not n.begins_with("godot") or not n.ends_with(".log"):
+			continue
+		if n == "godot.log" or n == "last_session.log":
+			continue
+		var p := dir_path + "/" + n
+		var t := int(FileAccess.get_modified_time(p))
+		if best == "" or t > best_t or (t == best_t and n > best.get_file()):
+			best = p
+			best_t = t
+	return best
+
+
+## 读一份日志的尾部：先按字节封顶再按行截（大文件 right() 比 split 整篇省内存）。
+func _read_tail(path: String) -> String:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return ""
 	var txt := f.get_as_text()
 	f.close()
-	# 先按字节封顶再按行截：大文件直接 right() 比 split 整篇省内存。
 	if txt.length() > LOG_BYTES_MAX:
 		txt = txt.right(LOG_BYTES_MAX)
 	var rows := txt.split("\n")

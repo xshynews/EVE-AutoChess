@@ -1141,7 +1141,8 @@ func _on_bug_pressed() -> void:
 	_open_feedback()
 
 
-## 打开「发送诊断信息」弹窗（右下角版本号 与 Bug 反馈按钮 共用）。
+## 打开「问题反馈」弹窗（右下角版本号 与 Bug 反馈按钮 共用）。
+## [NOTE] 弹窗本体（自绘 + 一句话输入框）在 `eve_report.gd` 的 `open_feedback()`。
 ## ⛔ 不许在这里写 `EveReport.xxx`（它不是 autoload，见 `_ensure_reporter()`）。
 func _open_feedback() -> void:
 	var rep := _ensure_reporter()
