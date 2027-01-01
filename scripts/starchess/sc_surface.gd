@@ -2,6 +2,7 @@ extends Control
 
 ## Shared Star Chess drawing units. Only the root surface is scaled.
 const FONT := preload("res://scripts/ui/eve_font.gd")
+const TOUCH := preload("res://scripts/mobile/eve_touch_ui.gd")
 const TIER := preload("res://scripts/ui/eve_tier_icon.gd")
 const UI_ICONS := preload("res://scripts/starchess/sc_icons.gd")
 const REGULAR := preload("res://assets/fonts/XingjianSansSC-Regular.otf")
@@ -906,6 +907,9 @@ func button(id: String, rect: Rect2, description: String, action: Callable,
 	b.draw.connect(_symbol.bind(b, ink))
 	b.pressed.connect(action)
 	mount(b, rect)
+	# 手机端给小于 64×44 的原生按钮补一层透明触控热区（不改视觉与坐标，PC 端 no-op）
+	if rect.size.x < 64.0 or rect.size.y < 44.0:
+		TOUCH.pad_hit(b, 6.0)
 	return b
 
 

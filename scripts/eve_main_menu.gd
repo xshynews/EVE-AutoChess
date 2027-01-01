@@ -53,6 +53,7 @@ const MENU_BG := preload("res://assets/backgrounds/caldari-c07-menu-1920x1080.pn
 const UI_SCALE_SCRIPT := preload("res://scripts/ui/eve_ui_scale.gd")
 ## ★ 非 16:9 分辨率下的**内容居中偏移**（见 EveLayout 顶注）。
 const LAYOUT := preload("res://scripts/ui/eve_layout.gd")
+const TOUCH := preload("res://scripts/mobile/eve_touch_ui.gd")
 ## ★ 窗口分辨率档（2026-10-07）。⚠️ 只在桌面端生效，见 `EveResolution.is_enabled()`。
 const RESOLUTION := preload("res://scripts/ui/eve_resolution.gd")
 ## ★ user:// 目录迁移（2026-10-07 项目名去掉「918」的收尾，见该文件顶注）
@@ -1070,6 +1071,7 @@ func _build_sys() -> void:
 	BTN_THEME.apply(cont_btn, "hud_main")
 	FONT.fs(cont_btn, 12)
 	cont_btn.custom_minimum_size = Vector2(84, 26)
+	TOUCH.min_button(cont_btn)
 	cont_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	cont_btn.visible = RUN_STORE.has_run()
 	cont_btn.pressed.connect(_on_continue_run)
@@ -1086,6 +1088,7 @@ func _build_sys() -> void:
 	BTN_THEME.apply(set_btn, "plain")
 	FONT.fs(set_btn, 12)
 	set_btn.custom_minimum_size = Vector2(84, 26)
+	TOUCH.min_button(set_btn)
 	set_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	set_btn.pressed.connect(_toggle_settings)
 	row.add_child(set_btn)
@@ -1099,6 +1102,7 @@ func _build_sys() -> void:
 	BTN_THEME.apply(replay_btn, "plain")
 	FONT.fs(replay_btn, 12)
 	replay_btn.custom_minimum_size = Vector2(84, 26)
+	TOUCH.min_button(replay_btn)
 	replay_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	replay_btn.pressed.connect(_on_replay_intro)
 	row.add_child(replay_btn)
@@ -1109,6 +1113,7 @@ func _build_sys() -> void:
 	BTN_THEME.apply(quit_btn, "plain")
 	FONT.fs(quit_btn, 12)
 	quit_btn.custom_minimum_size = Vector2(84, 26)
+	TOUCH.min_button(quit_btn)
 	quit_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	quit_btn.pressed.connect(_on_quit)
 	row.add_child(quit_btn)
@@ -1215,6 +1220,7 @@ func _build_version_tag() -> void:
 	BTN_THEME.apply(ack_btn, "plain")
 	FONT.fs(ack_btn, 12)
 	ack_btn.custom_minimum_size = Vector2(84, 26)
+	TOUCH.enlarge_anchored(ack_btn)
 	ack_btn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	ack_btn.offset_left = -170.0
 	ack_btn.offset_right = -56.0
@@ -1234,6 +1240,7 @@ func _build_version_tag() -> void:
 	BTN_THEME.apply(bug_btn, "accent")
 	FONT.fs(bug_btn, 12)
 	bug_btn.custom_minimum_size = Vector2(84, 26)
+	TOUCH.enlarge_anchored(bug_btn)
 	bug_btn.tooltip_text = "遇到闪退、报错、卡死等问题，点这里把现场发给作者"
 	bug_btn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	bug_btn.offset_left = -170.0

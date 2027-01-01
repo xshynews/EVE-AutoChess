@@ -9,6 +9,7 @@ signal changed
 signal closed
 
 const CONTEXT := preload("res://scripts/starchess/sc_context.gd")
+const TOUCH := preload("res://scripts/mobile/eve_touch_ui.gd")
 const FONT := preload("res://scripts/ui/eve_font.gd")
 const REGULAR_FONT := preload("res://assets/fonts/XingjianSansSC-Regular.otf")
 const BOLD_FONT := preload("res://assets/fonts/XingjianSansSC-Bold.otf")
@@ -343,6 +344,7 @@ func _make_button(text: String, primary := false, small := false) -> Button:
 	b.focus_mode = Control.FOCUS_ALL
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.custom_minimum_size = Vector2(0., 38. if small else 44.)
+	TOUCH.min_button(b)
 	b.add_theme_font_override("font", BOLD_FONT)
 	FONT.fs(b, 14 if small else 17)
 	b.add_theme_stylebox_override("normal", _btn_box(primary, false))

@@ -29,6 +29,7 @@ extends Node
 
 ## 设置存档（读一次玩家偏好）
 const STORE := preload("res://scripts/core/eve_settings_store.gd")
+const UI_SCALE := preload("res://scripts/ui/eve_ui_scale.gd")
 
 ## 当前倍数。**静态**是为了自绘文字能在任何地方现读（不必拿到实例）。
 static var scale := 1.0
@@ -129,7 +130,9 @@ static func heavy_on(node: CanvasItem) -> void:
 
 ## 设计字号 → 实际字号（自绘文字用；每次调用都按当前倍数算）。
 static func s(base: int) -> int:
-	return maxi(6, int(round(float(base) * scale)))
+	# 手机端为极小字号兜底（PC 端不改口径）
+	var floor_px := 11 if UI_SCALE.is_mobile() else 6
+	return maxi(floor_px, int(round(float(base) * scale)))
 
 
 ## 给控件设字号（**唯一入口**，⛔ 别直接调 `add_theme_font_size_override`）。
@@ -175,7 +178,9 @@ static func load_from_settings() -> void:
 ##
 ## ⚠️ 只改**当前倍数**，不动存档：进战场时 `load_from_settings()` 照样读回来。
 static func reset_scale() -> void:
-	scale = 1.0
+	# 手机端非战斗场景给 110% 字号（不动 1920×1080 坐标，只放大字）；
+	# 桌面端保持 100%（用户 2026-10-07 实测口径，主菜单 62px 高按钮不顶框）。
+	scale = 1.10 if UI_SCALE.is_mobile() else 1.0
 
 
 ## 把**已经建好的**控件就地重算（滑块要即时生效）。

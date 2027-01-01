@@ -39,6 +39,7 @@ class_name EveConfirmDialog
 ##     ⛔ 不能 `add_child` 到 EveWindow 自己身上 —— 见 ①。
 
 const FONT := preload("res://scripts/ui/eve_font.gd")
+const TOUCH := preload("res://scripts/mobile/eve_touch_ui.gd")
 const T := preload("res://scripts/core/eve_text.gd")
 
 ## 卡片尺寸。宽度 400 沿用旧原生弹窗的 `popup_centered(400×176)`；
@@ -174,6 +175,7 @@ func _build_title_bar() -> Control:
 	_close_btn = Control.new()
 	_close_btn.name = "CloseBtn"
 	_close_btn.custom_minimum_size = Vector2(20, 18)
+	TOUCH.pad_hit(_close_btn, 12.0)
 	_close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_close_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_close_btn.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -225,6 +227,7 @@ func _build_body() -> Control:
 	_cancel_btn.name = "Cancel"
 	_cancel_btn.text = cancel_text
 	_cancel_btn.custom_minimum_size = Vector2(0, 28)
+	TOUCH.min_button(_cancel_btn)
 	_cancel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cancel_btn.focus_mode = Control.FOCUS_ALL
 	EveButtonTheme.apply(_cancel_btn, "hud")
@@ -235,6 +238,7 @@ func _build_body() -> Control:
 	_ok_btn.name = "Ok"
 	_ok_btn.text = ok_text
 	_ok_btn.custom_minimum_size = Vector2(0, 28)
+	TOUCH.min_button(_ok_btn)
 	_ok_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ok_btn.focus_mode = Control.FOCUS_ALL
 	EveButtonTheme.apply(_ok_btn, "hud_warn")

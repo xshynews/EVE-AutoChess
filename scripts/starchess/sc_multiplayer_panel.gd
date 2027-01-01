@@ -14,6 +14,7 @@ signal match_started(room: Dictionary)
 
 const CONTEXT := preload("res://scripts/starchess/sc_context.gd")
 const ACCOUNT := preload("res://scripts/starchess/sc_account_panel.gd")
+const TOUCH := preload("res://scripts/mobile/eve_touch_ui.gd")
 const FONT := preload("res://scripts/ui/eve_font.gd")
 const REGULAR_FONT := preload("res://assets/fonts/XingjianSansSC-Regular.otf")
 const BOLD_FONT := preload("res://assets/fonts/XingjianSansSC-Bold.otf")
@@ -411,6 +412,7 @@ func _build_lobby_view() -> void:
 	top.add_child(_status_label)
 	_refresh_btn = _make_button("刷新", false, true)
 	_refresh_btn.custom_minimum_size = Vector2(64., 30.)
+	TOUCH.min_button(_refresh_btn)
 	_refresh_btn.pressed.connect(_manual_refresh)
 	top.add_child(_refresh_btn)
 	_lobby_view.add_child(top)
@@ -454,6 +456,7 @@ func _build_lobby_view() -> void:
 	_clip_join_btn = _make_button("从剪贴板自动加入", false, true)
 	_clip_join_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_clip_join_btn.custom_minimum_size = Vector2(160., 36.)
+	TOUCH.min_button(_clip_join_btn)
 	_clip_join_btn.pressed.connect(_on_join_from_clipboard)
 	join_row.add_child(_clip_join_btn)
 	# 隐藏的备用输入框：自动填入后走同一条 join 通道；无障碍/调试也能直接调 _on_join_by_code()
@@ -483,6 +486,7 @@ func _build_lobby_view() -> void:
 	qrow.add_child(_quick_ranked_btn)
 	_cancel_queue_btn = _make_button("取消匹配", false, true)
 	_cancel_queue_btn.custom_minimum_size = Vector2(92., 34.)
+	TOUCH.min_button(_cancel_queue_btn)
 	_cancel_queue_btn.disabled = true
 	_cancel_queue_btn.pressed.connect(_on_queue_leave)
 	qrow.add_child(_cancel_queue_btn)
@@ -526,9 +530,11 @@ func _build_room_view() -> void:
 	_room_code_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	code_row.add_child(_room_code_label)
 	_copy_code_btn = _make_button("复制邀请码", false, true)
+	TOUCH.min_button(_copy_code_btn)
 	_copy_code_btn.pressed.connect(_on_copy_code)
 	code_row.add_child(_copy_code_btn)
 	_room_ai_btn = _make_button("机器人补位：开", false, true)
+	TOUCH.min_button(_room_ai_btn)
 	_room_ai_btn.pressed.connect(_on_room_ai_toggle)
 	code_row.add_child(_room_ai_btn)
 	_start_btn = _make_button("开始对局", true, true)
@@ -536,6 +542,7 @@ func _build_room_view() -> void:
 	code_row.add_child(_start_btn)
 	code_row.add_spacer(false)
 	_leave_room_btn = _make_button("离开房间", false, true)
+	TOUCH.min_button(_leave_room_btn)
 	_leave_room_btn.pressed.connect(_on_leave_room)
 	code_row.add_child(_leave_room_btn)
 	_room_view.add_child(code_row)
@@ -946,6 +953,7 @@ func _rebuild_rooms(rooms: Array) -> void:
 			row.add_child(_make_label("AI补位" if bool(r.get("ai_fill", false)) else "仅真人", 12, C_MUTED))
 		var jb := _make_button("加入", true, true)
 		jb.custom_minimum_size = Vector2(66., 30.)
+		TOUCH.min_button(jb)
 		if started_room:
 			jb.text = "已开局"
 			jb.disabled = true
