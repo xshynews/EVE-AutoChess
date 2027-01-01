@@ -71,6 +71,7 @@ var _room_info: Label
 var _room_code_label: Label
 var _copy_code_btn: Button
 var _leave_room_btn: Button
+var _dissolve_btn: Button
 var _start_btn: Button
 var _room_ai_btn: Button
 var _room_members_scroll: ScrollContainer
@@ -118,6 +119,7 @@ var _muted_until := 0
 var _chat_error_until := 0
 var _match_launch_emitted := false
 var _current_room: Dictionary = {}
+var _dissolve_armed_until := 0
 
 
 func _ready() -> void:
@@ -545,6 +547,11 @@ func _build_room_view() -> void:
 	TOUCH.min_button(_leave_room_btn)
 	_leave_room_btn.pressed.connect(_on_leave_room)
 	code_row.add_child(_leave_room_btn)
+	_dissolve_btn = _make_button("解散房间", false, true)
+	_dissolve_btn.tooltip_text = "解散当前房间，所有成员退出后可重新建房"
+	TOUCH.min_button(_dissolve_btn)
+	_dissolve_btn.pressed.connect(_on_dissolve_room)
+	code_row.add_child(_dissolve_btn)
 	_room_view.add_child(code_row)
 	_room_view.add_child(_separator())
 	_room_view.add_child(_section("房间成员"))
@@ -1061,6 +1068,10 @@ func _render_room(data: Dictionary, me: Dictionary) -> void:
 			row.add_child(_make_label("在线" if online else "离线", 12, C_OK if online else C_ERR))
 			_room_members_box.add_child(pc)
 	var is_host := bool(me.get("is_host", false))
+	# 房主可解散房间（包括已开局房间）；需要点两次确认，避免误触把整桌人踢掉。
+	_dissolve_btn.visible = is_host
+	_dissolve_btn.disabled = _act_busy
+	_dissolve_btn.text = "确认解散" if int(Time.get_ticks_msec()) < _dissolve_armed_until else "解散房间"
 	# 房主可在房间内随时切换机器人补位（排位房禁止）
 	_room_ai_btn.visible = is_host and mode == "casual" and not started_room
 	_room_ai_btn.disabled = _act_busy
@@ -1254,6 +1265,19 @@ func _on_join_room(code: String) -> void:
 
 func _on_leave_room() -> void:
 	_act("/lobby/rooms/leave", {}, _on_room_state_result, "")
+
+
+func _on_dissolve_room() -> void:
+	if _act_busy:
+		return
+	var now := int(Time.get_ticks_msec())
+	if now >= _dissolve_armed_until:
+		_dissolve_armed_until = now + 3000
+		_dissolve_btn.text = "确认解散"
+		_set_msg("再点一次「确认解散」：房间和对局会立即解散，成员都会离开房间", "warn")
+		return
+	_dissolve_armed_until = 0
+	_act("/lobby/rooms/dissolve", {}, _on_room_state_result, "房间已解散")
 
 
 func _on_start_match() -> void:

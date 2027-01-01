@@ -88,6 +88,7 @@ SUITE=(
   verify_ddz_room
   verify_ddz_online_ui
   verify_online_retry
+  verify_online_room
   verify_intro
   verify_audio
 )

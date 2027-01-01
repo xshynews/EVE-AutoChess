@@ -147,6 +147,10 @@ func _run() -> void:
 	await get_tree().create_timer(1.2).timeout
 	_ok(int(_counts.get("bad", 0)) == bad_ack_count, "4xx 业务错误不自动重试（仍为 %d 次）" % bad_ack_count)
 	_ok(not _events.is_empty() and str(_events[0]).begins_with("ack:"), "失败事件带 ack 类型：" + str(_events))
+	await c.leave_now(1.5)
+	_ok(int(_counts.get("leave", 0)) == 1, "leave_now 向服务端上报 /match/leave（离开旧房间）")
+	var dry: Dictionary = await c.dissolve_room_now(1.5)
+	_ok(bool(dry.get("ok", false)) and int(_counts.get("dissolve", 0)) == 1, "dissolve_room_now 调用房主解散接口成功")
 	c.stop()
 	print("═══ ONLINE_RETRY RESULT passed=%d failed=%d ═══" % [_pass, _fail])
 	get_tree().quit(1 if _fail > 0 else 0)

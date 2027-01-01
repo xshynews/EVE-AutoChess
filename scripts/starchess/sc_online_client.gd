@@ -175,6 +175,43 @@ func leave() -> void:
 	_drain_actions()
 
 
+## 单次独立请求（不排队、不被停轮询影响）；用于「返回主菜单/解散房间」这类离场操作。
+func _request_once(path: String, body: Dictionary, timeout_sec: float) -> Dictionary:
+	var http := HTTPRequest.new()
+	http.timeout = timeout_sec
+	add_child(http)
+	var err := http.request(ACCOUNT.api_base() + path, _headers(), HTTPClient.METHOD_POST, JSON.stringify(body))
+	if err != OK:
+		http.queue_free()
+		return {"ok": false, "code": 0, "error": "无法发起网络请求"}
+	var res: Array = await http.request_completed
+	http.queue_free()
+	var code_http := int(res[1])
+	var raw := (res[3] as PackedByteArray).get_string_from_utf8()
+	var parsed: Variant = JSON.parse_string(raw)
+	var data: Dictionary = parsed as Dictionary if typeof(parsed) == TYPE_DICTIONARY else {}
+	var ok := int(res[0]) == HTTPRequest.RESULT_SUCCESS and code_http >= 200 and code_http < 300
+	return {"ok": ok, "code": code_http, "data": data, "error": str(data.get("error", ""))}
+
+
+## 玩家主动离开对局（设置里返回主菜单等）：停止轮询并等服务器确认离场，避免旧房间继续把人拉回对局。
+func leave_now(timeout_sec := 2.5) -> void:
+	_stopped = true
+	_actions.clear()
+	set_process(false)
+	await _request_once("/match/leave", {"code": code}, timeout_sec)
+
+
+## 房主解散当前房间（等待窗口/对局中均可）；成功后服务端会清空所有成员的 room_code 并删除账本。
+func dissolve_room_now(timeout_sec := 3.0) -> Dictionary:
+	var res := await _request_once("/lobby/rooms/dissolve", {"code": code}, timeout_sec)
+	if bool(res.get("ok", false)):
+		_stopped = true
+		_actions.clear()
+		set_process(false)
+	return res
+
+
 func _drain_actions() -> void:
 	if _acting or _actions.is_empty() or _stopped or _gone:
 		return

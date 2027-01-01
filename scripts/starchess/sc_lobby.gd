@@ -931,6 +931,9 @@ class SettingsMenu extends CanvasLayer:
 	var _panel := StarChessPanel.new()
 	var _shade := ColorRect.new()
 	var _audio: EveAudio
+	## 可选离开拦截（联机战场用：先把离场上报服务器，再切回主菜单）。
+	## 返回 true 表示调用方已接管后续场景切换。
+	var exit_intercept: Callable
 
 	func _init(audio: EveAudio) -> void:
 		_audio = audio
@@ -986,6 +989,8 @@ class SettingsMenu extends CanvasLayer:
 		(get_parent() as Control).focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
 
 	func back_to_menu() -> void:
+		if exit_intercept.is_valid() and bool(exit_intercept.call()):
+			return
 		_audio.stop_all()
 		CONTEXT.reset()
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
