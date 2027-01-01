@@ -12,17 +12,20 @@ const MOTHERHIVE_PNG := "res://assets/ships/drone_nest.png"
 const COMMAND_PROBES := preload("res://scripts/starchess/sc_command_probe.gd")
 const FORMATION := [Vector2i(7,5), Vector2i(8,3), Vector2i(8,7), Vector2i(7,1),
 		Vector2i(7,9), Vector2i(10,5), Vector2i(9,1), Vector2i(9,9)]
-const PREP_FOCUS := Vector3(0, 0, 8.0)
+const PREP_FOCUS := Vector3(0, 0, 12.0)
 # 参考《王者万象棋》实拍实测（1898×1064 截图：盘面约 59.5% 宽 × 63.9% 高、中心约 y=49.4%；中央圆盘椭圆比 0.71~0.74 → 俯仰约 46~48°）：
 # 备战镜头不再 70.5° 高俯视小盘面，改为 47° 俯仰 + 更近的 zoom，使我方 11×11 盘面实拍约 59.4% 宽 × 58.1% 高、中心 y=49.3%。
 const PREP_PITCH := 0.82          # 47.0°，原 1.23 rad = 70.5°
-const PREP_ZOOM := 1.60           # 原 1.0，盘面占屏从 31.5% 宽升到 ~59.4%
+const PREP_ZOOM := 2.00           # 备战拉近一档，仍保留足够盘面用于落格
 const PUSH_TIME := .65
-const COMBAT_DISTANCE := .54
+# 参考 EVE 自走棋默认缩放 DEFAULT_ZOOM=3.320117；星舰 max_range=83 固定，
+# 直接照搬会把 6v6 开局上下舰队裁出屏。2.6 是能完整框住双方开局的等效近景档。
+const COMBAT_DISTANCE := 0.384615 # 1 / 2.6
 const COMBAT_PITCH := 0.82       # 与备战同 47°，原 1.08 rad = 61.9°（对齐参考俯仰）
-# Back-calculated from >=50% board area staying visible at 16:9 top-down
-# (dist >= ~39.7 / height >= ~39.6 world units at 1080p max_range=83).
-const MAX_ZOOM := 3.18
+# 远端上翘角：只抬视觉（棋盘 + 舰船层竖向剪切），远端坐标越高抬得越多，近端保持贴地。
+const PLAYFIELD_TILT_DEG := 10.0
+# 手动/运镜缩放上限：需容纳战斗对齐自走棋的 DEFAULT_ZOOM=3.320117，并留余量。
+const MAX_ZOOM := 4.6
 const DRAG_DISTANCE := 7.
 const CONTACT := .82
 const IMPACT_DURATION := .54
@@ -145,6 +148,7 @@ func _ready() -> void:
 	arena.orion_cam.set_max_zoom(MAX_ZOOM)
 	arena.board.set_process(false)
 	arena.board_ship_length_limit = arena.board.cell * 1.06
+	arena.set_playfield_tilt(PLAYFIELD_TILT_DEG)
 	_visual_holder = Node3D.new()
 	_visual_holder.name = "IdleShipVisuals"
 	_visual_holder.visible = false
@@ -2131,8 +2135,8 @@ func _draw_flight_traces() -> void:
 			continue
 		var src_xz: Vector3 = tr["src_xz"]
 		var dst_xz: Vector3 = tr["dst_xz"]
-		var p0 := _project_world(src_xz + Vector3.UP * .04)
-		var p1 := _project_world(dst_xz + Vector3.UP * .04)
+		var p0 := _project_world(arena.playfield_lift(src_xz) + Vector3.UP * .04)
+		var p1 := _project_world(arena.playfield_lift(dst_xz) + Vector3.UP * .04)
 		if not p0.is_finite() or not p1.is_finite() or p0.distance_to(p1) < 10.:
 			continue
 		var prog := 1. if settling else minf(1., t * 1.18)
@@ -2181,8 +2185,8 @@ func _draw_swap_hud() -> void:
 	for i in 21:
 		var u := i / 20.
 		var s := sin(PI * u)
-		var pa := _project_world(src_a.lerp(dst_a, u) + side_a * s + Vector3.UP * .04)
-		var pb := _project_world(src_b.lerp(dst_b, u) + side_b * s + Vector3.UP * .04)
+		var pa := _project_world(arena.playfield_lift(src_a.lerp(dst_a, u) + side_a * s) + Vector3.UP * .04)
+		var pb := _project_world(arena.playfield_lift(src_b.lerp(dst_b, u) + side_b * s) + Vector3.UP * .04)
 		if pa.is_finite():
 			lane_a.append(pa)
 		if pb.is_finite():

@@ -81,6 +81,12 @@ var ships_layer: Node3D          ## 舰船容器
 var fx_layer: Node3D             ## 特效容器（连线、爆炸）
 var battle_fx: Node3D = null     ## 打击特效驱动器（阶段 D；挂在 fx_layer 下）
 var range_layer: Node3D          ## 射程环容器（可开关）
+## 星舰万象棋的远端上翘量（度）。>0 时对棋盘与舰船层施加竖向剪切：
+## 越靠远端(z=-half)抬得越高，近端(z=+half)贴地不动；棋盘格坐标/仿真坐标不受影响。
+var playfield_tilt_deg := 0.0
+var _flat_board_xform := Transform3D.IDENTITY
+var _flat_ships_xform := Transform3D.IDENTITY
+var _tilt_bases_captured := false
 
 var camera: Camera3D
 ## 相机头灯（挂在 camera 下）—— 见 _build_camera 里的说明
@@ -810,9 +816,9 @@ func _selected_ship() -> EveShip:
 ## Weapon halos are already authored into the materials. Reserve the
 ## environment's extra glow for the hottest highlights in a live fight.
 func _set_battle_glow(env: Environment, live: bool) -> void:
-	env.glow_intensity = .11 if live else .22
-	env.glow_bloom = .0015 if live else .006
-	env.glow_hdr_threshold = 3.2 if live else 2.2
+	env.glow_intensity = .28 if live else .22
+	env.glow_bloom = .0025 if live else .006
+	env.glow_hdr_threshold = 2.3 if live else 2.2
 
 
 ## Shared by campaign, PvP and direct fleet battles.
@@ -1852,17 +1858,68 @@ func align_board_to_line(line_meters: float) -> void:
 	board.position.z = line_meters / maxf(1.0, world_unit_in_meters) - row8_local
 
 
+## 开启/关闭远端上翘（0 关闭）。仅星舰万象棋调用；主战斗场景不调用，保持原平盘。
+##
+## 用竖向剪切（不是真旋转）把局部/逻辑坐标 (x,y,z) 映射到
+## (x, y + slope*(near_z - z), z)：z 不变 ⇒ 格位、命中、仿真坐标全不动，
+## 只让远端视觉抬高。fx_layer 保持不剪切，因为战斗特效代码直接把世界坐标当本地坐标用。
+func set_playfield_tilt(deg: float) -> void:
+	playfield_tilt_deg = deg
+	if board == null:
+		return
+	if not _tilt_bases_captured:
+		_flat_board_xform = board.transform
+		_flat_ships_xform = ships_layer.transform if ships_layer != null else Transform3D.IDENTITY
+		_tilt_bases_captured = true
+	var slope := tan(deg_to_rad(deg))
+	var base_board := _flat_board_xform
+	var base_ships := _flat_ships_xform
+	if absf(slope) < 1e-6:
+		board.transform = base_board
+		if ships_layer != null:
+			ships_layer.transform = base_ships
+		return
+	var near_z: float = board.position.z + board.half
+	var shear := Transform3D(
+			Basis(Vector3(1.0, 0.0, 0.0), Vector3(0.0, 1.0, 0.0), Vector3(0.0, -slope, 1.0)),
+			Vector3(0.0, slope * near_z, 0.0))
+	board.transform = shear * base_board
+	if ships_layer != null:
+		ships_layer.transform = shear * base_ships
+
+
+## 世界单位坐标正下方的棋盘面高度（用于特效/指针/探针贴合上翘后的甲板）。
+func playfield_surface_y(world_pos: Vector3) -> float:
+	if board == null:
+		return 0.0
+	if absf(playfield_tilt_deg) < 1e-5:
+		return board.global_position.y if board.is_inside_tree() else board.position.y
+	if not board.is_inside_tree():
+		return board.position.y
+	var local := board.to_local(world_pos)
+	local.y = 0.0
+	return board.to_global(local).y
+
+
+## 把逻辑坐标（x,z 不变，y 视为相对甲板的高度）抬到上翘后的棋盘面上。
+func playfield_lift(world_pos: Vector3) -> Vector3:
+	if absf(playfield_tilt_deg) < 1e-5:
+		return world_pos
+	return Vector3(world_pos.x, world_pos.y + playfield_surface_y(world_pos), world_pos.z)
+
+
 ## 棋盘格中心 → 世界坐标（米）。
 ##
 ## 拖放落格的收敛点：玩家松手在某一格，船就落在那一格的中心。
 ## 棋盘本身带一个 z 偏移（align_board_to_line），所以这里必须走 to_global，
 ## 不能再用「格坐标 × 换算系数」那种直算。
+## 上翘只抬视觉；这里必须返回未抬升的逻辑坐标（y=0），否则仿真层 body 会悬空。
 func board_cell_to_meters(row: int, col: int) -> Vector3:
 	if board == null:
 		return Vector3.ZERO
 	var local: Vector3 = board.cell_center(row, col)
-	var world: Vector3 = board.to_global(local) if board.is_inside_tree() \
-			else board.position + local
+	var world: Vector3 = board.position + local
+	world.y = 0.0
 	return world * world_unit_in_meters
 
 
@@ -2294,6 +2351,15 @@ func screen_to_world(screen_pos: Vector2) -> Vector3:
 		return Vector3.ZERO
 	var origin := camera.project_ray_origin(screen_pos)
 	var dir := camera.project_ray_normal(screen_pos)
+	if absf(playfield_tilt_deg) > 1e-5 and board != null and board.is_inside_tree():
+		# 上翘后棋盘面不再是 y=0：与棋盘自身的 xz 平面求交，再交给 board.to_local。
+		var basis := board.global_transform.basis
+		var normal := basis.x.cross(basis.z).normalized()
+		var denom := dir.dot(normal)
+		if absf(denom) < 1e-6:
+			return Vector3.ZERO
+		var plane_p := board.to_global(Vector3.ZERO)
+		return origin + dir * ((plane_p - origin).dot(normal) / denom)
 	if absf(dir.y) < 1e-6:
 		return Vector3.ZERO
 	var t := -origin.y / dir.y

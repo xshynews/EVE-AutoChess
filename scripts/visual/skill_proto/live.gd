@@ -309,9 +309,9 @@ const FILMS := [
 ]
 const SOLAR := preload("batch4/omen.gdshader")
 const SIGIL := preload("sigil.gdshader")
-const FILM_OPACITY := .19
-const ROUTINE_OPACITY := .30
-const SIGNATURE_OPACITY := .60
+const FILM_OPACITY := .26
+const ROUTINE_OPACITY := .48
+const SIGNATURE_OPACITY := .80
 
 
 func _opacity(mesh: GeometryInstance3D, mat: ShaderMaterial) -> float:

@@ -1701,7 +1701,7 @@ func _set_grade(group: Dictionary, tier: int, packet: int, a: Vector3, b: Vector
 	var minor := tier <= 2 or packet > 0
 	var lead := weight if tier >= 4 and packet == 0 else 0.
 	group.lead = lead
-	group.gain = lerpf(.18, .26 if minor else .48, weight)
+	group.gain = lerpf(.32, .42 if minor else .48, weight)
 	group.gain = lerpf(group.gain, lerpf(.88, 1.12, near), lead)
 	group.caliber = lerpf(.74, 2.02, lead)
 

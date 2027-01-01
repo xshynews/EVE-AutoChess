@@ -5,8 +5,8 @@ extends "res://scripts/starchess/sc_surface.gd"
 const OPTICS := preload("res://scripts/starchess/sc_trigger_optics.gdshader")
 const PROFILES := preload("res://scripts/starchess/sc_ship_vfx_profiles.gd")
 const LEVEL_FX := preload("res://scripts/starchess/sc_level_fx.gd")
-const ICE := Color("7cc6e2")
-const SILVER := Color("dce8f2")
+const ICE := Color("5cc4ea")
+const SILVER := Color("9fd9f2")
 const RECEIPT_LIMIT := 3
 const INTERVAL := .065
 const INJECT_HIT := .205
@@ -463,7 +463,7 @@ func _upgrade(world_pos: Vector3, t2_name: String, is_refit: bool, ship_visual: 
 	if not t2_name.strip_edges().is_empty():
 		title += " · " + t2_name.strip_edges()
 	var ink: Color = Color(.96, .74, .34) if is_refit else Color(.34, .82, 1.)
-	var e: Dictionary = _event(Kind.UPGRADE, world_pos, title, ink, Color(.95, .985, 1.), 1.42, ship_visual, delay)
+	var e: Dictionary = _event(Kind.UPGRADE, world_pos, title, ink, Color(.64, .93, 1.), 1.42, ship_visual, delay)
 	if e.is_empty(): return
 	e.accent = Color(1., .24, .13) if is_refit else Color(1., .65, .22)
 	for spin: float in [1., -1.25]:
@@ -590,12 +590,12 @@ func _keyword(pos: Vector3, tag: String, detail: String, targets: Array, resonan
 	if resonance and not tag.begins_with("共振"):
 		tag = "共振·" + tag
 	tag = "【" + tag + "】"
-	var ink := Color(.76, .85, .93) if resonance else Color(.48, .78, .90)
-	var trim := Color(.95, .98, 1.) if resonance else Color(.90, .95, .99)
+	var ink := Color(.50, .80, 1.) if resonance else Color(.24, .72, .98)
+	var trim := Color(.70, .94, 1.) if resonance else Color(.56, .88, 1.)
 	var e := _event(Kind.KEYWORD, pos, tag, ink, trim, AZIMUTH, null, delay)
 	if e.is_empty(): return
 	e.harmonic = resonance
-	e.accent = Color(.56, .82, .94) if resonance else ink
+	e.accent = Color(.34, .76, 1.) if resonance else ink
 	e.detail = detail
 	_plates(e)
 	e.wave = _mesh(e, _disc, Pass.CLAMP)
@@ -1258,7 +1258,7 @@ func _update_event(e: Dictionary) -> void:
 			trace.set_point_position(1, start.lerp(p, minf(t / INJECT_HIT, 1.)))
 			trace.default_color = Color(ICE, .72 * (1. - smoothstep(.09, .32, dt)))
 			var ring: MeshInstance3D = e.rings[0]
-			ring.position.y = arena.board.global_position.y - c.y
+			ring.position.y = arena.playfield_surface_y(c) - c.y
 			ring.scale = Vector3.ONE * r * lerpf(.60, .85, smoothstep(0., .12, dt))
 			_light(ring, dt, .32 * env if dt >= 0. else 0.)
 		Kind.CAST, Kind.EQUIP:
@@ -1279,7 +1279,7 @@ func _scan(state: Dictionary, age: float, life: float, strength: float) -> void:
 func _update_links(e: Dictionary) -> void:
 	var age: float = e.age
 	var cell: float = arena.board.cell
-	var deck: float = arena.board.global_position.y + .012 * cell - e.world.y
+	var deck: float = arena.playfield_surface_y(e.world) + .012 * cell - e.world.y
 	e.wave.position.y = deck
 	e.wave.scale = Vector3.ONE * (1.05 * e.radius / RETICLE_UV)
 	var guide := _prelock(age) if e.combat else 1. - smoothstep(.26, AZIMUTH, age)

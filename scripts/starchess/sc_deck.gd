@@ -2159,7 +2159,7 @@ func _receive_card(prize := false) -> void:
 		origin = Vector2(960, 524)
 		if data.has("cell"):
 			var cell: Vector2i = data.cell
-			var world: Vector3 = game.arena.board_cell_to_meters(cell.x, cell.y)
+			var world: Vector3 = game.arena.board.to_global(game.arena.board.cell_center(cell.x, cell.y)) * game.arena.world_unit_in_meters
 			origin = get_parent().get_global_transform().affine_inverse() * game.arena.world_to_screen(world)
 			zoom = .46
 	# Fly in canvas space for auction receipts & 3D board recalls.

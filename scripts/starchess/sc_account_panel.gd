@@ -14,6 +14,7 @@ const FONT := preload("res://scripts/ui/eve_font.gd")
 const REGULAR_FONT := preload("res://assets/fonts/XingjianSansSC-Regular.otf")
 const BOLD_FONT := preload("res://assets/fonts/XingjianSansSC-Bold.otf")
 const DEFAULT_API_BASE := "https://xshy.top/design/api/game"
+const REGISTER_PAGE_URL := "https://xshy.top/design/game_register.html"
 const SESSION_FILE := "user://starchess_account.json"
 const CARD_W := 820.0
 const TIME_OUT_S := 12.0
@@ -45,6 +46,11 @@ var _reg_confirm: LineEdit
 var _login_show: LineEdit
 var _display_edit: LineEdit
 var _save_id_btn: Button
+var _invite_code_show: LineEdit
+var _copy_invite_code_btn: Button
+var _copy_invite_link_btn: Button
+var _regen_invite_btn: Button
+var _invite_stats_label: Label
 var _old_pwd: LineEdit
 var _new_pwd: LineEdit
 var _confirm_pwd: LineEdit
@@ -55,7 +61,11 @@ var _msg_label: Label
 var _cooldown_label: Label
 var _http: HTTPRequest
 var _verify_http: HTTPRequest
+var _invite_http: HTTPRequest
+var _regen_timer: Timer
 var _busy := false
+var _invite_busy := false
+var _regen_armed := false
 var _mode := "login"
 var _page := "auth"
 
@@ -71,6 +81,14 @@ func _ready() -> void:
 	_verify_http = HTTPRequest.new()
 	_verify_http.timeout = 8.0
 	add_child(_verify_http)
+	_invite_http = HTTPRequest.new()
+	_invite_http.timeout = TIME_OUT_S
+	add_child(_invite_http)
+	_regen_timer = Timer.new()
+	_regen_timer.one_shot = true
+	_regen_timer.wait_time = 4.0
+	add_child(_regen_timer)
+	_regen_timer.timeout.connect(_disarm_regen)
 	hide()
 	restore_session()
 	if not CONTEXT.account_token.is_empty():
@@ -196,6 +214,8 @@ func open_panel() -> void:
 	_place()
 	if _page == "auth":
 		_login_account.grab_focus.call_deferred()
+	elif _page == "profile":
+		_refresh_invite()
 
 
 func close() -> void:
@@ -228,6 +248,41 @@ func _call(method: String, path: String, body: Variant = null, token := "") -> D
 		return {"ok": false, "status": 0, "error": "无法发起网络请求，请稍后重试"}
 	var res: Array = await _http.request_completed
 	_set_busy(false)
+	var result := int(res[0])
+	var code := int(res[1])
+	var raw := (res[3] as PackedByteArray).get_string_from_utf8()
+	if result != HTTPRequest.RESULT_SUCCESS:
+		return {"ok": false, "status": 0, "error": _net_error(result)}
+	var parsed: Variant = JSON.parse_string(raw)
+	var data: Dictionary = parsed as Dictionary if typeof(parsed) == TYPE_DICTIONARY else {}
+	if code >= 200 and code < 300:
+		return {"ok": true, "status": code, "data": data}
+	var msg := str(data.get("error", ""))
+	if msg.is_empty():
+		msg = _http_error(code)
+	return {"ok": false, "status": code, "error": msg, "data": data}
+
+
+func _invite_call(method: String, path: String, body: Variant = null, token := "") -> Dictionary:
+	if _invite_busy:
+		return {"ok": false, "status": 0, "error": "请稍候，邀请码请求还在处理中"}
+	_invite_busy = true
+	_update_invite_buttons()
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	if not token.is_empty():
+		headers.append("Authorization: Bearer " + token)
+	var payload := ""
+	if body != null:
+		payload = JSON.stringify(body)
+	var m := HTTPClient.METHOD_GET if method == "GET" else HTTPClient.METHOD_POST
+	var err := _invite_http.request(api_base() + path, headers, m, payload)
+	if err != OK:
+		_invite_busy = false
+		_update_invite_buttons()
+		return {"ok": false, "status": 0, "error": "无法发起网络请求，请稍后重试"}
+	var res: Array = await _invite_http.request_completed
+	_invite_busy = false
+	_update_invite_buttons()
 	var result := int(res[0])
 	var code := int(res[1])
 	var raw := (res[3] as PackedByteArray).get_string_from_utf8()
@@ -480,7 +535,7 @@ func _build_auth_page() -> void:
 	_reg_fields = VBoxContainer.new()
 	_reg_fields.add_theme_constant_override("separation", 9)
 	_auth_page.add_child(_reg_fields)
-	_invite_edit = _make_edit("管理员发放的 8 位游戏邀请码", false, 16)
+	_invite_edit = _make_edit("好友的专属邀请码 / 管理员 8 位邀请码", false, 32)
 	_reg_account = _make_edit("3~20 位字母、数字或下划线，注册后不可修改", false, 20)
 	_reg_display = _make_edit("2~12 位中文、字母、数字、下划线或短横线", false, 12)
 	_reg_password = _make_edit("8~128 位", true, 128)
@@ -494,7 +549,7 @@ func _build_auth_page() -> void:
 	_auth_submit = _make_button("登录", true)
 	_auth_submit.pressed.connect(_on_auth_submit)
 	_auth_page.add_child(_auth_submit)
-	var hint := _make_label("忘记密码请联系管理员重置。登录账号不可修改，游戏内玩家 ID 可随时在资料页修改。邀请码只用于游戏注册，与设计台账号无关。", 13, C_MUTED)
+	var hint := _make_label("忘记密码请联系管理员重置。登录账号不可修改，游戏内玩家 ID 可随时在资料页修改。邀请码可填好友的专属邀请码，或加群获取；只用于游戏注册，与设计台账号无关。", 13, C_MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_auth_page.add_child(hint)
@@ -526,6 +581,38 @@ func _build_profile_page() -> void:
 	_cooldown_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_cooldown_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_profile_page.add_child(_cooldown_label)
+	_profile_page.add_child(_separator())
+	_profile_page.add_child(_section("我的邀请码"))
+	var inv_row := HBoxContainer.new()
+	inv_row.add_theme_constant_override("separation", 8)
+	_invite_code_show = _make_edit("登录后自动生成", false, 16)
+	_invite_code_show.editable = false
+	_invite_code_show.custom_minimum_size = Vector2(170., 42.)
+	_invite_code_show.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_invite_code_show.add_theme_font_override("font", BOLD_FONT)
+	FONT.fs(_invite_code_show, 19)
+	inv_row.add_child(_invite_code_show)
+	_copy_invite_code_btn = _make_button("复制邀请码", false, true)
+	_copy_invite_code_btn.custom_minimum_size = Vector2(108., 42.)
+	_copy_invite_code_btn.pressed.connect(_on_copy_invite_code)
+	inv_row.add_child(_copy_invite_code_btn)
+	_copy_invite_link_btn = _make_button("复制邀请链接", false, true)
+	_copy_invite_link_btn.custom_minimum_size = Vector2(124., 42.)
+	_copy_invite_link_btn.pressed.connect(_on_copy_invite_link)
+	inv_row.add_child(_copy_invite_link_btn)
+	_regen_invite_btn = _make_button("换一个", false, true)
+	_regen_invite_btn.custom_minimum_size = Vector2(86., 42.)
+	_regen_invite_btn.pressed.connect(_on_regen_invite)
+	inv_row.add_child(_regen_invite_btn)
+	_profile_page.add_child(inv_row)
+	_invite_stats_label = _make_label("", 13, Color("9bb4c8"))
+	_invite_stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_invite_stats_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_profile_page.add_child(_invite_stats_label)
+	var invite_hint := _make_label("好友用你的邀请码注册并完成 2 局联机对局，才算 1 次有效邀请（+1 积分）。重新生成后旧码失效，已绑定好友不受影响。", 12, C_MUTED)
+	invite_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	invite_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_profile_page.add_child(invite_hint)
 	_profile_page.add_child(_separator())
 	_profile_page.add_child(_section("修改密码"))
 	_old_pwd = _make_edit("当前密码", true, 128)
@@ -686,6 +773,126 @@ func _render_profile() -> void:
 		return
 	_login_show.text = str(CONTEXT.account_user.get("login_id", ""))
 	_display_edit.text = str(CONTEXT.account_user.get("display_id", ""))
+	var code := str(CONTEXT.account_user.get("my_invite_code", ""))
+	_invite_code_show.text = code
+	_invite_code_show.placeholder_text = "登录后自动生成" if code.is_empty() else ""
+	var registered := int(CONTEXT.account_user.get("invite_registered_count", 0))
+	var effective := int(CONTEXT.account_user.get("invite_effective_count", 0))
+	var points := int(CONTEXT.account_user.get("invite_points", 0))
+	_invite_stats_label.text = "已邀请 %d 人  ·  有效邀请 %d 人  ·  邀请积分 %d" % [registered, effective, points]
+	_update_invite_buttons()
+
+
+func _update_invite_buttons() -> void:
+	var has_code := _invite_code_show != null and not _invite_code_show.text.strip_edges().is_empty()
+	if _copy_invite_code_btn != null:
+		_copy_invite_code_btn.disabled = _invite_busy or not has_code
+	if _copy_invite_link_btn != null:
+		_copy_invite_link_btn.disabled = _invite_busy or not has_code
+	if _regen_invite_btn != null:
+		_regen_invite_btn.disabled = _invite_busy or not has_code
+		if not _regen_armed:
+			_regen_invite_btn.text = "换一个"
+
+
+static func invite_link_for_code(code: String) -> String:
+	return REGISTER_PAGE_URL + "?invite=" + code.uri_encode()
+
+
+func _apply_invite_summary(d: Dictionary) -> void:
+	if typeof(CONTEXT.account_user) != TYPE_DICTIONARY:
+		CONTEXT.account_user = {}
+	var u: Dictionary = CONTEXT.account_user
+	if d.has("code"):
+		u["my_invite_code"] = str(d.get("code", u.get("my_invite_code", "")))
+	if d.has("registered_count"):
+		u["invite_registered_count"] = int(d.get("registered_count", 0))
+	if d.has("effective_count"):
+		u["invite_effective_count"] = int(d.get("effective_count", 0))
+	if d.has("points"):
+		u["invite_points"] = int(d.get("points", 0))
+	if d.has("required_matches"):
+		u["invite_required_matches"] = int(d.get("required_matches", 2))
+	CONTEXT.account_user = u
+
+
+func _refresh_invite() -> void:
+	if not is_logged_in():
+		return
+	var token := CONTEXT.account_token
+	var res: Dictionary = await _invite_call("GET", "/me/invite", null, token)
+	if CONTEXT.account_token != token:
+		return
+	if bool(res.get("ok", false)):
+		_apply_invite_summary(res.get("data", {}) as Dictionary)
+		save_session(token, CONTEXT.account_user)
+		_render_profile()
+	elif int(res.get("status", 0)) == 401:
+		_expire_session()
+
+
+func _disarm_regen() -> void:
+	_regen_armed = false
+	if _regen_invite_btn != null:
+		_regen_invite_btn.text = "换一个"
+
+
+func _on_copy_invite_code() -> void:
+	var code := _invite_code_show.text.strip_edges()
+	if code.is_empty():
+		_say("邀请码还没加载出来，请稍后再试", "warn")
+		return
+	DisplayServer.clipboard_set(code)
+	_say("专属邀请码 %s 已复制" % code, "ok")
+
+
+func _on_copy_invite_link() -> void:
+	var code := _invite_code_show.text.strip_edges()
+	if code.is_empty():
+		_say("邀请码还没加载出来，请稍后再试", "warn")
+		return
+	var link := invite_link_for_code(code)
+	DisplayServer.clipboard_set(link)
+	_say("邀请链接已复制，发给好友注册即可", "ok")
+
+
+func _on_regen_invite() -> void:
+	if _invite_busy:
+		return
+	if not is_logged_in():
+		_expire_session()
+		return
+	if _invite_code_show.text.strip_edges().is_empty():
+		_say("邀请码还没加载出来，请稍后再试", "warn")
+		return
+	if not _regen_armed:
+		_regen_armed = true
+		_regen_invite_btn.text = "确认作废旧码？"
+		_regen_timer.start(4.0)
+		_say("再次点击「确认作废旧码」将生成新码；旧码立即失效，已绑定好友不受影响。", "warn")
+		return
+	_regen_timer.stop()
+	_disarm_regen()
+	_do_regenerate_invite()
+
+
+func _do_regenerate_invite() -> void:
+	var token := CONTEXT.account_token
+	_say("正在生成新的专属邀请码…", "info")
+	var res: Dictionary = await _invite_call("POST", "/me/invite/regenerate", {}, token)
+	if CONTEXT.account_token != token:
+		return
+	if bool(res.get("ok", false)):
+		_apply_invite_summary(res.get("data", {}) as Dictionary)
+		save_session(token, CONTEXT.account_user)
+		_render_profile()
+		changed.emit()
+		_say("已生成新的专属邀请码，旧码已作废", "ok")
+		return
+	if int(res.get("status", 0)) == 401:
+		_expire_session()
+		return
+	_say(str(res.get("error", "生成新的邀请码失败")), "error")
 
 
 func _apply_session(token: String, user: Variant) -> void:
@@ -748,7 +955,7 @@ func _on_register_submit() -> void:
 	var pwd := _reg_password.text
 	var confirm := _reg_confirm.text
 	if invite.is_empty():
-		_say("请输入邀请码", "error")
+		_say("请输入邀请码（可填好友的专属邀请码，或加群获取）", "error")
 		return
 	if not _valid_login_id(login_id):
 		_say("登录账号需为 3~20 位字母、数字或下划线", "error")
@@ -860,6 +1067,8 @@ func _on_logout() -> void:
 		_say("正在退出登录…", "info")
 		await _call("POST", "/logout", null, token)
 	clear_session()
+	_regen_timer.stop()
+	_disarm_regen()
 	_login_password.text = ""
 	_reg_password.text = ""
 	_reg_confirm.text = ""

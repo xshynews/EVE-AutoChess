@@ -298,24 +298,21 @@ func sync_round(snap_home := false) -> void:
 func command_ally_to_screen(screen_pos: Vector2) -> bool:
 	if not is_instance_valid(arena) or not is_instance_valid(arena.camera) or _ally.is_empty():
 		return false
-	var cam := arena.camera
-	var origin := cam.project_ray_origin(screen_pos)
-	var dir := cam.project_ray_normal(screen_pos)
-	var deck_y := arena.board.global_position.y if is_instance_valid(arena.board) else 0.0
-	var hit = Plane(Vector3.UP, deck_y).intersects_ray(origin, dir)
-	if hit == null:
+	var hit: Vector3 = arena.screen_to_world(screen_pos)
+	if not hit.is_finite() or hit == Vector3.ZERO:
 		return false
 	var pt: Vector3 = hit
 	var b := arena.board
 	var c := maxf(1.0, b.cell)
 	var max_x := b.half + c * 1.15
 	var max_z := b.half + c * 0.95
-	var rel := pt - b.global_position
+	var center := b.global_position
+	var rel := pt - center
 	rel.x = clampf(rel.x, -max_x, max_x)
 	rel.z = clampf(rel.z, -max_z, max_z)
-	var dst := b.global_position + Vector3(rel.x, c * 0.28, rel.z)
+	var dst := Vector3(center.x + rel.x, arena.playfield_surface_y(pt) + c * 0.28, center.z + rel.z)
 	_ally.target = dst
-	_waypoint_pos = b.global_position + Vector3(rel.x, 0.06, rel.z)
+	_waypoint_pos = Vector3(center.x + rel.x, arena.playfield_surface_y(pt) + 0.06, center.z + rel.z)
 	_waypoint_age = 0.0
 	_waypoint_ring.visible = true
 	_waypoint_ring.global_position = _waypoint_pos
@@ -408,7 +405,7 @@ func _step_probe(probe: Dictionary, delta: float) -> void:
 	p_vel = p_vel.lerp(desired_vel, 1.0 - exp(-9.5 * delta))
 	p_pos += p_vel * delta
 
-	var deck_y := arena.board.global_position.y if is_instance_valid(arena.board) else 0.0
+	var deck_y := arena.playfield_surface_y(p_pos)
 	var hover_bob := sin(_time * 2.3 + (0.0 if bool(probe.is_ally) else 2.1)) * (u_scale * 0.08)
 	p_pos.y = deck_y + u_scale * 0.64 + hover_bob
 	probe.pos = p_pos
@@ -444,7 +441,7 @@ func _pose_probe(probe: Dictionary, speed_ratio: float) -> void:
 	var root := probe.root as Node3D
 	var body := probe.body as Node3D
 	var ground := probe.ground as Node3D
-	var deck_y := arena.board.global_position.y if is_instance_valid(arena.board) else 0.0
+	var deck_y := arena.playfield_surface_y(probe.pos)
 	root.global_position = probe.pos
 	ground.global_position = Vector3(probe.pos.x, deck_y + 0.04, probe.pos.z)
 

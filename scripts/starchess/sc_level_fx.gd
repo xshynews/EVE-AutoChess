@@ -2025,7 +2025,7 @@ func _animate_apex_3d(seconds: float, pull: float, age: float, ship_c: Vector3, 
 		var ru := (age + 0.02) / ring_span
 		_equatorial_streaks.visible = ru >= 0.0 and ru < 1.0
 		if _equatorial_streaks.visible:
-			var board_y := _arena.board.global_position.y if is_instance_valid(_arena.board) else _hull.global_position.y
+			var board_y := _arena.playfield_surface_y(_hull.global_position) if is_instance_valid(_arena.board) else _hull.global_position.y
 			var disc_center := Vector3(_hull.global_position.x, lerpf(board_y, ship_c.y, 0.42), _hull.global_position.z)
 			_equatorial_streaks.global_transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * cell), disc_center)
 			var eq_mat := _equatorial_streaks.material_override as ShaderMaterial

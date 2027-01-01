@@ -98,6 +98,7 @@ SCRIPT_SUITE=(
   verify_update_ui
   verify_mobile_touch
   verify_keyword_terms
+  verify_mobile_portrait
 )
 
 # 完成标记，命中任意一条即视为脚本已跑完。

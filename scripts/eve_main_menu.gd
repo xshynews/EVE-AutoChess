@@ -54,6 +54,7 @@ const UI_SCALE_SCRIPT := preload("res://scripts/ui/eve_ui_scale.gd")
 ## ★ 非 16:9 分辨率下的**内容居中偏移**（见 EveLayout 顶注）。
 const LAYOUT := preload("res://scripts/ui/eve_layout.gd")
 const TOUCH := preload("res://scripts/mobile/eve_touch_ui.gd")
+const PORTRAIT := preload("res://scripts/mobile/eve_mobile_portrait.gd")
 ## ★ 窗口分辨率档（2026-10-07）。⚠️ 只在桌面端生效，见 `EveResolution.is_enabled()`。
 const RESOLUTION := preload("res://scripts/ui/eve_resolution.gd")
 ## ★ user:// 目录迁移（2026-10-07 项目名去掉「918」的收尾，见该文件顶注）
@@ -325,6 +326,31 @@ var _strip_panels: Array[PanelContainer] = []
 var _strip_bars: Array[ColorRect] = []
 ## ★ 内容居中层：除底图之外的一切都挂在它身上（非 16:9 分辨率下整体平移）。
 var _content: Control = null
+
+## ── 手机竖屏线（2027-01-01）──
+## [WHY] 手机端按 1080×2340（19.5:9）标准独立排版，不复用 1920×1080 坐标。
+## [NOTE] 以下字段只在 `_portrait == true` 时创建；PC 路径永远为空。
+var _portrait := false
+var _pt_margins: MarginContainer
+var _pt_col: VBoxContainer
+var _pt_top_grid: GridContainer
+var _pt_top_btns: Dictionary = {}
+var _pt_sub_box: VBoxContainer
+var _pt_sub_row: HBoxContainer
+var _pt_sub_btns: Dictionary = {}
+var _pt_scroll: ScrollContainer
+var _pt_body: VBoxContainer
+var _pt_title: Label
+var _pt_meta: Label
+var _pt_cards_box: VBoxContainer
+var _pt_credits_box: VBoxContainer
+var _pt_bottom_cta: VBoxContainer
+var _pt_cta: Button
+var _pt_hint: Label
+var _pt_msg: Label
+var _pt_msg_tween: Tween
+var _pt_active_top := ""
+var _pt_card_nodes: Array = []
 ## ★ 主界面 BGM 宿主。
 ## ⚠️ 声明成 **Variant** 而不是 `Node`：`AudioStreamPlayer` 之外的成员
 ##    （`set_volume` / `play_music`）在 `Node` 基类上没有，写死类型会**解析失败**
@@ -406,6 +432,11 @@ func _ready() -> void:
 	#      不写这一句就变成「进过一次战场 ⇒ 回主菜单也被放大」，
 	#      而本菜单是按 1920×1080 死坐标 + 1:1 烘好的背景图做的（放大就散了）。
 	#   ⚠️ 它不是「清掉玩家的设置」：值还在 settings.cfg 里，下次进战场照样放大。
+	# ★ 手机竖屏线（2027-01-01）：手机端走独立的 1080×2340 竖屏界面，
+	#   不复用下面的 1920×1080 横屏坐标构建。桌面端 is_active() 恒 false。
+	if PORTRAIT.is_active():
+		_ready_portrait()
+		return
 	UI_SCALE_SCRIPT.apply_scene_default(get_window())
 	# ★ 字号缩放：主菜单**恒定 100%**（2026-10-07，用户实测）。
 	#   ⚠️ 为什么不是 `load_from_settings()`：主菜单是按 1920×1080 死坐标排的
@@ -490,6 +521,16 @@ func _ready() -> void:
 ##  ⚠️ 2026-11-07 二版之后**本文件已无调用点**（更新链路搬到了
 ##     `eve_update_ui.gd`，那里一个 autoload 成员都不碰）。保留它是为了
 ##     给下一个人一把随时可用的尺子 —— 真要访问新成员，别裸写。
+func _exit_tree() -> void:
+	# [WHY] 手机端目前只有主菜单完成了竖屏迁移；离开主菜单时把窗口恢复成
+	#   1920×1080 横屏基准，否则尚未迁移的星舰大厅/战场会被竖屏裁坏。
+	#   后续每迁移一个场景，就在该场景里按同一标准接管，不再走这里的回退。
+	if _portrait:
+		var tree := get_tree()
+		if tree != null:
+			PORTRAIT.restore_legacy(tree.root)
+
+
 func _up_has(member: String) -> bool:
 	if EveUpdater == null:
 		return false
@@ -602,6 +643,17 @@ func _build_settings() -> void:
 ##   （宽 = 基准宽 ×0.5 夹 [420,1000]、定高 560）；桌面档保持原 320 竖条。
 func _place_settings() -> void:
 	if _settings == null:
+		return
+	if _portrait:
+		var safe := PORTRAIT.safe_rect(get_tree())
+		var lv := PORTRAIT.logical_size(get_tree())
+		var w: float = minf(safe.size.x - 2.0 * PORTRAIT.MARGIN, 980.0)
+		var h: float = minf(safe.size.y - 180.0, 1480.0)
+		var x: float = safe.position.x + (safe.size.x - w) * 0.5
+		var y: float = safe.position.y + 96.0
+		if x < safe.position.x + PORTRAIT.MARGIN * 0.5:
+			x = safe.position.x + PORTRAIT.MARGIN * 0.5
+		_settings.set_window_rect(x, y, w, h)
 		return
 	var base := LAYOUT.BASE
 	if bool(_settings.get("_tabbed")):
@@ -2262,6 +2314,9 @@ var _toast: Label = null
 
 
 func _show_toast(text: String) -> void:
+	if _portrait:
+		_pt_show_toast(text)
+		return
 	if _toast == null:
 		_toast = Label.new()
 		_toast.name = "Toast"
@@ -2408,6 +2463,549 @@ func _unhandled_input(event: InputEvent) -> void:
 #  AI 操作面（2026-10-26）—— 主菜单
 # ══════════════════════════════════════════════════════════════════
 # 与战斗场景那一节同源：AI 从这里开机进一局，不用人去点。
+
+
+# ══════════════════════════════════════════════════════════════════
+#  手机竖屏主线（2027-01-01）
+#  [WHY] 手机端从 1920×1080 横屏死坐标中拆出来，按 EveMobilePortrait 的
+#        1080×2340（19.5:9）独立排版：大触控、大字号、单列滚动、底部主按钮。
+#  [NOTE] 本段只在 _portrait == true 时运行；PC 路径的一个字节都不受影响。
+# ══════════════════════════════════════════════════════════════════
+
+func _ready_portrait() -> void:
+	_portrait = true
+	var win := get_window()
+	PORTRAIT.apply_portrait(win)
+	UI_SCALE_SCRIPT.apply_scene_default(win)
+	# 竖屏字号全部按 1080×2340 设计像素写死；不走移动端 110% 字号的乘法。
+	FONT.set_scale(1.0)
+	_build_bg()
+	var scrim := ColorRect.new()
+	scrim.name = "PortraitScrim"
+	scrim.color = PORTRAIT.C_SCRIM
+	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(scrim)
+	_build_audio()
+	_content = Control.new()
+	_content.name = "PortraitContent"
+	_content.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_content)
+	# 竖屏把两个父项都展开，但左列改成扁平 Tab，不走桌面折叠逻辑。
+	_expanded = {STAR_CHESS_MODE_ID: true, AUTOCHESS_MODE_ID: true}
+	_top = _build_top_table()
+	_rebuild_rows()
+	for m in _all_rows():
+		_pick[String(m["id"])] = 0
+	var idx := _index_of_id("campaign")
+	_mode_idx = idx if idx >= 0 else 0
+	_pt_active_top = _pt_top_id_of(_mode_idx)
+	_pt_build_shell()
+	_build_settings()
+	_pt_apply_safe()
+	if not get_viewport().size_changed.is_connected(_pt_apply_safe):
+		get_viewport().size_changed.connect(_pt_apply_safe)
+	_pt_refresh(true)
+	_pt_arrive()
+	_start_update_check()
+	_boot_reporter()
+
+
+func _pt_arrive() -> void:
+	if _pt_margins == null:
+		return
+	_pt_margins.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(_pt_margins, "modulate:a", 1.0, 0.28)
+
+
+func _pt_apply_safe() -> void:
+	if not _portrait or _pt_margins == null:
+		return
+	var s := PORTRAIT.safe_rect(get_tree())
+	var lv := PORTRAIT.logical_size(get_tree())
+	_pt_margins.add_theme_constant_override("margin_left", int(PORTRAIT.MARGIN + s.position.x))
+	_pt_margins.add_theme_constant_override("margin_right", int(PORTRAIT.MARGIN + maxf(0.0, lv.x - s.end.x)))
+	_pt_margins.add_theme_constant_override("margin_top", int(24.0 + s.position.y))
+	_pt_margins.add_theme_constant_override("margin_bottom", int(24.0 + maxf(0.0, lv.y - s.end.y)))
+
+
+func _pt_label(text: String, fs: int, color: Color, bold := false,
+		align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	var l := Label.new()
+	l.text = text
+	FONT.fs(l, fs)
+	if bold:
+		l.add_theme_font_override("font", FONT.heavy())
+	l.add_theme_color_override("font_color", color)
+	l.horizontal_alignment = align
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return l
+
+
+func _pt_button(text: String, height: float, fs: int, primary: bool) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(0.0, height)
+	b.focus_mode = Control.FOCUS_ALL
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.clip_contents = true
+	FONT.fs(b, fs)
+	if primary:
+		b.add_theme_font_override("font", FONT.heavy())
+		_pt_style_primary(b)
+	else:
+		_pt_style_secondary(b)
+	return b
+
+
+func _pt_style_primary(b: Button) -> void:
+	var normal := PORTRAIT.primary_style(false)
+	var down := PORTRAIT.primary_style(true)
+	for k in ["normal", "hover", "focus", "disabled"]:
+		b.add_theme_stylebox_override(k, normal)
+	for k in ["pressed", "hover_pressed"]:
+		b.add_theme_stylebox_override(k, down)
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(k, PORTRAIT.C_TEXT_HI)
+	b.add_theme_color_override("font_disabled_color", PORTRAIT.C_DIM)
+	b.add_theme_constant_override("outline_size", 0)
+
+
+func _pt_style_secondary(b: Button) -> void:
+	for k in ["normal", "hover", "focus"]:
+		b.add_theme_stylebox_override(k, PORTRAIT.secondary_style(false))
+	for k in ["pressed", "hover_pressed"]:
+		b.add_theme_stylebox_override(k, PORTRAIT.secondary_style(true))
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(k, PORTRAIT.C_TEXT)
+	b.add_theme_color_override("font_disabled_color", PORTRAIT.C_DIM)
+	b.add_theme_constant_override("outline_size", 0)
+
+
+func _pt_style_chip_btn(b: Button, selected: bool, locked := false) -> void:
+	var st := PORTRAIT.chip_style(selected, locked)
+	for k in ["normal", "hover", "focus"]:
+		b.add_theme_stylebox_override(k, st)
+	b.add_theme_stylebox_override("pressed", PORTRAIT.chip_style(true, locked))
+	b.add_theme_stylebox_override("hover_pressed", PORTRAIT.chip_style(true, locked))
+	b.add_theme_stylebox_override("disabled", st)
+	var ink: Color = PORTRAIT.C_TEXT_HI if selected else (PORTRAIT.C_DIM if locked else PORTRAIT.C_TEXT)
+	for k in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(k, ink if k == "font_color" or selected else Color.WHITE)
+	b.add_theme_color_override("font_disabled_color", PORTRAIT.C_DIM)
+	b.add_theme_constant_override("outline_size", 0)
+
+
+func _pt_build_shell() -> void:
+	_pt_margins = MarginContainer.new()
+	_pt_margins.name = "PortraitMargins"
+	_pt_margins.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pt_margins.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_content.add_child(_pt_margins)
+	_pt_col = VBoxContainer.new()
+	_pt_col.name = "PortraitColumn"
+	_pt_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pt_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_pt_col.add_theme_constant_override("separation", 18)
+	_pt_margins.add_child(_pt_col)
+
+	# ── 顶栏：品牌 + 设置 / 反馈（大触控按钮）──
+	var top := HBoxContainer.new()
+	top.name = "TopBar"
+	top.custom_minimum_size = Vector2(0.0, 104.0)
+	top.add_theme_constant_override("separation", 14)
+	_pt_col.add_child(top)
+	var brand_box := VBoxContainer.new()
+	brand_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	brand_box.add_theme_constant_override("separation", 2)
+	brand_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_child(brand_box)
+	brand_box.add_child(_pt_label(T.t("MENU_BRAND", "EVE 自走棋"), PORTRAIT.FS_SUBTITLE, PORTRAIT.C_TEXT_HI, true))
+	var ver := String(EveUpdater.build_info().get("version", "0.0.0"))
+	brand_box.add_child(_pt_label("MOBILE PORTRAIT  ·  V%s" % ver, PORTRAIT.FS_MICRO, PORTRAIT.C_DIM))
+	for spec in [["设置", "SettingsBtn", _toggle_settings], ["反馈", "BugReportBtn", _on_bug_pressed]]:
+		var tb := _pt_button(String(spec[0]), PORTRAIT.TOUCH_MIN, PORTRAIT.FS_SMALL, false)
+		tb.name = str(spec[1])
+		tb.custom_minimum_size = Vector2(160.0, PORTRAIT.TOUCH_MIN)
+		tb.pressed.connect(spec[2])
+		top.add_child(tb)
+
+	# ── 一级模式 Tab（2×2 网格）──
+	_pt_top_grid = GridContainer.new()
+	_pt_top_grid.name = "ModeTabs"
+	_pt_top_grid.columns = 2
+	_pt_top_grid.add_theme_constant_override("h_separation", 20)
+	_pt_top_grid.add_theme_constant_override("v_separation", 14)
+	_pt_col.add_child(_pt_top_grid)
+	for m in _top:
+		var id := String(m["id"])
+		var tab := _pt_button(_mode_txt(m, "name"), PORTRAIT.TOUCH_MIN, PORTRAIT.FS_BODY, false)
+		tab.name = "ModeTab_" + id
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.pressed.connect(_pt_on_top.bind(id))
+		_pt_top_grid.add_child(tab)
+		_pt_top_btns[id] = tab
+
+	# ── 子模式 Tab（自走棋 / 星舰万象棋 有子项时显示）──
+	_pt_sub_box = VBoxContainer.new()
+	_pt_sub_box.name = "SubTabs"
+	_pt_col.add_child(_pt_sub_box)
+	_pt_sub_row = HBoxContainer.new()
+	_pt_sub_row.add_theme_constant_override("separation", 16)
+	_pt_sub_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pt_sub_box.add_child(_pt_sub_row)
+
+	# ── 滚动主体 ──
+	_pt_scroll = ScrollContainer.new()
+	_pt_scroll.name = "PortraitScroll"
+	_pt_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pt_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_pt_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_pt_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_pt_scroll.follow_focus = true
+	_pt_col.add_child(_pt_scroll)
+	_pt_body = VBoxContainer.new()
+	_pt_body.name = "PortraitBody"
+	_pt_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pt_body.add_theme_constant_override("separation", 18)
+	_pt_scroll.add_child(_pt_body)
+	_pt_title = _pt_label("", PORTRAIT.FS_TITLE, PORTRAIT.C_TEXT_HI, true)
+	_pt_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pt_body.add_child(_pt_title)
+	_pt_meta = _pt_label("", PORTRAIT.FS_SMALL, PORTRAIT.C_ACCENT)
+	_pt_meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pt_body.add_child(_pt_meta)
+	_pt_cards_box = VBoxContainer.new()
+	_pt_cards_box.name = "Cards"
+	_pt_cards_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pt_cards_box.add_theme_constant_override("separation", 18)
+	_pt_body.add_child(_pt_cards_box)
+	_pt_credits_box = VBoxContainer.new()
+	_pt_credits_box.name = "Credits"
+	_pt_credits_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pt_credits_box.add_theme_constant_override("separation", 16)
+	_pt_credits_box.visible = false
+	_pt_body.add_child(_pt_credits_box)
+
+	# ── 底部操作区（吸底）：继续上局 + 主操作 + 提示 ──
+	_pt_msg = _pt_label("", PORTRAIT.FS_SMALL, PORTRAIT.C_GOLD, false, HORIZONTAL_ALIGNMENT_CENTER)
+	_pt_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pt_msg.visible = false
+	_pt_col.add_child(_pt_msg)
+	if RUN_STORE.has_run():
+		var cont := _pt_button(T.t("MENU_CONTINUE", "继续上局"), PORTRAIT.TOUCH_MIN, PORTRAIT.FS_BODY, false)
+		cont.name = "ContinueRunBtn"
+		cont.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cont.pressed.connect(_on_continue_run)
+		_pt_col.add_child(cont)
+	_pt_bottom_cta = VBoxContainer.new()
+	_pt_bottom_cta.name = "BottomAction"
+	_pt_bottom_cta.add_theme_constant_override("separation", 10)
+	_pt_col.add_child(_pt_bottom_cta)
+	_pt_cta = _pt_button("开始游戏", PORTRAIT.TOUCH_PRIMARY, PORTRAIT.FS_SUBTITLE, true)
+	_pt_cta.name = "Start"
+	_pt_cta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pt_cta.pressed.connect(_on_start_pressed)
+	_pt_bottom_cta.add_child(_pt_cta)
+	_pt_hint = _pt_label("选择模式与难度后开始 · 首次进入会播开场剧情", PORTRAIT.FS_MICRO,
+			PORTRAIT.C_DIM, false, HORIZONTAL_ALIGNMENT_CENTER)
+	_pt_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pt_bottom_cta.add_child(_pt_hint)
+
+
+func _pt_find_top(id: String) -> Dictionary:
+	for m in _top:
+		if String(m["id"]) == id:
+			return m
+	return {}
+
+
+func _pt_top_id_of(idx: int) -> String:
+	if idx < 0 or idx >= _modes.size():
+		return ""
+	var m: Dictionary = _modes[idx]
+	return String(m.get("child_of", m["id"]))
+
+
+func _pt_on_top(id: String) -> void:
+	var top_row := _pt_find_top(id)
+	if top_row.is_empty():
+		return
+	var kids: Array = top_row.get("children", [])
+	var target_id := String((kids[0] as Dictionary)["id"]) if kids.size() > 0 else id
+	var idx := _index_of_id(target_id)
+	if idx < 0:
+		return
+	if _mode_idx != idx:
+		EveUiAudio.play("menu.mode")
+	_mode_idx = idx
+	_pt_active_top = id
+	_pt_refresh(true)
+
+
+func _pt_on_sub(id: String) -> void:
+	var idx := _index_of_id(id)
+	if idx < 0:
+		return
+	if _mode_idx != idx:
+		EveUiAudio.play("menu.mode")
+	_mode_idx = idx
+	_pt_refresh(true)
+
+
+func _pt_rebuild_sub_row(top_row: Dictionary) -> void:
+	for c in _pt_sub_row.get_children():
+		_pt_sub_row.remove_child(c)
+		c.queue_free()
+	_pt_sub_btns.clear()
+	var kids: Array = top_row.get("children", [])
+	_pt_sub_box.visible = kids.size() > 0
+	for c in kids:
+		var kd: Dictionary = c
+		var kid := String(kd["id"])
+		var b := _pt_button(_mode_txt(kd, "name"), 104.0, PORTRAIT.FS_SMALL, false)
+		b.name = "SubTab_" + kid
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(_pt_on_sub.bind(kid))
+		_pt_sub_row.add_child(b)
+		_pt_sub_btns[kid] = b
+
+
+func _pt_refresh(reset_scroll := false) -> void:
+	if not _portrait or _pt_body == null:
+		return
+	var m: Dictionary = _content_row_of(_mode_idx)
+	var content_id := String(m["id"])
+	_pt_active_top = _pt_top_id_of(_mode_idx)
+	var top_row := _pt_find_top(_pt_active_top)
+	for id in _pt_top_btns.keys():
+		_pt_style_chip_btn(_pt_top_btns[id], String(id) == _pt_active_top, bool(_pt_find_top(String(id)).get("locked", false)))
+	_pt_rebuild_sub_row(top_row)
+	for kid in _pt_sub_btns.keys():
+		_pt_style_chip_btn(_pt_sub_btns[kid], String(kid) == content_id, false)
+	_pt_title.text = _mode_txt(m, "name")
+	_pt_meta.text = _mode_meta(m)
+	var credits := content_id == CREDITS_MODE_ID
+	_pt_credits_box.visible = credits
+	_pt_cards_box.visible = not credits
+	_pt_bottom_cta.visible = not credits
+	_pt_hint.visible = not credits
+	if credits:
+		_pt_cta.text = ""
+		if _pt_credits_box.get_child_count() == 0:
+			_pt_build_credits()
+	else:
+		_pt_build_cards()
+	if reset_scroll and _pt_scroll != null:
+		_pt_scroll.scroll_vertical = 0
+
+
+func _pt_build_cards() -> void:
+	for c in _pt_cards_box.get_children():
+		_pt_cards_box.remove_child(c)
+		c.queue_free()
+	_pt_card_nodes.clear()
+	var content_id := _content_id()
+	var cards := _cards_of(_mode_idx)
+	var sel := int(_pick.get(content_id, 0))
+	var body_font: Font = ThemeDB.fallback_font
+	if body_font == null:
+		body_font = FONT.heavy()
+	# 设计宽度下的卡片内可用文本宽度（两侧页边距 + 两侧卡片内边距）
+	var inner_w := maxf(320.0, 1080.0 - 2.0 * PORTRAIT.MARGIN - 60.0)
+	for i in cards.size():
+		var card: Dictionary = cards[i]
+		var open := bool(card.get("open", false))
+		var nm_text := _card_txt(card, "name")
+		var ds_text := _card_txt(card, "desc")
+		var stats: Array = card.get("stats", [])
+		var desc_h := 0.0
+		if not ds_text.is_empty():
+			desc_h = body_font.get_multiline_string_size(ds_text, HORIZONTAL_ALIGNMENT_LEFT,
+					inner_w, PORTRAIT.FS_SMALL).y
+		var card_h := 26.0 + 58.0 + 10.0 + desc_h + 20.0
+		if not stats.is_empty():
+			card_h += 46.0
+		card_h = maxf(206.0, card_h)
+		var b := Button.new()
+		b.name = "Card_%s_%d" % [content_id, i]
+		b.text = ""
+		b.focus_mode = Control.FOCUS_ALL
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		b.clip_contents = true
+		b.custom_minimum_size = Vector2(0.0, card_h)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b.add_theme_constant_override("outline_size", 0)
+		var box := VBoxContainer.new()
+		box.set_anchors_preset(Control.PRESET_FULL_RECT)
+		box.offset_left = 30.0
+		box.offset_right = -30.0
+		box.offset_top = 22.0
+		box.offset_bottom = -22.0
+		box.add_theme_constant_override("separation", 10)
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(box)
+		var head := HBoxContainer.new()
+		head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		head.add_theme_constant_override("separation", 14)
+		box.add_child(head)
+		var title_lb := _pt_label(nm_text, PORTRAIT.FS_SUBTITLE, PORTRAIT.C_TEXT_HI, true)
+		title_lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		title_lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		head.add_child(title_lb)
+		var badge := _pt_label("", PORTRAIT.FS_MICRO, PORTRAIT.C_DIM, false, HORIZONTAL_ALIGNMENT_RIGHT)
+		badge.size_flags_horizontal = Control.SIZE_SHRINK_END
+		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		head.add_child(badge)
+		if not ds_text.is_empty():
+			var desc := _pt_label(ds_text, PORTRAIT.FS_SMALL, PORTRAIT.C_TEXT)
+			desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			desc.custom_minimum_size = Vector2(inner_w, 0.0)
+			box.add_child(desc)
+		if not stats.is_empty():
+			var stext := ""
+			for row in stats:
+				if not (row is Array) or (row as Array).size() < 2:
+					continue
+				if not stext.is_empty():
+					stext += "   ·   "
+				stext += "%s  %s" % [_stat_txt(String(row[0])), _stat_txt(String(row[1]))]
+			var st := _pt_label(stext, PORTRAIT.FS_MICRO, PORTRAIT.C_DIM)
+			st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(st)
+		b.pressed.connect(_pt_select_card.bind(i))
+		_pt_cards_box.add_child(b)
+		_pt_card_nodes.append({"button": b, "badge": badge, "open": open, "index": i})
+	_pt_apply_selection()
+
+
+func _pt_apply_selection() -> void:
+	var cards := _cards_of(_mode_idx)
+	var sel := int(_pick.get(_content_id(), 0))
+	for node in _pt_card_nodes:
+		var b: Button = node["button"]
+		var badge: Label = node["badge"]
+		var i := int(node["index"])
+		var open := bool(node["open"])
+		var selected := i == sel
+		b.add_theme_stylebox_override("normal", PORTRAIT.panel_style(selected, not open))
+		b.add_theme_stylebox_override("hover", PORTRAIT.panel_style(selected, not open))
+		b.add_theme_stylebox_override("pressed", PORTRAIT.panel_style(true, not open))
+		b.add_theme_stylebox_override("hover_pressed", PORTRAIT.panel_style(true, not open))
+		b.add_theme_stylebox_override("disabled", PORTRAIT.panel_style(selected, not open))
+		var badge_text := "已选" if selected else ("可开始" if open else "未开放")
+		badge.text = badge_text
+		badge.add_theme_color_override("font_color",
+				PORTRAIT.C_GOLD if selected else (PORTRAIT.C_ACCENT if open else PORTRAIT.C_DIM))
+	_pt_update_cta()
+
+
+func _pt_update_cta() -> void:
+	if _pt_cta == null:
+		return
+	var id := _content_id()
+	var cards := _cards_of(_mode_idx)
+	var sel := int(_pick.get(id, 0))
+	if id == STAR_CHESS_CODEX_ID:
+		_pt_cta.text = "打开万象棋图鉴"
+		_pt_cta.disabled = false
+		return
+	if cards.is_empty() or sel < 0 or sel >= cards.size():
+		_pt_cta.text = "开始游戏"
+		_pt_cta.disabled = true
+		return
+	var card: Dictionary = cards[sel]
+	var open := bool(card.get("open", false))
+	var nm := _card_txt(card, "name")
+	_pt_cta.disabled = false
+	_pt_cta.text = ("开始 · " + nm) if open else ("敬请期待 · " + nm)
+	_pt_hint.text = "已选：%s  ·  点击开始进入对局" % nm if open else "该玩法尚未开放，点击可查看说明"
+
+
+func _pt_select_card(idx: int) -> void:
+	var id := _content_id()
+	if int(_pick.get(id, 0)) == idx:
+		return
+	_pick[id] = idx
+	EveUiAudio.play("menu.mode")
+	_pt_apply_selection()
+
+
+func _pt_show_toast(text: String) -> void:
+	if _pt_msg == null:
+		return
+	if _pt_msg_tween != null and _pt_msg_tween.is_valid():
+		_pt_msg_tween.kill()
+	_pt_msg.text = text
+	_pt_msg.visible = true
+	_pt_msg.modulate.a = 1.0
+	_pt_msg_tween = create_tween()
+	_pt_msg_tween.tween_interval(2.8)
+	_pt_msg_tween.tween_property(_pt_msg, "modulate:a", 0.0, 0.35)
+	_pt_msg_tween.tween_callback(func() -> void:
+		if _pt_msg != null:
+			_pt_msg.visible = false)
+
+
+func _pt_build_credits() -> void:
+	for c in _pt_credits_box.get_children():
+		_pt_credits_box.remove_child(c)
+		c.queue_free()
+	var sections := [
+		{
+			"k": "GAME", "h": "游戏本体 · GAME",
+			"b": [
+				"EVE 自走棋（EVE-AutoChess）的游戏架构与全部脚本由 星视寰宇 创作，以 GNU GPL v3 开源。",
+				"源码地址：https://github.com/xshynews/EVE-AutoChess",
+				"Copyright © 2026 xshynews · 衍生作品须同样以 GPL v3 开源。",
+			],
+		},
+		{
+			"k": "ART", "h": "EVE 题材与美术素材 · EVE IP & ART",
+			"b": [
+				"EVE 相关的 IP 与素材（舰船模型、图标、贴图等）著作权归 Fenris Creations 所有"
+						+ "（该公司于 2026 年 5 月由 CCP Games 更名而来，CCP 原名 Crowd Control Productions）。",
+				"本项目不持有这些素材的任何权利，相关内容不在 GPL v3 覆盖范围内，"
+						+ "仅用于学习、开发与体验目的。",
+			],
+		},
+		{
+			"k": "MUSIC", "h": "背景音乐 · MUSIC",
+			"b": [
+				"五首 BGM 原曲作者：乌鸦Producer"
+						+ "（City of Night / Pixel Wars / DJ BO$ / Lantern / Start the Battle）。",
+				"本项目使用的版本为适配游戏时长与无缝循环经重编曲处理；"
+						+ "原曲出自原作者的「免费可商用」原创音乐集合包，版权仍归原作者所有。",
+			],
+		},
+		{
+			"k": "LICENSE", "h": "开源许可 · LICENSE",
+			"b": [
+				"代码：GNU GPL v3（Copyright © 2026 xshynews）。",
+				"美术 / 音频素材：归 Fenris Creations 及原作者所有，非本项目许可证覆盖范围。",
+				"字体：星舰黑体（Xingjian Sans SC）由思源黑体（Source Han Sans SC 2.005，© 2014–2025 Adobe）"
+						+ "裁剪并按 SIL OFL 1.1 要求更名；可免费商用，分发须附版权声明及许可全文"
+						+ "（assets/fonts/XingjianSansSC-LICENSE.txt）。",
+			],
+		},
+	]
+	for sec in sections:
+		var sec_k := String(sec["k"])
+		var head := _pt_label(T.t("CREDITS_H_%s" % sec_k, String(sec["h"])),
+				PORTRAIT.FS_SMALL, PORTRAIT.C_ACCENT, true)
+		_pt_credits_box.add_child(head)
+		var lines: Array = sec["b"]
+		for i in lines.size():
+			var line := T.t("CREDITS_%s_%d" % [sec_k, i + 1], String(lines[i]))
+			var l := _pt_label(line, PORTRAIT.FS_SMALL, PORTRAIT.C_TEXT)
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_pt_credits_box.add_child(l)
+		var sp := _vspace(8.0)
+		_pt_credits_box.add_child(sp)
 
 
 func ai_kind() -> String:

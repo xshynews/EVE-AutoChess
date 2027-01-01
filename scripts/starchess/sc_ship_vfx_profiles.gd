@@ -9,12 +9,12 @@ const LEVEL: Script = preload("res://scripts/ui/eve_level_badge.gd")
 enum Empire { NEUTRAL, AMARR, CALDARI, GALLENTE, MINMATAR }
 
 const PALETTES: Dictionary[String, Dictionary] = {
-	"艾玛": {"empire": "amarr", "empire_id": Empire.AMARR, "ink": Color(.96, .76, .36), "trim": Color(1, .96, .86)},
-	"加达里": {"empire": "caldari", "empire_id": Empire.CALDARI, "ink": Color(.30, .80, 1), "trim": Color(.90, .98, 1)},
-	"盖伦特": {"empire": "gallente", "empire_id": Empire.GALLENTE, "ink": Color(.24, .88, .76), "trim": Color(.86, 1, .96)},
-	"米玛塔尔": {"empire": "minmatar", "empire_id": Empire.MINMATAR, "ink": Color(.96, .56, .26), "trim": Color(1, .90, .78)},
+	"艾玛": {"empire": "amarr", "empire_id": Empire.AMARR, "ink": Color(.99, .64, .20), "trim": Color(1, .83, .46)},
+	"加达里": {"empire": "caldari", "empire_id": Empire.CALDARI, "ink": Color(.16, .72, 1), "trim": Color(.48, .90, 1)},
+	"盖伦特": {"empire": "gallente", "empire_id": Empire.GALLENTE, "ink": Color(.12, .90, .70), "trim": Color(.48, 1, .84)},
+	"米玛塔尔": {"empire": "minmatar", "empire_id": Empire.MINMATAR, "ink": Color(.98, .48, .18), "trim": Color(1, .76, .46)},
 }
-const NEUTRAL: Dictionary = {"empire": "", "empire_id": Empire.NEUTRAL, "ink": Color("7cc6e2"), "trim": Color("dce8f2")}
+const NEUTRAL: Dictionary = {"empire": "", "empire_id": Empire.NEUTRAL, "ink": Color("56bfe8"), "trim": Color("9bd8f2")}
 
 # Applied on top of the measured hull radius. Unknown visuals use cruiser scale.
 const HULL_SCALE: Dictionary[int, float] = {1: .88, 2: .94, 3: 1., 4: 1.06, 5: 1.12}

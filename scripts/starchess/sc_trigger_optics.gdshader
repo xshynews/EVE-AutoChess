@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, fog_disabled, shadows_disabled;
+render_mode unshaded, blend_premul_alpha, cull_disabled, depth_draw_never, fog_disabled, shadows_disabled;
 
 // Values match Pass in sc_trigger_fx. Time and normalized phase are both
 // presentation-clock inputs so the entire pass freezes at speed zero.
@@ -27,6 +27,9 @@ uniform vec3 trim : source_color;
 uniform vec3 accent : source_color;
 uniform float age = 0.0;
 uniform float energy = 1.0;
+// Premultiplied blend: keep most of the layer additive, but let dense cores
+// occlude part of the bright nebula so their hue survives instead of clipping.
+uniform float solidity = 0.55;
 uniform float phase = 0.0;
 uniform float spin = 1.0;
 uniform int rank = 0;
@@ -670,10 +673,17 @@ void fragment() {
 	} else if (optic == EMBER) {
 		light = discharge_ember(p);
 	}
-	float peak = telemetry ? 1.2 : 1.85;
-	ALBEDO = clamp(light, vec3(0.0), vec3(peak));
-	ALPHA = clamp(energy, 0.0, 1.0);
+	float peak = telemetry ? 1.2 : 3.0;
+	float envelope = clamp(energy, 0.0, 1.0);
+	vec3 radiance = clamp(light, vec3(0.0), vec3(peak));
+	float coverage = smoothstep(0.02, 0.6, max(radiance.r, max(radiance.g, radiance.b)));
+	ALBEDO = radiance;
+	ALPHA = clamp(coverage * envelope * solidity, 0.0, 1.0);
+	float fade = 1.0;
 	if (combat && (optic == LIDAR || optic == LANCE || optic == PILLAR || optic == FLARE)) {
-		ALPHA *= 1.0 - smoothstep(824.0, 880.0, SCREEN_UV.y * 1080.0);
+		fade = 1.0 - smoothstep(824.0, 880.0, SCREEN_UV.y * 1080.0);
 	}
+	// blend_premul_alpha does not multiply RGB by alpha: apply the envelope here.
+	ALBEDO *= envelope * fade;
+	ALPHA *= fade;
 }
