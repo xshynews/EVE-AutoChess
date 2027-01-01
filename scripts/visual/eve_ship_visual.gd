@@ -418,8 +418,12 @@ func _set_empire_ring(material: ShaderMaterial) -> void:
 static func _hull_ring_texture(cls: int) -> Texture2D:
 	if _hull_ring_textures.is_empty():
 		for path in HULL_RING_PATHS:
-			var img := Image.load_from_file(ProjectSettings.globalize_path(path))
-			_hull_ring_textures.append(ImageTexture.create_from_image(img) if img else null)
+			# [FIX 2027-01-01] res:// 图片在导出包里位于 PCK，并不是磁盘文件；
+			# 旧写法 Image.load_from_file(globalize_path(path)) 在 EXE/APK 上必报
+			# “Error opening file assets/ui/hull_rings/ring_*.png”（诊断上报里反复出现）。
+			# 走 ResourceLoader 才能从 PCK / .godot/imported 正确读到导入后的纹理。
+			var tex := ResourceLoader.load(path, "Texture2D") as Texture2D
+			_hull_ring_textures.append(tex)
 	var idx := clampi(cls, 0, _hull_ring_textures.size() - 1)
 	return _hull_ring_textures[idx] if idx >= 0 else null
 
@@ -2194,4 +2198,3 @@ func shield_hit_from(world_meters: Vector3) -> void:
 	if _shield_fx == null:
 		return
 	_shield_fx.fire(hull_root.to_local(world_meters / METERS_PER_UNIT))
-
