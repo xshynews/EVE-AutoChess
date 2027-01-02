@@ -51,7 +51,11 @@ func _run() -> void:
 	_step_t2_copy()
 	_step_round_timers()
 	_step_aug30_rules()
+	_step_copy_and_ephemeral_rules()
 	await _step_commanders()
+	await _step_copy_battle_flow()
+	await _step_kestrel_entry_rules()
+	_step_t2_keyword_rules()
 	await _step_ai_duels()
 	# Release the looping score and persistent UI voices before closing the mixer.
 	if is_instance_valid(_scene):
@@ -919,31 +923,6 @@ func _step_aug30_rules() -> void:
 	_ok(s2b.units.has(b) and not s2b.hand.has(b) and int(b.get("tech_progress", 0)) == 3 \
 			and not b.get("tech_upgraded", false), "两艘同名船即使科技进度被额外补满也不提前回手")
 
-	# ③ 威洛普复制：初始扣 1 星币、每 4 次 +1；复制记录为最后打出的船，复制船打出后回到待复制
-	var kit: Dictionary = CMDS.new_state(CMDS.MIMIC, 0, 123)
-	_ok(CMDS.active_cost(kit) == 1, "威洛普复制手操初始扣费为 1 能量（不再免费）")
-	kit.casts = 4
-	_ok(CMDS.active_cost(kit) == 2, "威洛普复制手操每施放 4 次费用 +1（4次后=%d）" % CMDS.active_cost(kit))
-	kit.casts = 0
-	var sm: Dictionary = ms.new_seat(0, CMDS.MIMIC)
-	sm.kit = kit
-	sm.coins = 10
-	_ok(TACT.mirror_target(kit).is_empty() and not CMDS.can_cast(kit, sm.units), "未打出船记录时处于待复制状态，不可凭空复制")
-	var card_a: Dictionary = ms._fresh("punisher")
-	TACT.remember_ship(kit, card_a, false)
-	var card_b: Dictionary = ms._fresh("tempest")
-	TACT.remember_ship(kit, card_b, false)
-	_ok(TACT.mirror_target(kit) == "tempest", "连续打出多艘船时复制最后打出的那艘（%s）" % TACT.mirror_target(kit))
-	var ok_copy: bool = ms._commander_copy(sm, "copy_ship", rng, {})
-	var copied: Dictionary = sm.hand[sm.hand.size() - 1] if not sm.hand.is_empty() else {}
-	_ok(ok_copy and not sm.hand.is_empty() and copied.get("_mirror_copy", false) and TACT.mirror_target(kit) == "tempest",
-			"使用【复制】获得上次舰船镜像牌，记录暂保留等待打出")
-	TACT.remember_ship(kit, copied, false)
-	_ok(TACT.mirror_target(kit).is_empty(), "复制出的舰船打出后回到待复制状态（last_ship 清空）")
-	TACT.remember_ship(kit, card_a, false)
-	TACT.remember_ship(kit, copied, false)
-	_ok(TACT.mirror_target(kit) == "punisher", "已打出的旧复制牌撤回重打不会吞掉新记录的舰船")
-
 	# ④ 拍卖分红：星币汇聚平均分配，向下取整可为 0，余数补足到最多那一份且总账守恒
 	var rows: Array = []
 	for i in 6:
@@ -963,6 +942,314 @@ func _step_aug30_rules() -> void:
 	_ok(sum14 == 14 and int(d14[5]) == 3 and int(d14[4]) == 3 and int(d14[0]) == 2,
 			"池14币6人：每人保底2，余2补给星币最多的玩家（合计14）")
 
+
+
+## ── 威洛普复制牌 + 普通策略牌瞬消 + 米玛塔尔核心例外 ─────────────────────
+func _step_copy_and_ephemeral_rules() -> void:
+	print("[aug30b] 威洛普复制形态 / 复制牌跨回合 / 策略牌瞬消 / 核心例外")
+	const MS = preload("res://scripts/starchess/sc_match_systems.gd")
+	const CMDS = preload("res://scripts/starchess/sc_commander_kits.gd")
+	const KEYWORDS = preload("res://scripts/starchess/sc_keyword_engine.gd")
+	const EFFECTS = preload("res://scripts/starchess/sc_effect_cards.gd")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20270102
+	var ms = MS.new()
+
+	# ① 施放复制手操：先扣费，再得到一张未复制的复制牌（可跨回合）
+	var kit: Dictionary = CMDS.new_state(CMDS.MIMIC, 0, 123)
+	var sm: Dictionary = ms.new_seat(0, CMDS.MIMIC)
+	sm.kit = kit
+	sm.coins = 10
+	CMDS.begin_round(kit, sm.units, 1, 1, false, sm.armory)
+	CMDS.bind_match(kit, ms)
+	_ok(CMDS.active_cost(kit) == 1, "威洛普复制手操初始费用为 1 能量")
+	kit.casts = 4
+	_ok(CMDS.active_cost(kit) == 2, "威洛普复制手操每施放 4 次费用 +1（4次后=%d）" % CMDS.active_cost(kit))
+	kit.casts = 0
+	_ok(CMDS.can_cast(kit, sm.units), "未打出舰船时也可施放复制手操")
+	_ok(ms.spend(sm, CMDS.active_cost(kit)) and int(sm.coins) == 9, "施放复制手操先扣 1 星币")
+	_ok(CMDS.cast_active(kit, sm.units), "扣费后成功施放复制手操")
+	ms.deliver_commander_rewards(sm)
+	_ok(sm.tactics.size() == 1 and sm.tactics[0].id == "copy_ship", "施放后获得一张未复制的【复制】牌")
+	_ok(not sm.tactics[0].has("expires"), "未复制的【复制】牌不按瞬消过期")
+	ms._token(sm, "copy_ship")
+	var blocked := ms.use_tactic(sm, 0, -1, rng)
+	_ok(not blocked.get("ok", true), "未复制的【复制】牌不能直接当策略牌使用")
+	ms.on_manual_ship_played(sm, ms._fresh("tempest"), true)
+	_ok(sm.tactics.filter(func(t): return t.id == "copy_ship").size() == 2, "自动上阵的舰船不触发复制牌绑定")
+
+	# ② 手动打出正常舰船：所有未复制牌一起变为该舰船的复制形态
+	ms._give_ship(sm, "punisher")
+	_ok(ms.deploy_from_hand(sm, sm.hand.size() - 1, Vector2i(9, 5), rng), "手动上阵 punisher")
+	var mirrors: Array = sm.hand.filter(func(c): return c.get("_mirror_copy", false) and not c.get("_mirror_consumed", false))
+	_ok(sm.tactics.filter(func(t): return t.id == "copy_ship").is_empty(), "手动出舰后两张未复制牌全部离开未复制形态")
+	_ok(mirrors.size() == 2 and mirrors.all(func(c): return c.id == "punisher"),
+			"两张复制牌一起变成 punisher 的复制形态（实际 %d 张）" % mirrors.size())
+	_ok(not sm.hand.any(func(c): return c.get("expires", 0) > 0), "复制舰船牌不按瞬消过期")
+	# 再打出一张别的正常舰船，已复制的 punisher 不应被改写
+	ms._give_ship(sm, "tempest")
+	_ok(ms.deploy_from_hand(sm, sm.hand.size() - 1, Vector2i(9, 6), rng), "再手动上阵 tempest")
+	var still: Array = sm.hand.filter(func(c): return c.get("_mirror_copy", false) and not c.get("_mirror_consumed", false))
+	_ok(still.size() == 2 and still.all(func(c): return c.id == "punisher"), "已复制的牌保持原舰船，直到被打出")
+
+	# ③ 打出一张复制舰船：其余复制牌全部回到未复制形态
+	var mirror_idx: int = sm.hand.find_custom(func(c): return c.get("_mirror_copy", false) and not c.get("_mirror_consumed", false))
+	_ok(ms.deploy_from_hand(sm, mirror_idx, Vector2i(9, 7), rng), "打出一张复制 punisher")
+	var rebound: Array = sm.tactics.filter(func(t): return t.id == "copy_ship")
+	_ok(rebound.size() == 1 and not rebound[0].has("expires"), "打出一张后其余复制牌全部重置为未复制的【复制】并保留")
+	_ok(sm.hand.filter(func(c): return c.get("_mirror_copy", false) and not c.get("_mirror_consumed", false)).is_empty(),
+			"重置后手里不再有未打出的复制舰船形态")
+
+	# ④ 普通策略牌瞬消：关键词直发 / _token / 效应牌都带当前回合 expires，下回合清理
+	var ms2 = MS.new()
+	var st: Dictionary = ms2.new_seat(0, "")
+	st.round = 1
+	st.started_round = 1
+	ms2._token(st, "ship_upgrade")
+	_ok(int(st.tactics.back().get("expires", -1)) == 1, "普通策略牌生成时带 expires=当前回合")
+	_ok(KEYWORDS.grant_tactic(st, "ship_select"), "关键词直发策略牌")
+	_ok(int(st.tactics.back().get("expires", -1)) == 1, "关键词直发的策略牌同样带 expires=当前回合")
+	st.settled_round = 1
+	st.last_win = true
+	ms2.on_round_start(st, 2, rng)
+	_ok(not st.tactics.any(func(t): return t.id in ["ship_upgrade", "ship_select"]), "普通策略牌下回合开始全部过期清理")
+
+	var st_eff: Dictionary = ms2.new_seat(0, "")
+	st_eff.round = 1
+	st_eff.started_round = 1
+	var fx: Dictionary = EFFECTS.grant_to(ms2, st_eff, "fx_mxt0oetrc336", rng)
+	_ok(not fx.is_empty() and int(fx.get("expires", -1)) == 1, "带【瞬消】的效应牌生成时带 expires=当前回合")
+	st_eff.settled_round = 1
+	st_eff.last_win = true
+	ms2.on_round_start(st_eff, 2, rng)
+	_ok(not st_eff.tactics.any(func(t): return t.get("id", "") == "fx_mxt0oetrc336"), "【瞬消】效应牌下回合开始清理")
+
+	# ⑤ 米玛塔尔核心例外：战斗中产生的核心多看一回合，下回合不用才清理
+	var st_core: Dictionary = ms2.new_seat(0, "")
+	st_core.round = 1
+	st_core.started_round = 1
+	st_core.combat_prepared = true
+	ms2._token(st_core, "core")
+	_ok(int(st_core.tactics.back().get("expires", -1)) == 2, "战斗阶段产生的核心 expires=下一回合")
+	st_core.settled_round = 1
+	st_core.last_win = true
+	ms2.on_round_start(st_core, 2, rng)
+	_ok(st_core.tactics.any(func(t): return t.id == "core"), "战斗产生的核心保留到下一回合整备")
+	st_core.settled_round = 2
+	st_core.last_win = true
+	ms2.on_round_start(st_core, 3, rng)
+	_ok(not st_core.tactics.any(func(t): return t.id == "core"), "核心到下一回合仍未使用则消失")
+	var st_core2: Dictionary = ms2.new_seat(0, "")
+	st_core2.round = 1
+	st_core2.started_round = 1
+	ms2._token(st_core2, "core")
+	_ok(int(st_core2.tactics.back().get("expires", -1)) == 1, "整备阶段产生的核心只在本回合有效")
+
+
+## ── 威洛普复制实战链路：主动技能 -> 现金 -> 复制牌 -> 手动出舰 -> 复制形态 -> 打出重置 ──
+func _step_copy_battle_flow() -> void:
+	print("[aug30c] 实战链路：施放复制手操 → 手动上舰 → 复制牌变形 → 打出重置")
+	const CMDS = preload("res://scripts/starchess/sc_commander_kits.gd")
+	const CONTEXT = preload("res://scripts/starchess/sc_context.gd")
+	var prev_cmd: int = CONTEXT.commander_index
+	CONTEXT.commander_index = 3
+	var s := await _load(BATTLE)
+	CONTEXT.commander_index = prev_cmd
+	var s0: Dictionary = s._seats[0]
+	_ok(s0.kit.id == CMDS.MIMIC, "测试对局以威洛普开局")
+	var cards: Array = s.hand_cards()
+	var active_idx: int = cards.find_custom(func(c): return c.get("id", "") == "manual_copy")
+	_ok(active_idx >= 0, "回合开始即可见【复制手操】（不要求先有舰船）")
+	var energy0: int = int(s._energy)
+	s.play_hand_card(active_idx)
+	await _wait(0.25)
+	_ok(int(s._energy) == energy0 - 1, "点击【复制手操】先扣 1 星币（%d → %d）" % [energy0, int(s._energy)])
+	_ok(s0.tactics.any(func(t): return t.id == "copy_ship"), "施放后获得未复制的【复制】牌")
+	s._match._token(s0, "copy_ship")
+	s._hand.append(s._match._fresh("punisher"))
+	s._refresh_all()
+	await get_tree().process_frame
+	cards = s.hand_cards()
+	var ship_idx: int = cards.find_custom(func(c): return c.get("id", "") == "punisher")
+	s.play_hand_card(ship_idx)
+	await _wait(0.3)
+	var mirrors: Array = s._hand.filter(func(c): return c.get("_mirror_copy", false) and not c.get("_mirror_consumed", false))
+	_ok(mirrors.size() == 2 and mirrors.all(func(c): return c.id == "punisher"), "手动上阵 punisher 后两张复制牌一起变成其复制形态（%d）" % mirrors.size())
+	cards = s.hand_cards()
+	var mirror_idx: int = cards.find_custom(func(c): return c.get("_mirror_copy", false) and not c.get("_mirror_consumed", false))
+	s.play_hand_card(mirror_idx)
+	await _wait(0.3)
+	_ok(s._hand.filter(func(c): return c.get("_mirror_copy", false) and not c.get("_mirror_consumed", false)).is_empty(), "打出一张复制舰船后不再有未打出的复制形态")
+	_ok(s0.tactics.filter(func(t): return t.id == "copy_ship").size() == 1, "打出一张复制后其余复制牌重置为未复制形态")
+
+
+## ── 茶隼级入场：普通上阵 / 升级蝎尾怪后继续合流也必须发免费刷新 ─────────
+func _step_kestrel_entry_rules() -> void:
+	print("[kestrel] 茶隼级入场：普通上阵 / 升级蝎尾怪后继续合流")
+	const MS = preload("res://scripts/starchess/sc_match_systems.gd")
+	const KW = preload("res://scripts/starchess/sc_keyword_engine.gd")
+	const CONTEXT = preload("res://scripts/starchess/sc_context.gd")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20270102
+	var ms = MS.new()
+	var st: Dictionary = ms.new_seat(0, "")
+	st.round = 1
+	var unit: Dictionary = ms._fresh("kestrel")
+	unit.cell = Vector2i(9, 5)
+	st.units.append(unit)
+	KW.on_deploy(st, 0, rng)
+	_ok(int(st.free_rerolls) == 1, "茶隼级普通上阵触发入场：免费刷新 +1")
+	unit.t2 = true
+	unit.tech_upgraded = true
+	unit.copies = 1
+	unit._entry_settled = true
+	var incoming: Dictionary = ms._fresh("kestrel")
+	st.hand.append(incoming)
+	var merged: bool = ms.deploy_from_hand(st, 0, Vector2i(9, 6), rng)
+	KW.on_merge(st, 0, rng, incoming)
+	_ok(merged and int(st.free_rerolls) == 2, "合流进蝎尾怪时新打出的茶隼级仍补发 1 次免费刷新")
+	# 真实战场链路：先打出蝎尾怪，再打茶隼级合流
+	var prev: int = CONTEXT.commander_index
+	CONTEXT.commander_index = 0
+	var game := await _load(BATTLE)
+	CONTEXT.commander_index = prev
+	var t2: Dictionary = game._match._fresh("kestrel")
+	t2.t2 = true
+	t2.tech_upgraded = true
+	t2.copies = 1
+	t2.break_type = "T2"
+	t2.elite = true
+	game._hand.append(t2)
+	game._refresh_all()
+	await _wait(0.12)
+	var cards: Array = game.hand_cards()
+	var t2_idx: int = cards.find_custom(func(c): return is_same(c, t2))
+	var before: int = int(game._free_rerolls)
+	game.play_hand_card(t2_idx)
+	await _wait(0.3)
+	var after_t2: int = int(game._free_rerolls)
+	_ok(after_t2 - before == 2, "直接打出蝎尾怪（T2）触发入场：免费刷新 +2")
+	var base: Dictionary = game._match._fresh("kestrel")
+	game._hand.append(base)
+	game._refresh_all()
+	await _wait(0.12)
+	cards = game.hand_cards()
+	var base_idx: int = cards.find_custom(func(c): return is_same(c, base))
+	game.play_hand_card(base_idx)
+	await _wait(0.3)
+	_ok(int(game._free_rerolls) - after_t2 == 1, "蝎尾怪站场后再打茶隼级合流，补发 1 次免费刷新")
+
+
+## ── 其他T2船打普通型：入场 / 阵营监听 / 合流关键词在合流时都要触发 ─────────
+func _step_t2_keyword_rules() -> void:
+	print("[t2kw] 已升级舰船再打普通型：其他入场 / 矮脚鸡·启示 / 合流关键词")
+	const MS = preload("res://scripts/starchess/sc_match_systems.gd")
+	const KW = preload("res://scripts/starchess/sc_keyword_engine.gd")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+
+	# 刽子手（入场：自身及艾玛皇权+3）普通型合流进 T2
+	var ms = MS.new()
+	var s: Dictionary = ms.new_seat(0, "")
+	s.round = 1
+	var ex: Dictionary = ms._fresh("executioner")
+	ex.cell = Vector2i(9, 5)
+	ex.level = 10
+	ex.t2 = true
+	ex.tech_upgraded = true
+	ex.copies = 1
+	ex._entry_settled = true
+	s.units.append(ex)
+	var ex_in: Dictionary = ms._fresh("executioner")
+	s.hand.append(ex_in)
+	ms.deploy_from_hand(s, 0, Vector2i(9, 6), rng)
+	var ex_mid := int(ex.level)
+	KW.on_merge(s, 0, rng, ex_in)
+	_ok(int(ex.level) - ex_mid == 3 and int(s.amarr_royalty) == 3,
+			"刽子手普通型合流入T2：入场仍给自身+3级与皇权+3")
+
+	# 矮脚鸡 T2 在场：打出普通加达里牌合流入已有 T2，仍触发「加达里」等级监听
+	var ms2 = MS.new()
+	var s2: Dictionary = ms2.new_seat(0, "")
+	s2.round = 1
+	var b: Dictionary = ms2._fresh("bantam")
+	b.cell = Vector2i(9, 0)
+	b.t2 = true
+	b.tech_upgraded = true
+	b.copies = 1
+	b._entry_settled = true
+	s2.units.append(b)
+	var kt: Dictionary = ms2._fresh("kestrel")
+	kt.cell = Vector2i(9, 5)
+	kt.t2 = true
+	kt.tech_upgraded = true
+	kt.copies = 1
+	kt._entry_settled = true
+	s2.units.append(kt)
+	for nm in ["condor", "corax", "moa", "raven"]:
+		var x: Dictionary = ms2._fresh(nm)
+		x.cell = Vector2i(9, 1 + s2.units.size())
+		s2.units.append(x)
+	var kin: Dictionary = ms2._fresh("kestrel")
+	s2.hand.append(kin)
+	ms2.deploy_from_hand(s2, 0, Vector2i(9, 6), rng)
+	var before: Array = []
+	for u in s2.units:
+		before.append(int(u.get("level", 1)))
+	KW.on_merge(s2, 1, rng, kin)
+	var boosted := 0
+	var wrong := 0
+	for i in s2.units.size():
+		var diff := int(s2.units[i].get("level", 1)) - int(before[i])
+		if diff == 2: boosted += 1
+		elif diff != 0: wrong += 1
+	_ok(boosted == 3 and wrong == 0 and int(s2.free_rerolls) == 1,
+			"矮脚鸡T2监听：合流打出加达里牌仍令最低3艘+2（%d/3），同时茶隼入场+1刷新" % boosted)
+
+	# 启示级 T2 在场：打出普通艾玛牌合流仍触发皇权+6
+	var ms3 = MS.new()
+	var s3: Dictionary = ms3.new_seat(0, "")
+	s3.round = 1
+	var om: Dictionary = ms3._fresh("omen")
+	om.cell = Vector2i(9, 0)
+	om.t2 = true
+	om.tech_upgraded = true
+	om.copies = 1
+	om._entry_settled = true
+	s3.units.append(om)
+	var et: Dictionary = ms3._fresh("executioner")
+	et.cell = Vector2i(9, 5)
+	et.t2 = true
+	et.tech_upgraded = true
+	et.copies = 1
+	et._entry_settled = true
+	s3.units.append(et)
+	var ain: Dictionary = ms3._fresh("maller")
+	s3.hand.append(ain)
+	var roy0 := int(s3.amarr_royalty)
+	ms3.deploy_from_hand(s3, 0, Vector2i(9, 6), rng)
+	KW.on_merge(s3, 1, rng, ain)
+	_ok(int(s3.amarr_royalty) - roy0 == 6, "启示级T2监听：合流打出艾玛牌仍令皇权+6")
+
+	# 因卡萨斯「合流」关键词仍在合流时触发（合流的那艘额外+1级）
+	var ms4 = MS.new()
+	var s4: Dictionary = ms4.new_seat(0, "")
+	s4.round = 1
+	var inc4: Dictionary = ms4._fresh("incursus")
+	inc4.cell = Vector2i(9, 0)
+	s4.units.append(inc4)
+	var kt4: Dictionary = ms4._fresh("kestrel")
+	kt4.cell = Vector2i(9, 5)
+	kt4.copies = 1
+	kt4._entry_settled = true
+	s4.units.append(kt4)
+	var kin4: Dictionary = ms4._fresh("kestrel")
+	s4.hand.append(kin4)
+	ms4.deploy_from_hand(s4, 0, Vector2i(9, 6), rng)
+	var kv_mid := int(kt4.get("level", 1))
+	KW.on_merge(s4, 1, rng, kin4)
+	_ok(int(kt4.get("level", 1)) - kv_mid == 1 and int(s4.free_rerolls) == 1,
+			"因卡萨斯合流关键词仍生效（合流舰额外+1级），茶隼入场也生效")
 
 
 ## ── 未上场 AI 互战：不再只有玩家单方面掉血 ──────────────────────────────

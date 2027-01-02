@@ -23,6 +23,7 @@ const PRINT_COUNTS := {1:14, 2:12, 3:10, 4:8, 5:6}
 const SUPPORT_QUALITY := {2:1, 3:1, 4:2, 5:3, 6:3}
 const EQUIP_CAP := 3
 const CORE_IDS := ["core","core_adv","broken_core"]
+const COPY_CARD_ID := "copy_ship"
 const HIVE_COMMANDER := "cm_my1952uz0k3h"
 const HIVE_SALE_REASON := "母巢不可出售"
 # Commander-only fittings are valid inventory, outside the random gear pool.
@@ -879,6 +880,8 @@ func _token(s: Dictionary, id: String, data := {}) -> void:
 		token.choice_rule = {"tiers":[mini(5,s.level)],"choices":3}
 	if id in CORE_IDS and not _has(s,"core_legacy"):
 		token.expires = int(s.round) + int(s.get("combat_prepared",false))
+	elif str(token.get("category","")) == "strategy" and not token.has("expires"):
+		token.expires = int(s.round)
 	if id == "target_cell": token.name = "站这别动"
 	var ctx := _support_event(s,"token",{"token":token})
 	if not ctx.get("skip",false): s.get_or_add("tactics",[]).append(ctx.token)
@@ -1051,6 +1054,61 @@ func _give_copy(s: Dictionary, id: String, mirror_copy := false) -> bool:
 	return true
 
 
+## 手动打出一张正常舰船牌时，把手里未复制的【复制】全部变成该舰船的
+## 数据复制形态；打出一张复制舰船牌时，其余复制牌全部回到未复制形态。
+func on_manual_ship_played(s: Dictionary, card: Dictionary, auto_deployed := false) -> void:
+	if auto_deployed or card.is_empty() or not s.has("kit"):
+		return
+	if bool(card.get("_mirror_consumed", false)):
+		return
+	if bool(card.get("_mirror_copy", false)):
+		card["_mirror_consumed"] = true
+		_reset_mirror_cards(s)
+		return
+	if not Tokens.is_copy_candidate(card):
+		return
+	Tokens.remember_ship(s.kit, card, false)
+	_bind_copy_cards(s, str(card.get("id", "")))
+
+
+func _bind_copy_cards(s: Dictionary, ship_id: String) -> void:
+	var tactics: Array = s.get("tactics", [])
+	if tactics.is_empty() or not _cards.has(ship_id):
+		return
+	for i in range(tactics.size() - 1, -1, -1):
+		var token: Dictionary = tactics[i]
+		if str(token.get("id", "")) != COPY_CARD_ID:
+			continue
+		tactics.remove_at(i)
+		var card: Dictionary = _draw_copy(ship_id)
+		card["_mirror_copy"] = true
+		card["_mirror_consumed"] = false
+		var seq: int = int(token.get("_hand_seq", 0))
+		if seq > 0:
+			card["_hand_seq"] = seq
+		s.get_or_add("hand", []).append(card)
+
+
+func _reset_mirror_cards(s: Dictionary) -> void:
+	var hand: Array = s.get("hand", [])
+	var tactics: Array = s.get_or_add("tactics", [])
+	for i in range(hand.size() - 1, -1, -1):
+		var item: Variant = hand[i]
+		if not item is Dictionary:
+			continue
+		var card: Dictionary = item
+		if not bool(card.get("_mirror_copy", false)) or bool(card.get("_mirror_consumed", false)):
+			continue
+		hand.remove_at(i)
+		var backed: int = pool_backed_copies(card)
+		if backed > 0:
+			return_to_pool(str(card.get("id", "")), backed)
+		var token: Dictionary = Tokens.find(COPY_CARD_ID).duplicate(true)
+		if card.has("_hand_seq"):
+			token["_hand_seq"] = card["_hand_seq"]
+		tactics.append(token)
+
+
 
 func deliver_commander_rewards(s: Dictionary) -> void:
 	# The player scene syncs rewards after its indexed merge listeners and
@@ -1144,6 +1202,8 @@ func use_tactic(s: Dictionary, tactic_idx: int, unit_idx: int, rng: RandomNumber
 	# Kit cards share IDs with legacy edict/protocol tokens. Only the kit
 	# dispatcher can validate their charges, cost and protocol branch.
 	if token.has("commander_id"): return _result(false,"请从手牌使用指挥官卡牌")
+	if token.id == COPY_CARD_ID:
+		return _result(false,"先手动打出一张舰船牌，复制牌会自动变形")
 	var units := _board(s)
 	var u: Dictionary = units[unit_idx] if _valid(units,unit_idx) else {}
 	if token.id in ["target_cell","spring","rift"]:
@@ -1216,7 +1276,7 @@ func _apply_tactic_effect(s: Dictionary, token: Dictionary, u: Dictionary, rng: 
 		ok = custom.ok
 	else:
 		match token.id:
-			"small_invest","copy_ship","invest_genius": ok = _commander_copy(s,token.id,rng,u)
+			"small_invest","invest_genius": ok = _commander_copy(s,token.id,rng,u)
 			"accel_upgrade","ship_upgrade","ship_upgrade_adv","core","core_adv": _gain_level(s,u,e.level,rng)
 			"uprising": _gain_level(s,u,2,rng)
 			"clone_time": ok = not u.get("summon",false) and u.tier in e.tiers and _give_copy(s,u.id)
@@ -1354,7 +1414,7 @@ func _finish_promotion(s: Dictionary, u: Dictionary, staged: Array) -> bool:
 
 func on_ship_played(s: Dictionary, u: Dictionary, rng: RandomNumberGenerator, auto_deployed := false) -> void:
 	if u.get("_entry_settled",false): return
-	if s.has("kit"): Tokens.remember_ship(s.kit, u, auto_deployed)
+	if s.has("kit"): on_manual_ship_played(s, u, auto_deployed)
 	SUPPORT_FX.on_ship_deployed(self,s.seat,u,{"seat":s,"rng":rng})
 
 
@@ -1475,12 +1535,14 @@ func deploy_from_hand(s: Dictionary, idx: int, cell: Vector2i, rng: RandomNumber
 		if dst.id != u.id or dst.get("summon",false): continue
 		if not merge_units(s,dst,u,rng,true): return false
 		s.hand.remove_at(idx)
+		on_manual_ship_played(s, u, false)
 		if not defer_return: finish_t2_return(s)
 		return true
 	if units.size() >= board_capacity(s) or units.any(func(a): return _cell(a)==cell): return false
 	s.hand.remove_at(idx)
 	u.cell = cell
 	units.append(u)
+	on_manual_ship_played(s, u, false)
 	_settle_deployment(s,u,rng)
 	return true
 

@@ -1134,7 +1134,7 @@ func _begin_commander_round(s: Dictionary) -> void:
 		CMDS_KITS.sync_hand(s.kit, s.tactics, true)
 	if s.seat > 0 and s.kit.id in [CMDS_KITS.MERCHANT, CMDS_KITS.MIMIC]:
 		for i in range(s.tactics.size()-1, -1, -1):
-			if s.tactics[i].id in ["small_invest","copy_ship","invest_genius"]:
+			if s.tactics[i].id in ["small_invest","invest_genius"]:
 				_match.use_tactic(s, i, -1, _rng)
 		CMDS_KITS.sync_fleet(s.kit, s.units)
 		if s.kit.cards > 0 and CMDS_KITS.play_secret(s.kit, s.units):
@@ -2210,8 +2210,7 @@ func _on_deploy(idx: int, cell := Vector2i(-1, -1)) -> void:
 		var visual_idx := _ref_index(hand_cards(), card)
 		_hand.remove_at(idx)
 		_lock_r1_commander()
-		if s.kit.id == CMDS_KITS.MIMIC:
-			MATCH_SYSTEMS.Tokens.remember_ship(s.kit, card, false)
+		_match.on_manual_ship_played(s, card, false)
 		_merge(s, i, card, _rng)
 		# Resolve indexed merge cues against the old fleet before its slots shift.
 		if _match.finish_t2_return(s):
@@ -2241,8 +2240,7 @@ func _on_deploy(idx: int, cell := Vector2i(-1, -1)) -> void:
 	_units.append(card)
 	_hand.remove_at(idx)
 	_lock_r1_commander()
-	if s.kit.id == CMDS_KITS.MIMIC:
-		MATCH_SYSTEMS.Tokens.remember_ship(s.kit, card, false)
+	_match.on_manual_ship_played(s, card, false)
 	EveUiAudio.play("fleet.deploy")
 	_field.stage()
 	_field.surge(card, card.level)

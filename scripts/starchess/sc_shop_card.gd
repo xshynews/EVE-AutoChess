@@ -204,6 +204,8 @@ var _frost := 0.
 var _frost_delay := 0.
 var _scan := 1.
 var _burst := 1.
+var _glitch_active := false
+var _glitch_t := 0.
 var _boot := 1.:
 	set(value):
 		var reveal_changed: bool = (_boot >= 1.) != (value >= 1.)
@@ -679,12 +681,13 @@ func _process(delta: float) -> void:
 	var zoom_target := 1. if (_hovered or lift > .5) else 0.
 	var holo_fx := _boot < 1. or _boot_delay > 0. or _trace < 1. or _hover_zoom != zoom_target or _req_arriving
 	var shop_fx := is_visible_in_tree() and (_credit_age < 1. or _frost != float(_locked))
+	var glitch_fx := _glitch_active and is_visible_in_tree() and _dissolve < .5 and _shutdown < .5
 	if moving:
 		_advance_fan(delta)
 	if _dragging or _carry > 0.:
 		_advance_drag(delta)
 	elif not moving and not shop_fx and not holo_fx and _scan >= 1. and _burst >= 1. and _reject_age >= 1. \
-			and _pointer == aim and _pressure == pressing:
+			and _pointer == aim and _pressure == pressing and not glitch_fx:
 		return
 	_pointer = _pointer.lerp(aim, 1. - exp(-23. * delta))
 	if _pointer.distance_squared_to(aim) < .000004:
@@ -714,6 +717,8 @@ func _process(delta: float) -> void:
 			_frost = move_toward(_frost, float(_locked), delta / (.43 if _locked else .29))
 	_scan = minf(1., _scan + delta / _scan_duration())
 	_burst = minf(1., _burst+delta/.57)
+	if glitch_fx:
+		_glitch_t += delta
 	queue_redraw()
 
 
@@ -843,6 +848,10 @@ static func _card_kind(data: Dictionary) -> String:
 	return str(data.get("card_kind", "ship"))
 
 
+static func _mirror_glitch_active(data: Dictionary) -> bool:
+	return bool(data.get("_mirror_copy", false)) and not bool(data.get("_mirror_consumed", false))
+
+
 static func _split_aux_desc(raw: String) -> Array[String]:
 	var clean := raw.replace("\n", " ").strip_edges()
 	if clean.is_empty():
@@ -877,6 +886,7 @@ func configure(data: Dictionary, energy: int, matching: bool, in_stock: bool = t
 		_credit_age = 0.
 	ship = data
 	var kind := _card_kind(data)
+	_glitch_active = kind == "ship" and _mirror_glitch_active(data)
 	sold_out = kind == "ship" and not in_hand and not auction and not in_stock
 	sync_offer_input()
 	if kind != "ship":
@@ -895,6 +905,8 @@ func configure(data: Dictionary, energy: int, matching: bool, in_stock: bool = t
 			_seal = "%d费" % _effective_level
 			_lines = _split_aux_desc(str(data.get("desc", HARDWARE.short_tactic_tag(data))))
 			var hint := "拖至我方舰船施放" if str(data.get("target_mode", "none")) == "ally_ship" else "拖入战场或点击立即生效"
+			if str(data.get("id", "")) == "copy_ship":
+				hint = "等待手动打出一张舰船牌，自动变为其复制形态"
 			if data.get("id") == "protocol" and data.has("commander_id"):
 				hint = "打出后选择一项协议，取消保留此牌"
 			if cat == "effect" or data.get("is_effect_card", false):
@@ -975,6 +987,8 @@ func configure(data: Dictionary, energy: int, matching: bool, in_stock: bool = t
 	elif not auction:
 		accessibility_description = "已售罄" if sold_out else ("购买    %d 能量" % cost if affordable else "能量不足")
 		tooltip_text += "\n" + accessibility_description
+	if _glitch_active:
+		tooltip_text += "\n数据复制形态：打出后本牌消耗，所有复制牌回到未复制形态"
 	accessibility_name = "%s %s  Lv.%d  %s  %s" % [_designation, _seal, _effective_level, _tag, "，".join(_lines)]
 	# The deck suppresses the viewport tooltip in favor of the dossier. Keep
 	# the complete text accessible to readers of a live, interactive slot.
@@ -1446,8 +1460,69 @@ func _draw_ink() -> void:
 		_fading_brackets(card_rect.grow(lerpf(3., 0., frost_k)), Color(0.46, 0.68, 0.84), .68 * frost_k, 10., 1.0)
 	if _dissolve > .01 and _dissolve < .98:
 		_draw_deconstruct_vectors(card_rect, tick_col, scan_hi)
+	if _glitch_active and _dissolve < .5 and _shutdown < .5 and not strip:
+		_draw_mirror_glitch(card_rect, vis_alpha)
 	if not auction and _celebrating and _burst < 1.:
 		_promotion_latch()
+
+
+## 威洛普复制舰船牌的“数据故障”边框：青/品红错位角标 + 边缘撕裂条，
+## 只画在卡框与边沿，不遮挡船名与效果文字。
+func _draw_mirror_glitch(card_rect: Rect2, alpha: float) -> void:
+	var seed_f := float(hash(str(ship.get("id", ""))) % 9973)
+	var t := _glitch_t
+	var tick := int(t * 11.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(seed_f) * 131 + tick * 7919
+	var flick := .82 + .18 * sin(t * 9.0 + seed_f * .17)
+	var a := clampf(alpha * flick, 0., 1.)
+	if a <= .01:
+		return
+	var cyan := Color(.22, 1.0, .94, .82 * a)
+	var magenta := Color(1.0, .22, .72, .78 * a)
+	var ice := Color(.82, .97, 1.0, .62 * a)
+	var warm := Color(1.0, .72, .24, .66 * a)
+	var rect := card_rect.grow(3.0)
+	_glitch_corners(rect, cyan, Vector2(-1.8, -.7), 12.0, 1.35)
+	_glitch_corners(rect, magenta, Vector2(1.8, .7), 12.0, 1.35)
+	_glitch_corners(rect, ice, Vector2.ZERO, 9.0, 1.0)
+	# Faint chromatic split outline around the whole card (the eye reads it as a broken frame).
+	_ink.draw_rect(Rect2(rect.position + Vector2(-1.7, 0.), rect.size), Color(cyan.r, cyan.g, cyan.b, .34 * a), false, 1.0)
+	_ink.draw_rect(Rect2(rect.position + Vector2(1.7, 0.), rect.size), Color(magenta.r, magenta.g, magenta.b, .32 * a), false, 1.0)
+	# Offset edge slices kept on the outer margins so the card text stays readable.
+	for i in 8:
+		var col: Color = cyan if i % 4 == 0 else (magenta if i % 4 == 1 else (ice if i % 4 == 2 else warm))
+		var edge: int = rng.randi_range(0, 3)
+		var length: float = rng.randf_range(10.0, 34.0)
+		var thick: float = rng.randf_range(1.0, 2.4)
+		var span: float = (rect.size.x if edge < 2 else rect.size.y) - 28.0
+		var along: float = rng.randf_range(0.0, maxf(1.0, span))
+		if edge == 0:
+			_ink.draw_rect(Rect2(rect.position.x + along, rect.position.y + rng.randf_range(-1.5, 1.0), length, thick), col, true)
+		elif edge == 1:
+			_ink.draw_rect(Rect2(rect.position.x + along, rect.end.y + rng.randf_range(-1.0, 1.5), length, thick), col, true)
+		elif edge == 2:
+			_ink.draw_rect(Rect2(rect.position.x + rng.randf_range(-1.5, 1.0), rect.position.y + along, thick, length), col, true)
+		else:
+			_ink.draw_rect(Rect2(rect.end.x + rng.randf_range(-1.0, 1.5), rect.position.y + along, thick, length), col, true)
+	for corner in [Vector2(rect.position.x - 2.0, rect.position.y + 18.0), Vector2(rect.end.x - 5.0, rect.position.y + 22.0),
+			Vector2(rect.position.x + 16.0, rect.end.y - 3.0), Vector2(rect.end.x - 26.0, rect.end.y - 3.0)]:
+		_ink.draw_rect(Rect2(corner.x, corner.y, rng.randf_range(5.0, 11.0), 1.4), warm if rng.randf() < .35 else cyan, true)
+		_ink.draw_rect(Rect2(corner.x + rng.randf_range(-2.0, 2.0), corner.y + 2.0, rng.randf_range(3.0, 7.0), 1.0), magenta, true)
+
+
+func _glitch_corners(rect: Rect2, col: Color, off: Vector2, arm: float, width: float) -> void:
+	var x0 := rect.position.x + off.x
+	var y0 := rect.position.y + off.y
+	var x1 := rect.end.x + off.x
+	var y1 := rect.end.y + off.y
+	for seg: Array in [
+		[Vector2(x0, y0 + arm), Vector2(x0, y0), Vector2(x0 + arm, y0)],
+		[Vector2(x1 - arm, y0), Vector2(x1, y0), Vector2(x1, y0 + arm)],
+		[Vector2(x0, y1 - arm), Vector2(x0, y1), Vector2(x0 + arm, y1)],
+		[Vector2(x1 - arm, y1), Vector2(x1, y1), Vector2(x1, y1 - arm)],
+	]:
+		_ink.draw_polyline(PackedVector2Array(seg), col, width, false)
 
 
 # Delicate 1px non-glowing translucent optical corner ticks (ZERO outer echo ring, ZERO glowing corner dots).

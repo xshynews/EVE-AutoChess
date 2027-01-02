@@ -806,7 +806,7 @@ static func _tac_order(card: Dictionary, s: Dictionary = {}) -> int:
 	if (kind == "desperation" or card.id == "fx_mxsi1mjqxzxa") and s.get("hp", 60) > 15: return -1
 	if kind == "free_track": return 0
 	match card.id:
-		"liquidate", "scrap_lowest", "cash_out", "rift": return -1
+		"liquidate", "scrap_lowest", "cash_out", "rift", "copy_ship": return -1
 		"deploy_missing", "warp", "entry_cache": return 0
 		"voucher", "five_ships", "equip_box", "discover", "exchange", "treasure_box", \
 				"auction_replay", "headhunter", "random_acquisition", "travel_pair", "bank_ships", \

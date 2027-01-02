@@ -280,6 +280,11 @@ static func grant_tactic(state: Dictionary, id: String, source := -1) -> bool:
 	_ensure(state)
 	var card := make_tactic(id)
 	if card.is_empty(): return false
+	var rd: int = maxi(1, int(state.get("round", state.get("started_round", 1))))
+	if str(card.get("category", "")) == "strategy":
+		card["expires"] = rd
+	elif str(card.get("category", "")) == "core":
+		card["expires"] = rd + int(state.get("combat_prepared", false))
 	state.tactics.append(card)
 	_event(state, "tactic_grant", source, card.name, [], 0, false, {"tactic_id":id})
 	return true
@@ -399,19 +404,21 @@ static func _publish_keyword(state: Dictionary, i: int, tag: String, targets: Ar
 
 
 ## 谋断 and 神授皇权 replay an entry, never the surrounding faction play.
-static func replay_entry(state: Dictionary, unit_idx: int, rng: RandomNumberGenerator = null) -> void:
+static func replay_entry(state: Dictionary, unit_idx: int, rng: RandomNumberGenerator = null,
+		source: Dictionary = {}) -> void:
 	_ensure(state)
 	if not _valid(state, unit_idx): return
 	var u: Dictionary = state.units[unit_idx]
-	if not _entry(u): return
+	var face: Dictionary = source if not source.is_empty() else u
+	if not _entry(face): return
 	# Explicit replays also reach support listeners, without reopening faction play.
 	var settled := bool(u.get("_entry_settled", false))
 	if settled: u.erase("_entry_settled")
 	rng = _rng(state, rng)
-	var rank := _rank(u)
+	var rank := _rank(face)
 	var targets := []
 	var gain := 0
-	match _id(u):
+	match _id(face):
 		"kestrel":
 			state.free_rerolls += rank
 		"corax", "caracal":
@@ -459,11 +466,18 @@ static func on_deploy(state: Dictionary, unit_idx: int, rng: RandomNumberGenerat
 	if not _valid(state, unit_idx) or not is_same(state.units[unit_idx], u): return
 	u["_entry_settled"] = true
 	# Faction play applies even if the played hull didn't have an entry keyword.
+	_faction_play(state, u, unit_idx)
+
+
+## 当你打出一张【加达里】/【艾玛】舰船牌时，场上的矮脚鸡/启示级监听。
+## skipped_idx: normal self-deploy skips the just-deployed hull; a merge
+## target stays on board and must still listen to the incoming card.
+static func _faction_play(state: Dictionary, played: Dictionary, skipped_idx: int = -1) -> void:
 	for i in state.units.size():
-		if i == unit_idx: continue
+		if i == skipped_idx: continue
 		var listener: Dictionary = state.units[i]
 		var n := _rank(listener)
-		if _id(listener) == "bantam" and _faction(u) == "加达里":
+		if _id(listener) == "bantam" and _faction(played) == "加达里":
 			var low := _indices(state, "加达里", i)
 			low.sort_custom(func(a, b):
 				var diff := _level(state.units[a]) - _level(state.units[b])
@@ -471,7 +485,7 @@ static func on_deploy(state: Dictionary, unit_idx: int, rng: RandomNumberGenerat
 			low.resize(mini(3, low.size()))
 			_levels(state, low, n)
 			_event(state, "keyword", i, "加达里", low, n)
-		elif _id(listener) == "omen" and _faction(u) == "艾玛":
+		elif _id(listener) == "omen" and _faction(played) == "艾玛":
 			_event(state, "keyword", i, "艾玛", [], 3 * n)
 			add_amarr_royalty(state, 3 * n, i)
 
@@ -509,6 +523,14 @@ static func on_merge(state: Dictionary, merged_unit_idx: int, rng: RandomNumberG
 					_event(state, "resonance", i, "合流", [merged_unit_idx])
 					grant_tactic(state, STRATEGIES[rng.randi_range(0, 3)] + suffix, i)
 	# Finish indexed listeners before a standalone breakthrough moves the hull.
+	# A card played into an existing same-name ship merges, but the played
+	# card's own 【入场】 and faction listeners still have to fire
+	# (e.g. Kestrel into a T2 Manticore, or any Caladari card into a Bantam).
+	if not incoming.is_empty() and not bool(incoming.get("_entry_settled", false)):
+		if _entry(incoming):
+			replay_entry(state, merged_unit_idx, rng, incoming)
+		_faction_play(state, incoming, -1)
+		incoming["_entry_settled"] = true
 	if promotion != null: promotion.finish_t2_return(state)
 
 

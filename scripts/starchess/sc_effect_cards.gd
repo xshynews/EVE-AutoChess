@@ -83,6 +83,8 @@ static func grant_to(sys, s: Dictionary, card_id: String, rng: RandomNumberGener
 	var tok := make_token(sys, card_id, rng, s)
 	if tok.is_empty():
 		return {}
+	if str(tok.get("desc", "")).contains("【瞬消】") and not tok.has("expires"):
+		tok["expires"] = maxi(1, int(s.get("round", 1)))
 	s.get_or_add("tactics", []).append(tok)
 	return tok
 

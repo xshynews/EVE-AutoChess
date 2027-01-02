@@ -5,7 +5,7 @@ extends RefCounted
 const CARDS := {
 	"copy_fleet": {"id":"copy_fleet", "name":"舰体镜像", "category":"support_token", "subclass":"经济", "target_mode":"none", "cost":0, "desc":"在场舰船各复制一张到手牌。", "effect":{"kind":"copy_fleet"}},
 	"small_invest": {"id": "small_invest", "name": "小额投资", "category": "support_token", "commander_tag":"专属", "unsellable":true, "subclass": "经济", "target_mode": "none", "cost": 0, "desc": "随机复制一艘在场舰船到手牌。", "effect": {"kind": "commander_copy"}},
-	"copy_ship": {"id": "copy_ship", "name": "复制", "category": "support_token", "commander_tag":"专属", "unsellable":true, "subclass": "经济", "target_mode": "none", "cost": 0, "desc": "复制上次手动打出的非镜像舰船。将复制出的舰船打出后回到待复制状态；连续打出多艘时复制最后打出的那艘。没有记录时无法使用。", "effect": {"kind": "commander_copy"}},
+	"copy_ship": {"id": "copy_ship", "name": "复制", "category": "support_token", "commander_tag":"专属", "unsellable":true, "subclass": "经济", "target_mode": "none", "cost": 0, "desc": "未复制：手动打出一张舰船牌后，变为该舰船的【瞬消】复制形态。已复制：保持该形态直到被打出；打出一张后所有复制牌回到未复制形态。", "effect": {"kind": "commander_copy"}},
 	"invest_genius": {"id": "invest_genius", "name": "投资天才", "category": "support_token", "commander_tag":"专属", "unsellable":true, "subclass": "经济", "target_mode": "ally_ship", "cost": 0, "desc": "指定一艘在场友舰，获得 4 张同名牌。", "effect": {"kind": "commander_copy"}},
 	"core": {"id":"core", "name":"核心", "category":"core", "subclass":"增益", "target_mode":"ally_ship", "cost":0, "desc":"指定一艘己方舰船等级+1，触发核心与谐波效果。", "effect":{"kind":"level", "level":1, "listeners":["core","谐波"]}},
 	"core_adv": {"id":"core_adv", "name":"高级核心", "category":"core", "subclass":"增益", "target_mode":"ally_ship", "cost":0, "desc":"指定一艘己方舰船等级+4，触发核心与谐波效果。", "effect":{"kind":"level", "level":4, "listeners":["core","谐波"]}},
@@ -36,15 +36,12 @@ static func is_copy_candidate(card: Dictionary) -> bool:
 
 
 ## Record the incoming card, including the spent source of a board merge.
-## A copy_ship print retains _mirror_copy through deployment and recall.
+## A copied ship keeps _mirror_copy through deployment and recall. Its
+## consumption/reset is handled by MatchSystems once the card is actually played.
 static func remember_ship(kit: Dictionary, card: Dictionary, auto_deployed: bool = false) -> void:
 	if auto_deployed or not is_copy_candidate(card):
 		return
-	if card.get("_mirror_copy", false):
-		# 复制出的舰船打出后清空记录，回到「待复制」状态；撤回重打不重复清空后续记录。
-		if not card.get("_mirror_consumed", false):
-			kit.last_ship = ""
-			card["_mirror_consumed"] = true
+	if card.get("_mirror_copy", false) or card.get("_mirror_consumed", false):
 		return
 	kit.last_ship = card.id
 

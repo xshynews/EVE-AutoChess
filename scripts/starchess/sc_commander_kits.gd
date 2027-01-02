@@ -42,7 +42,7 @@ const KITS := {
 		"secret":{"name":"回报丰厚", "card_id":"big_invest", "card_name":"大额投资", "desc":"每使用 6 张小额投资，获得一张大额投资。"},
 		"exclusive":{"name":"富甲天下", "desc":"科技升级时获得【投资天才】，指定一艘在场友舰，获得 4 张同名牌。"}},
 	MIMIC:{
-		"skill":{"name":"复制手操", "card_id":"manual_copy", "desc":"获得【复制】（消耗 1 星币起，每施放 4 次消耗 +1），复制上次手动打出的非镜像舰船；复制出的舰船打出后回到待复制状态。"},
+		"skill":{"name":"复制手操", "card_id":"manual_copy", "desc":"消耗 1 星币起（每施放 4 次消耗 +1），获得 1 张【复制】。之后手动打出一张舰船牌时，所有未复制的【复制】变为该舰船的【瞬消】复制形态；复制牌可在手牌直接打出，打出一张后所有复制牌回到未复制形态。"},
 		"secret":{"name":"复制专家", "card_id":"batch_copy", "card_name":"批量复制", "desc":"每使用 4 张复制，获得一张批量复制。"},
 		"exclusive":{"name":"远程复制", "desc":"每回合首次购买加速轨道舰船时额外获得一张同名牌。"}},
 	MOTHERHIVE:{
@@ -257,7 +257,7 @@ static func _ready_to_cast(s: Dictionary, units: Array) -> bool:
 	if s.id == MOTHERHIVE:
 		return units.any(SYSTEMS.is_motherhive)
 	if s.id == MIMIC:
-		return not TACTICS.mirror_target(s).is_empty()
+		return true
 	return s.id == MERCHANT or not units.is_empty()
 
 
@@ -335,7 +335,7 @@ static func _active_text(s: Dictionary) -> String:
 		MOTHERHIVE: return "本场开战时，已上阵母巢前移至友舰前方。"
 		EMPRESS: return "随机友舰永久 +%d 级，每次封爵后下次多升 1 级。" % (2 + int(s.promotions))
 		MERCHANT: return "投资进度 +1（%d/4），满 4 获得【小额投资】。" % int(s.investment)
-		MIMIC: return "获得一张【复制】（消耗%d星币），复制上次打出的舰船；复制船打出后回到待复制。" % active_cost(s)
+		MIMIC: return "消耗%d星币获得一张【复制】；之后手动打出一张舰船牌，复制牌变为其【瞬消】复制形态。" % active_cost(s)
 	return ""
 
 

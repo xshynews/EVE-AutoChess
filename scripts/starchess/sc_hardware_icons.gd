@@ -158,7 +158,7 @@ const _TACTICS: Dictionary[String, Array] = {
 	"warp": ["tac_warp_drop", "前排空投护卫舰"],
 	"protocol": ["tac_cap_flux", "选择母巢协议"],
 	"small_invest": ["tac_core_std", "随机复制1艘"],
-	"copy_ship": ["tac_warp_drop", "复制上次出舰"],
+	"copy_ship": ["tac_warp_drop", "复制舰船·瞬消形态"],
 	"invest_genius": ["tac_core_adv", "指定友舰×4"],
 	"big_invest": ["tac_fleet_select", "未升级舰至多3艘"],
 	"batch_copy": ["mod_ballistic_computer", "复制至多4种舰船"],
