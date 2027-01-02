@@ -43,10 +43,15 @@ func _boot() -> Node:
 	var s: Node = BATTLE_SCENE.instantiate()
 	add_child(s)
 	await get_tree().create_timer(0.6).timeout
+	if s.get("_online_client") != null:
+		s._online_client.stop()
+	s._online_exiting = false
 	return s
 
 
 func _ready() -> void:
+	# 纯离线合成状态测试：禁止测试期客户端去连正式服/因 dummy token 触发自动退房
+	OS.set_environment("STAR_CHESS_API_BASE", "http://127.0.0.1:1/design/api/game")
 	CONTEXT.reset()
 	CONTEXT.online_mode = true
 	CONTEXT.online_role = "host"
