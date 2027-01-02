@@ -27,6 +27,7 @@ const COMMAND_PROBE := preload("res://scripts/starchess/sc_command_probe.gd")
 const AUDIO_DIRECTOR := preload("res://scripts/starchess/sc_audio_director.gd")
 const TELEMETRY := preload("res://scripts/starchess/sc_round_telemetry_ui.gd")
 const AI_STRATEGIST := preload("res://scripts/starchess/sc_ai_strategist.gd")
+const AI_DUEL := preload("res://scripts/starchess/sc_ai_duel.gd")
 const OVER := preload("res://scripts/starchess/sc_over.gd")
 const ADAPTER := preload("res://scripts/starchess/sc_ship_adapter.gd")
 const MATCH_SYSTEMS := preload("res://scripts/starchess/sc_match_systems.gd")
@@ -275,6 +276,7 @@ var _desk: DESK
 var _last_auction := 0
 var _auction_income_for_round := -1
 var _ai_auction_income_for_round := -1
+var _idle_ai_settled_round := 0
 var _in_standalone_auction := false
 var _auction_stage := 1
 var _auction_prize_ship := false
@@ -2363,6 +2365,52 @@ func shop_tier(seat: int) -> int:
 	return _level if seat == 0 else _opponent_levels[seat]
 
 
+## 让本回合没和玩家交手的 AI 两两对打，并套用同样的回合末/伤害/淘汰流程。
+func _settle_idle_ai_battles() -> void:
+	if _online_active or _life[0] <= 0 or _idle_ai_settled_round == _round:
+		return
+	_idle_ai_settled_round = _round
+	var idle: Array[int] = []
+	for i in range(1, _life.size()):
+		if i != opponent and _life[i] > 0:
+			idle.append(i)
+	if idle.size() < 2:
+		return
+	var shift: int = (_round - 1) % idle.size()
+	var order: Array[int] = []
+	for i in idle.size():
+		order.append(idle[(i + shift) % idle.size()])
+	for i in range(0, order.size() - 1, 2):
+		_settle_idle_ai_pair(order[i], order[i + 1])
+
+
+func _settle_idle_ai_pair(a_idx: int, b_idx: int) -> void:
+	var a := _seats[a_idx]
+	var b := _seats[b_idx]
+	a.hp = _life[a_idx]
+	b.hp = _life[b_idx]
+	var duel: Dictionary = AI_DUEL.duel(a, b, _round, CONTEXT.seed_value)
+	var winner_idx: int = int(duel.winner_seat)
+	var loser_idx: int = int(duel.loser_seat)
+	var winner := _seats[winner_idx]
+	var loser := _seats[loser_idx]
+	var raw: int = _match.defeat_damage(_round, int(duel.survivors))
+	var taken: int = _match.commander_damage(loser, raw)
+	var applied: int = mini(int(loser.hp), taken)
+	winner.damage_dealt = applied
+	winner.damage_taken = 0
+	loser.damage_dealt = 0
+	loser.damage_taken = applied
+	_match.on_round_end(winner, true, _rng, false)
+	_match.on_round_end(loser, false, _rng, false)
+	_life[winner_idx] = winner.hp
+	_life[loser_idx] = maxi(0, int(loser.hp) - taken)
+	loser.hp = _life[loser_idx]
+	_opponent_energy[winner_idx] = winner.coins
+	_opponent_energy[loser_idx] = loser.coins
+	if loser.hp <= 0:
+		_eliminate_ai(loser)
+
 func _eliminate_ai(s: Dictionary) -> void:
 	s.hp = 0
 	s.deploy_locked = true
@@ -2942,6 +2990,7 @@ func _advance_round(skipped := false) -> void:
 	if _online_active:
 		_online_after_battle(skipped)
 		return
+	_settle_idle_ai_battles()
 	var finished: bool = _life[0] <= 0 or _life.slice(1).max() <= 0
 	if finished:
 		_match_ended = true

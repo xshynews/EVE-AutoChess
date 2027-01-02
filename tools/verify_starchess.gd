@@ -52,6 +52,7 @@ func _run() -> void:
 	_step_round_timers()
 	_step_aug30_rules()
 	await _step_commanders()
+	await _step_ai_duels()
 	# Release the looping score and persistent UI voices before closing the mixer.
 	if is_instance_valid(_scene):
 		_scene.queue_free()
@@ -962,6 +963,40 @@ func _step_aug30_rules() -> void:
 	_ok(sum14 == 14 and int(d14[5]) == 3 and int(d14[4]) == 3 and int(d14[0]) == 2,
 			"池14币6人：每人保底2，余2补给星币最多的玩家（合计14）")
 
+
+
+## ── 未上场 AI 互战：不再只有玩家单方面掉血 ──────────────────────────────
+func _step_ai_duels() -> void:
+	print("[ai] 未上场 AI 两两结算 / 淘汰")
+	var s := await _load(BATTLE)
+	var idle: Array[int] = []
+	for i in range(1, s._life.size()):
+		if i != int(s.opponent) and int(s._life[i]) > 0:
+			idle.append(i)
+	_ok(idle.size() == 4, "初始 5 个 AI 中 4 个未与玩家交手（实际 %d）" % idle.size())
+	var before: Array = s._life.duplicate()
+	var opp_before: int = int(s._life[s.opponent])
+	s._settle_idle_ai_battles()
+	var dropped: int = 0
+	for i in idle:
+		if int(s._life[i]) < int(before[i]):
+			dropped += 1
+	_ok(dropped == 2, "两个 AI 对局各自造成一次掉血（%d 个 AI 掉血）" % dropped)
+	_ok(int(s._life[0]) == int(before[0]) and int(s._life[s.opponent]) == opp_before,
+			"AI 互战不影响玩家与当前对手血量")
+	var after: Array = s._life.duplicate()
+	s._settle_idle_ai_battles()
+	_ok(s._life == after, "同一回合重复调用不会二次扣血")
+	for i in idle:
+		s._life[i] = 1
+		s._seats[i].hp = 1
+	s._idle_ai_settled_round = 0
+	s._settle_idle_ai_battles()
+	var eliminated: int = 0
+	for i in idle:
+		if int(s._life[i]) <= 0 and bool(s._seats[i].get("eliminated", false)):
+			eliminated += 1
+	_ok(eliminated >= 1, "AI 互战可将低血 AI 淘汰（本次淘汰 %d 个）" % eliminated)
 
 func _step_commanders() -> void:
 	print("[8] 指挥官表：4 条 / 字段齐全 / 不依赖 data/")
