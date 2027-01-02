@@ -1020,7 +1020,7 @@ void fragment() {
 		"raven": "引燃敌舰，造成 {flat}+{shield} 盾伤并等量回盾\n灰烬区每秒灼烧 {burn} 护盾，至自身阵亡\n自身每秒提升 {growth} 盾伤并回盾 {restore}",
 		"rokh": "EMP 导弹轰击密集区，造成 {flat}+{shield} 盾伤\n敌舰回盾降低 {shield_down}，持续 {duration} 秒\n每击回盾 {restore}，{duration} 秒内每秒回复盾伤的 {regen}",
 		"punisher": "向当前方向连续射击 {hits} 次\n每击造成 {flat}+{armor} 甲伤\n技能击杀后，下次施放额外射击 {hits} 次",
-		"inquisitor": "在最远敌舰旁召唤无人机（额外获得全部自身甲伤）\n每击造成其自身 {servant_damage} 甲伤\n满编后攻速 +{speed}，持续 {duration} 秒，不叠加",
+		"inquisitor": "在最远敌舰旁召唤无人机（额外获得全部自身甲伤）\n每击造成 {flat}+其自身 {servant_damage} 甲伤\n满编后攻速 +{speed}，持续 {duration} 秒，不叠加",
 		"maelstrom": "引导 {channel} 秒，每 {interval} 秒随机引爆一艘敌舰\n命中造成 {flat}+{shield} 盾伤\n恢复降低 {recovery_down}，持续 {duration} 秒，不叠加",
 		"incursus": "向最近的敌舰突进 {reach} 格\n对目标造成 {flat}+{armor} 甲伤\n对沿途其他敌舰造成 {secondary} 甲伤",
 		"tristan": "发射一架同级无人机，持续 {duration} 秒\n每架分担自身所受伤害的 {absorb}",

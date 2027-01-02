@@ -2035,6 +2035,7 @@ func _prepare_inquisitor_drone(unit: EveShip) -> void:
 
 func _servant_total_attack(c: Dictionary, unit: EveShip) -> float:
 	# 仆从自身法攻 + 额外获得的米莱狄 100% 法攻（用对甲攻击口径结算）。
+	# 实际每击还会再加规则里的 flat（38 固伤），补足本作更高血量下的伤害。
 	return _power(unit, true) + _power(c.source, true)
 
 
@@ -2080,7 +2081,7 @@ func _wing_tick(c: Dictionary) -> void:
 		drone.next += maxf(.05, drone.unit.weapon_cycle) / (1.+(float(r.speed) if sim.elapsed < drone.boost else 0.))
 		_emit(c,"shot",c.target,{"index":c.shots,"drone":i})
 		c.shots += 1
-		_hit(c,c.target,_servant_total_attack(c,drone.unit)*damage_ratio)
+		_hit(c,c.target,_servant_total_attack(c,drone.unit)*damage_ratio + float(r.get("flat",0.0)))
 
 
 func _evolved_tick(c: Dictionary, amount: float) -> bool:

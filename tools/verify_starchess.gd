@@ -1554,9 +1554,10 @@ func _step_inquisitor_design_rules() -> void:
 	if not wing1.is_empty():
 		var d1: EveShip = wing1[0].unit
 		var dmg1: float = float(c.rule.get("servant_damage", 0.0))
-		var expected1: float = (sim.skills._power(d1, true) + sim.skills._power(owner, true)) * .4
-		_ok(absf(dmg1 - .4) < 0.001 and absf(sim.skills._servant_total_attack(c, d1) * dmg1 - expected1) < 0.01,
-			"检察官级基础每击 = 自身40%法攻（自身法攻 + 100%本体法攻）")
+		var expected1: float = (sim.skills._power(d1, true) + sim.skills._power(owner, true)) * .4 + float(c.rule.get("flat", 0.0))
+		_ok(absf(dmg1 - .4) < 0.001 and absf(float(c.rule.get("flat", 0.0)) - 38.0) < 0.001
+			and absf(sim.skills._servant_total_attack(c, d1) * dmg1 + float(c.rule.get("flat", 0.0)) - expected1) < 0.01,
+			"检察官级基础每击 = 38固伤 + 自身40%法攻（自身法攻 + 100%本体法攻）")
 		_ok(absf(d1.total_max_hp() - float(b.owner_hp0) * HP_RATIO) < 0.02,
 			"检察官级仆从基础生命约为本体 42.1%%（%.1f / %.1f）" % [d1.total_max_hp(), float(b.owner_hp0)])
 	# Lv10：2 架，60% 伤害，攻速按 0.6→1.0 的比例；满编重放 60% 加速 5 秒。
@@ -1570,9 +1571,9 @@ func _step_inquisitor_design_rules() -> void:
 	if wing10.size() == 2:
 		var d10: EveShip = wing10[0].unit
 		var ratio10: float = float(c.rule.get("servant_damage", 0.0))
-		var expected10: float = (sim.skills._power(d10, true) + sim.skills._power(owner, true)) * .6
-		_ok(absf(ratio10 - .6) < 0.001 and absf(sim.skills._servant_total_attack(c, d10) * ratio10 - expected10) < 0.01,
-			"检察官级 Lv10 每击 = 自身60%法攻（去掉旧版固定 30 + 50%）")
+		var expected10: float = (sim.skills._power(d10, true) + sim.skills._power(owner, true)) * .6 + float(c.rule.get("flat", 0.0))
+		_ok(absf(ratio10 - .6) < 0.001 and absf(sim.skills._servant_total_attack(c, d10) * ratio10 + float(c.rule.get("flat", 0.0)) - expected10) < 0.01,
+			"检察官级 Lv10 每击 = 38固伤 + 自身60%法攻")
 		_ok(absf(d10.weapon_cycle - owner.weapon_cycle * .6) < 0.02 and d10.weapon_cycle < owner.weapon_cycle,
 			"检察官级仆从攻速按 0.6→1.0 比例（%.2f 秒/击）" % d10.weapon_cycle)
 		_ok(d10.total_max_hp() < float(b.owner_hp0) * .6,

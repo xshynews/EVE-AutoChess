@@ -103,7 +103,8 @@ const BOOK := {
 	"rokh": {"pick":"cluster", "radius":2, "flat":150, "shield":1.5, "stun":2., "shield_down":.7, "duration":5, "restore":.1, "regen":.2},
 	"typhoon": {"pick":"all", "reach":-1, "flat":50, "shield":.65, "first":807, "interval":178, "flight":59},
 	"punisher": {"flat":25, "armor":.15, "each":true},
-	"inquisitor": {"pick":"far", "reach":-1, "speed":.6, "duration":5, "first":740, "drones":1, "drone_limit":1, "servant_damage":.4},
+	# 固伤：旧版30 × 本作/王者同阶基础生命比(302/240) ≈ 37.75，取整38。
+	"inquisitor": {"pick":"far", "reach":-1, "flat":38, "speed":.6, "duration":5, "first":740, "drones":1, "drone_limit":1, "servant_damage":.4},
 	"maelstrom": {"pick":"random", "reach":-1, "flat":100, "shield":.75, "recovery_down":.5, "duration":6, "channel":8000, "interval":750, "first":750, "flight":310},
 	"incursus": {"pick":"near", "reach":2, "flat":100, "armor":1.5, "secondary":[50,1.], "dash":490, "first":960},
 	"tristan": {"duration":20, "absorb":.05},
