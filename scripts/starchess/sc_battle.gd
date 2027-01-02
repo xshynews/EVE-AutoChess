@@ -1381,7 +1381,7 @@ func _on_royalty_meteor_landed(target_id: int, _amount: int) -> void:
 
 
 func _on_skill_event(event: Dictionary) -> void:
-	if event.kind not in ["start", "begin"]:
+	if event.kind not in ["start", "begin"] or bool(event.get("extend", false)):
 		return
 	var ship: EveShip = _sim._ship_by_id.get(event.source_id)
 	if not ship or not ship.alive:

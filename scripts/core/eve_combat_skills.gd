@@ -898,20 +898,49 @@ func step() -> void:
 			if pace.sc_skill_windup > EPS:
 				continue
 			pace.sc_skill_windup = 0.0
+		if s.ship_key == &"algos":
+			# 一次触发连续发动 cast_count 次独立技能：每次优先派驻给没有无人机的
+			# 最高等级友军；友军均已有无人机时，每次改为延长最早派驻的那一架 5 秒（可累计）。
+			if pace:
+				pace.sc_skill_windup = 0.0
+				if pace.first_skill_at < 0.0: pace.first_skill_at = sim.elapsed
+			var cast_count: int = maxi(1, int(rule.get("cast_count", 1)))
+			var paid := false
+			for _n in cast_count:
+				var free: EveShip = null
+				for t: EveShip in _algos_ranked_allies(s):
+					if Targets.valid(t) and not _algos_has_drone(t):
+						free = t
+						break
+				if free != null:
+					_begin(s, rule, [free], not paid)
+					paid = true
+					if casts.has(s.id): _advance(casts[s.id])
+				else:
+					var earliest := _algos_earliest_drone(s)
+					if earliest.is_empty(): break
+					if not paid:
+						_change_cap(s, -s.skill_cap)
+						paid = true
+					_algos_extend_once(s, rule, earliest.cast, earliest.unit)
+			continue
 		var targets := _select(s, rule)
 		if targets.is_empty():
-			continue
-		# Lv40 阿尔格斯级：友军都已有后勤无人机时，不再叠放新无人机，改为把目标身上的无人机延长 5 秒。
-		if s.ship_key == &"algos" and int(rule.get("drones", 1)) >= 5 \
-				and targets.all(func(t: EveShip) -> bool: return _algos_has_drone(t)):
-			_algos_extend(s, rule, targets)
 			continue
 		if casts.has(s.id) and not stacking:
 			_close(casts[s.id])
 			if pace and (not s.alive or s.skill_disabled()):
 				continue
-		_begin(s, rule, targets)
-		if casts.has(s.id): _advance(casts[s.id])
+		# 一次触发连续释放 cast_count 次独立技能；只有第一次消耗本次电容。
+		var cast_count: int = maxi(1, int(rule.get("cast_count", 1)))
+		var paid := false
+		for _n in cast_count:
+			if _n > 0:
+				targets = _select(s, rule)
+				if targets.is_empty(): break
+			_begin(s, rule, targets, not paid)
+			paid = true
+			if casts.has(s.id): _advance(casts[s.id])
 
 
 func _all_algos_casts() -> Array:
@@ -949,39 +978,47 @@ func _algos_ranked_allies(s: EveShip) -> Array:
 	return list
 
 
-func _algos_targets(s: EveShip, r: Dictionary) -> Array:
-	var slots: int = maxi(1, int(r.get("drones", 1)))
-	var ranked := _algos_ranked_allies(s)
-	# 为没有派驻后勤无人机的等级最高己方舰船派驻；Lv40 一次最多 5 艘。
-	var free: Array = ranked.filter(func(t: EveShip) -> bool: return not _algos_has_drone(t))
-	if not free.is_empty():
-		return free.slice(0, slots)
-	# 友军都已有无人机派驻：Lv40 改为对等级最高的 5 个目标延长无人机持续时间（在 step 中执行延长）。
-	if slots >= 5:
-		return ranked.slice(0, slots)
-	return []
+func _algos_targets(s: EveShip, _r: Dictionary) -> Array:
+	for t: EveShip in _algos_ranked_allies(s):
+		if Targets.valid(t) and not _algos_has_drone(t):
+			return [t]
+	var earliest := _algos_earliest_drone(s)
+	return [earliest.unit] if not earliest.is_empty() else []
 
 
-func _algos_extend(s: EveShip, _r: Dictionary, targets: Array) -> void:
-	var pace := sim.sc_pacing_for(s)
-	if pace:
-		pace.sc_skill_windup = 0.0
-		if pace.first_skill_at < 0.0: pace.first_skill_at = sim.elapsed
-	_serial += 1
-	_change_cap(s, -s.skill_cap)
-	s.skill_casts += 1
-	var ids := {}
-	for t: EveShip in targets: ids[t.id] = true
-	var extended := 0
+## 友军均已有无人机派驻时，找到最早派驻且仍在生效的那一架（返回 cast 与 unit）。
+func _algos_earliest_drone(s: EveShip) -> Dictionary:
+	var best := {}
+	var best_start := INF
+	var best_serial := 2147483647
 	for c: Dictionary in _all_algos_casts():
 		if not _is_cast_live(c): continue
 		for t: EveShip in c.targets:
-			if not Targets.valid(t) or not ids.has(t.id): continue
+			if not Targets.valid(t): continue
 			if (sim.elapsed - float(c.start)) * 1000.0 >= _algos_cast_end(c, t) - EPS: continue
-			_algos_extend_cast(c, t)
-			extended += 1
-	if extended > 0:
-		sim._log(&"skill", "%s · %s" % [s.ship_name, Rules.Catalog.ship_data(String(s.ship_key)).skill_name], s.team)
+			var started := float(c.start)
+			var serial := int(c.get("serial", 0))
+			if started < best_start - EPS or (absf(started - best_start) <= EPS and serial < best_serial):
+				best = {"cast": c, "unit": t}
+				best_start = started
+				best_serial = serial
+			break
+	return best
+
+
+## 一次延长 5 秒也算一次独立施法：计入 skill_casts 并发出 start/end 事件供监听。
+func _algos_extend_once(s: EveShip, r: Dictionary, c: Dictionary, t: EveShip) -> void:
+	_algos_extend_cast(c, t)
+	_serial += 1
+	s.skill_casts += 1
+	var ev := {"source":s, "key":"algos", "rule":r, "serial":_serial, "start":sim.elapsed, "damage_origin":&"skill",
+		"target":t, "targets":[t], "origin":s.body.position, "point":t.body.position,
+		"index":0, "shots":0, "count":0, "until":sim.elapsed, "events":[], "cursor":0,
+		"links":{}, "hits":{}, "launched":{}}
+	_emit(ev, "start", t, {"targets":[t.id], "count":0, "duration":0.0, "origin":ev.origin,
+		"extend":true, "extend_of":int(c.get("serial", 0)), "extend_ms":5000.0})
+	_emit(ev, "end", t)
+	sim._log(&"skill", "%s · %s" % [s.ship_name, Rules.Catalog.ship_data("algos").skill_name], s.team)
 
 
 func _algos_extend_cast(c: Dictionary, t: EveShip) -> void:
@@ -1029,18 +1066,20 @@ func _select(s: EveShip, r: Dictionary) -> Array:
 	return result
 
 
-func _begin(s: EveShip, r: Dictionary, targets: Array) -> void:
+func _begin(s: EveShip, r: Dictionary, targets: Array, consume_cap := true) -> void:
 	var pace := sim.sc_pacing_for(s)
 	if pace:
 		pace.sc_skill_windup = 0.0
 		if pace.first_skill_at < 0.0: pace.first_skill_at = sim.elapsed
 	_serial += 1
-	_change_cap(s, -s.skill_cap)
+	if consume_cap:
+		_change_cap(s, -s.skill_cap)
 	s.skill_casts += 1
+	var growth_index: int = s.skill_casts - 1
 	var key := String(s.ship_key)
 	var c := {"source":s, "key":key, "rule":r, "serial":_serial, "start":sim.elapsed, "damage_origin":&"skill",
 		"target":targets[0], "targets":targets, "origin":s.body.position, "point":targets[0].body.position,
-		"index":0, "shots":0, "count":1, "until":0., "events":[], "cursor":0,
+		"index":0, "shots":0, "count":1, "until":0., "events":[], "cursor":0, "growth_index":growth_index,
 		"links":{}, "hits":{}, "launched":{}}
 	if _sc_level(s) >= 10:
 		c.rule = r.duplicate()
@@ -1054,7 +1093,7 @@ func _begin(s: EveShip, r: Dictionary, targets: Array) -> void:
 			if not pair.is_empty():
 				c.rule.flat = pair[0]
 				c.rule.armor = pair[1]
-	if s.ship_key == &"algos" and casts.has(s.id):
+	if casts.has(s.id):
 		_stash_cast(casts[s.id])
 	casts[s.id] = c
 	_plan(c)
@@ -1749,7 +1788,8 @@ func _drone_hit(c: Dictionary) -> void:
 	var wing: Array = c.launched.get(c.index,[])
 	for victim: EveShip in wing:
 		var focus := float(c.rule.get("focus",1.)) if wing.count(victim)>1 else 1.
-		var growth: float = float(c.rule.get("growth",0.)) * (c.source.skill_casts - 1)
+		var growth_index: int = int(c.get("growth_index", c.source.skill_casts - 1))
+		var growth: float = float(c.rule.get("growth",0.)) * growth_index
 		_hit(c,victim,_base(c)*focus*(1.+growth))
 
 

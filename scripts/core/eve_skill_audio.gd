@@ -247,6 +247,7 @@ const LIVE_ACCENTS := ["rack","aim","portal","weld","charge","boost","land","dep
 
 
 func on_battle_event(e: Dictionary) -> void:
+	if bool(e.get("extend", false)): return
 	var id := Vector2i(e.source_id,e.serial)
 	if e.kind == "start":
 		if not begin_cast(e.ship,id.x,id.y,.5,.5,e.target_id,{"targets":e.targets.size()},true):

@@ -88,6 +88,12 @@ func on_skill(e: Dictionary) -> void:
 	var id: int = e.source_id
 	match e.kind:
 		"start":
+			if bool(e.get("extend", false)):
+				# 阿尔格斯级延长无人机：把既有无人机组的剩余时长加上 5 秒。
+				var existing: Dictionary = casts.get(id, {}).get(int(e.get("extend_of", -1)), {})
+				if not existing.is_empty():
+					existing.duration = float(existing.duration) + float(e.get("extend_ms", 5000.0)) * .001
+				return
 			var bucket: Dictionary = casts.get_or_add(id, {})
 			bucket[e.serial] = {"serial":e.serial, "source_id":id, "start":e.time,
 					"duration":e.duration, "drones":0, "links":{}}

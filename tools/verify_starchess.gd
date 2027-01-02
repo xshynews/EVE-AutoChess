@@ -57,6 +57,7 @@ func _run() -> void:
 	await _step_kestrel_entry_rules()
 	_step_t2_keyword_rules()
 	_step_algos_stacking_rules()
+	_step_algos_multicast_rules()
 	_step_drone_death_rules()
 	_step_inquisitor_design_rules()
 	_step_vexor_drone_rules()
@@ -1637,33 +1638,132 @@ func _step_inquisitor_design_rules() -> void:
 		_ok(owner.skill_casts >= 2 and healed and float(wing40[0].boost) <= sim.elapsed,
 			"检察官级 Lv40 满编重放改为恢复全部生命（不再加攻速）")
 
-## ── 狂怒者级：Lv100 5 架无人机（3 轮齐射 = 15 发），Lv40 仍 3 架 ─────────
-func _step_vexor_drone_rules() -> void:
-	print("[vexor] 狂怒者级 Lv100：5 架无人机（3 轮齐射 = 15 发），Lv40 仍 3 架")
-	for level in [40, 100]:
-		var b: Dictionary = _drone_case_sim("vexor", level)
+## ── 阿尔格斯级：Lv10 连发3次 / Lv40 连发5次，一次电容，延长可累计 ─────────
+func _step_algos_multicast_rules() -> void:
+	print("[algos] 连续发动：Lv10=3次 / Lv40=5次；优先派驻空闲友军，全员已有无人机后累计延长最早的一架")
+	const STATUS = preload("res://scripts/ui/eve_status_icons.gd")
+	for spec in [[10, 3, 15155.0], [40, 5, 25155.0]]:
+		var level: int = spec[0]
+		var expected_casts: int = spec[1]
+		var expected_until_ms: float = spec[2]
+		var b: Dictionary = _drone_case_sim("algos", level)
 		var sim = b.sim
 		var owner: EveShip = b.owner
-		_drone_case_cast(b)
-		var c: Dictionary = sim.skills.casts.get(owner.id, {})
-		var expected_drones: int = 5 if level >= 100 else 3
-		var drone_ids := {}
-		var shots := []
+		var starts: Array = []
 		var listener := func(e: Dictionary) -> void:
-			if int(e.get("source_id", -1)) != owner.id: return
-			if e.get("kind", "") == "shot":
-				shots.append(e)
-				drone_ids[int(e.get("drone", -1))] = true
+			if int(e.get("source_id", -1)) == owner.id and e.get("kind", "") == "start":
+				starts.append(e)
 		sim.skill_event.connect(listener)
-		owner.skill_cap = 0.0
-		for i in 500:
+		var status = STATUS.new()
+		sim.skill_event.connect(status.on_skill)
+		_drone_case_cast(b)
+		var max_status_duration := 0.0
+		for cast_entry: Dictionary in status.casts.get(owner.id, {}).values():
+			max_status_duration = maxf(max_status_duration, float(cast_entry.get("duration", 0.0)))
+		_ok(absf(max_status_duration - expected_until_ms / 1000.0) < 0.02,
+			"阿尔格斯级 Lv%d 状态图标的无人机倒计时同步延长到 %.2fs（实际 %.2f）" % [level, expected_until_ms / 1000.0, max_status_duration])
+		var cast_count: int = int(sim.skills._rule(owner).get("cast_count", 1))
+		var primary: Dictionary = sim.skills.casts.get(owner.id, {})
+		var extras: Array = sim.skills.extra_casts.get(owner.id, [])
+		_ok(cast_count == expected_casts and int(owner.skill_casts) == expected_casts and starts.size() == expected_casts,
+			"阿尔格斯级 Lv%d 一次触发连续发动 %d 次独立施法（实际 cast_count=%d skill_casts=%d starts=%d）" % [level, expected_casts, cast_count, owner.skill_casts, starts.size()])
+		_ok(absf(owner.skill_cap) < 0.01,
+			"阿尔格斯级 Lv%d 连续 %d 次施法只消耗一次电容（剩余 %.2f）" % [level, expected_casts, owner.skill_cap])
+		var extended: Dictionary = extras[0] if not extras.is_empty() else {}
+		_ok(not extended.is_empty() and not primary.is_empty() and extras.size() == 1,
+			"阿尔格斯级 Lv%d 两次施法覆盖 2 名友军（%d 个额外施法记录）" % [level, extras.size()])
+		if not extended.is_empty():
+			_ok(absf(float(extended.get("until", 0.0)) - expected_until_ms) < 1.0,
+				"阿尔格斯级 Lv%d 多余次数累计延长最早无人机至 %.0fms（实际 %.0fms）" % [level, expected_until_ms, float(extended.until)])
+		var start_t: float = float(primary.get("start", sim.elapsed))
+		var live_after_10 := 0
+		for i in 1100:
 			owner.skill_cap = 0.0
 			sim.step(0.01)
-		_ok(int(c.get("targets", []).size()) == expected_drones,
-			"狂怒者级 Lv%d 技能目标数=%d 架（实际 %d）" % [level, expected_drones, c.get("targets", []).size()])
-		_ok(drone_ids.size() == expected_drones and shots.size() == expected_drones * 3,
-			"狂怒者级 Lv%d 实际发射 %d 架 × 3 轮 = %d 发（实际 %d 架 %d 发）" % [level, expected_drones, expected_drones * 3, drone_ids.size(), shots.size()])
+		live_after_10 = (1 if sim.skills.casts.has(owner.id) else 0) + (sim.skills.extra_casts.get(owner.id, []) as Array).size()
+		_ok(live_after_10 == 1,
+			"阿尔格斯级 Lv%d 普通无人机约10秒到期后，被累计延长的那一架仍存活（剩余 %d 组）" % [level, live_after_10])
+		var end_t := -1.0
+		for i in 2600:
+			owner.skill_cap = 0.0
+			sim.step(0.01)
+			var live_n: int = (1 if sim.skills.casts.has(owner.id) else 0) + (sim.skills.extra_casts.get(owner.id, []) as Array).size()
+			if live_n == 0:
+				end_t = sim.elapsed
+				break
+		_ok(end_t > 0.0 and absf((end_t - start_t) - expected_until_ms / 1000.0) < 0.08,
+			"阿尔格斯级 Lv%d 延长后的无人机独立走到自身累计后的终点（%.2fs）" % [level, end_t - start_t])
 		sim.skill_event.disconnect(listener)
+
+
+## ── 狂怒者级：Lv100 一次触发连续释放两次技能（每次3架×3轮，第二段+10%） ──
+func _step_vexor_drone_rules() -> void:
+	print("[vexor] 狂怒者级 Lv100：连续释放2次技能（每次3架×3轮=9发，第二段吃+10%成长）")
+	# Lv40：仍为单次释放、3架无人机、9发。
+	var b40: Dictionary = _drone_case_sim("vexor", 40)
+	var sim40 = b40.sim
+	var owner40: EveShip = b40.owner
+	var shots40: Array = []
+	var listen40 := func(e: Dictionary) -> void:
+		if int(e.get("source_id", -1)) == owner40.id and e.get("kind", "") == "shot":
+			shots40.append(e)
+	sim40.skill_event.connect(listen40)
+	_drone_case_cast(b40)
+	var c40: Dictionary = sim40.skills.casts.get(owner40.id, {})
+	owner40.skill_cap = 0.0
+	for i in 500:
+		owner40.skill_cap = 0.0
+		sim40.step(0.01)
+	_ok(int(c40.get("targets", []).size()) == 3 and shots40.size() == 9 and owner40.skill_casts == 1,
+		"狂怒者级 Lv40 仍是 1 次技能、每次 3 架 × 3 轮 = 9 发")
+	sim40.skill_event.disconnect(listen40)
+	# Lv100：一次触发连续释放2次；每次3架×3轮，共18发；第二次吃10%成长。
+	var b: Dictionary = _drone_case_sim("vexor", 100)
+	var sim = b.sim
+	var owner: EveShip = b.owner
+	var starts: Array = []
+	var shots: Array = []
+	var impacts := {}
+	var listener := func(e: Dictionary) -> void:
+		if int(e.get("source_id", -1)) != owner.id: return
+		if e.get("kind", "") == "start": starts.append(e)
+		elif e.get("kind", "") == "shot": shots.append(e)
+		elif e.get("kind", "") == "impact":
+			var ser := int(e.get("serial", 0))
+			if not impacts.has(ser): impacts[ser] = []
+			impacts[ser].append(float(e.get("amount", 0.0)))
+	sim.skill_event.connect(listener)
+	_drone_case_cast(b)
+	var primary: Dictionary = sim.skills.casts.get(owner.id, {})
+	var extras: Array = sim.skills.extra_casts.get(owner.id, [])
+	var cast_count: int = int(sim.skills._rule(owner).get("cast_count", 1))
+	_ok(cast_count == 2 and int(owner.skill_casts) == 2 and starts.size() == 2 and extras.size() == 1,
+		"狂怒者级 Lv100 一次触发连续释放 2 次独立技能（cast_count=%d skill_casts=%d starts=%d）" % [cast_count, owner.skill_casts, starts.size()])
+	_ok(absf(owner.skill_cap) < 0.01,
+		"狂怒者级 Lv100 连续 2 次技能只消耗一次电容（剩余 %.2f）" % owner.skill_cap)
+	_ok(int(primary.get("targets", []).size()) == 3 and not extras.is_empty() and int(extras[0].get("targets", []).size()) == 3,
+		"狂怒者级 Lv100 每次技能仍是 3 架无人机（不再一次出 5 架）")
+	var first_serial := int(extras[0].get("serial", 0)) if not extras.is_empty() else -1
+	var second_serial := int(primary.get("serial", 0))
+	owner.skill_cap = 0.0
+	for i in 500:
+		owner.skill_cap = 0.0
+		sim.step(0.01)
+	var drone_ids := {}
+	for sh in shots: drone_ids[int(sh.get("drone", -1))] = true
+	_ok(shots.size() == 18 and drone_ids.size() == 3,
+		"狂怒者级 Lv100 两次独立施法共发射 18 发（3 架 × 3 轮 × 2 次，实际 %d 发 / %d 个无人机位）" % [shots.size(), drone_ids.size()])
+	var avg1 := 0.0
+	var avg2 := 0.0
+	var n1: Array = impacts.get(first_serial, [])
+	var n2: Array = impacts.get(second_serial, [])
+	for a in n1: avg1 += float(a)
+	if not n1.is_empty(): avg1 /= float(n1.size())
+	for a in n2: avg2 += float(a)
+	if not n2.is_empty(): avg2 /= float(n2.size())
+	_ok(n1.size() == 9 and n2.size() == 9 and avg1 > 0.0 and absf(avg2 / avg1 - 1.1) < 0.01,
+		"狂怒者级 Lv100 第二次施法吃 +10%% 成长（首段均值 %.2f → 次段均值 %.2f）" % [avg1, avg2])
+	sim.skill_event.disconnect(listener)
 
 
 ## ── 未上场 AI 互战：不再只有玩家单方面掉血 ──────────────────────────────

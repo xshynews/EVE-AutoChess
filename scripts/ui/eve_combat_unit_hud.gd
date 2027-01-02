@@ -863,6 +863,9 @@ func _cast_started(event: Dictionary) -> void:
 func on_skill(e: Dictionary) -> void:
 	# The live simulator publishes "start". Preview and scripted casts can
 	# publish a minimal "begin" with no serial, duration or target.
+	if bool(e.get("extend", false)):
+		status.on_skill(e)
+		return
 	if e.kind in ["begin", "start"]:
 		_cast_started(e)
 	status.on_skill(e)

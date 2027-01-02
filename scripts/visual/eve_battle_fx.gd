@@ -771,6 +771,8 @@ func present_skill(e: Dictionary, ships: Array, visuals: Dictionary, view: Camer
 			if s.id == id.x:
 				skill_started.emit(s,id.y,e.target_id)
 				break
+		# 阿尔格斯级延长既有无人机只算一次施法监听，不重新播放部署特效。
+		if bool(e.get("extend", false)): return
 		if not fx_enabled or not is_instance_valid(visuals.get(id.x)): return
 		_index_stages()
 		var slot: Vector2i = _stage_slots.get(String(e.ship), Vector2i(-1, -1))

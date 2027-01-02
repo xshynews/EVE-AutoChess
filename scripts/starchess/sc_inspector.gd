@@ -783,6 +783,8 @@ void fragment() {
 			fields["弹幕"] = "×%d" % RULES.SALVOS[key][0].size()
 		elif rule.has("ticks"):
 			fields["段数"] = "×%d" % rule.ticks
+		if int(rule.get("cast_count", 1)) > 1:
+			fields["连发"] = "×%d" % int(rule.cast_count)
 		if rule.has("radius"):
 			fields["范围"] = "%d格" % rule.radius
 		elif rule.get("reach", 0) > 0:
@@ -1041,7 +1043,7 @@ void fragment() {
 		"incursus": "向最近的敌舰突进 {reach} 格\n对目标造成 {flat}+{armor} 甲伤\n对沿途其他敌舰造成 {secondary} 甲伤",
 		"tristan": "发射一架同级无人机，持续 {duration} 秒\n每架分担自身所受伤害的 {absorb}",
 		"navitas": "强化舰艏，冲向最近的敌舰\n造成 {flat}+{armor} 甲伤\n临时装甲 +{bonus}，持续 {duration} 秒",
-		"algos": "向没有派驻后勤无人机的最高等级友舰派驻无人机\n每次为友舰修甲 {flat}+{armor} 自身甲伤\n同时对敌舰造成 {flat}+{armor} 甲伤",
+		"algos": "向没有派驻后勤无人机的最高等级友舰派驻无人机（每次释放共 {cast_count} 次）\n每次为友舰修甲 {flat}+{armor} 自身甲伤，并对敌舰造成等量甲伤\n友军均已有无人机时，改为延长最早派驻的无人机 5 秒",
 		"catalyst": "向周围 {radius} 格发射延迟引信\n{first} 秒后引爆，造成 {flat}+{armor} 甲伤",
 		"omen": "超载护盾 {duration} 秒，减伤 {reduction}\n每秒对 {radius} 格内敌舰造成 {flat}+{armor} 甲伤\n每次参与击杀，临时装甲 +{assist}",
 		"executioner": "射击造成 {flat}+{armor} 甲伤\n点燃目标，每秒造成 {burn} 甲伤，持续 {time}",
@@ -1050,7 +1052,7 @@ void fragment() {
 		"abaddon": "标记并突击最远敌舰，期间不可选中\n沿途造成 {flat}+{shield} 盾伤\n消耗标记，追加目标总生命 {mark} 的甲伤",
 		"prophecy": "普攻叠一层，达 {first_rank} 层和 {last_rank} 层时进化\n{radius} 格内有敌舰时移至敌人较少处\n{first_rank} 层甲伤 {flat}+{armor}\n{last_rank} 层甲伤 {stage2_hit}",
 		"thorax": "对 {reach} 格内敌舰连续射击 {rounds} 次\n{time}内每击造成 {flat}+{armor} 甲伤\n范围内每艘敌舰提供 30% 命中（上限 75%），落空无伤害",
-		"vexor": "派出 {drones} 架无人机随机攻击，持续 {time}\n每架每秒造成 {flat}+{armor} 甲伤\n多架集火同一目标时伤害降至 {focus}",
+		"vexor": "派出 {drones} 架无人机随机攻击，持续 {time}（每次释放共 {cast_count} 次）\n每架每秒造成 {flat}+{armor} 甲伤\n多架集火同一目标时伤害降至 {focus}",
 		"exequror": "链接装甲最低的 {links} 艘友舰，持续 {time}\n每秒修甲 {flat}+{armor} 甲伤，触线受等量伤害\n伤害可叠加，离开后持续 {linger} 秒",
 		"brutix": "集火最近敌舰，造成 {flat}+{armor} 甲伤\n{second} 秒后对同一目标覆盖射击\n对目标 {radius} 格内敌舰造成 {secondary} 甲伤",
 		"myrmidon": "防护力场覆盖周围 {radius} 格，持续 {duration} 秒\n自身及范围内友舰免疫电子战\n临时装甲 +{bonus}",
