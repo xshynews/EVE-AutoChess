@@ -8,8 +8,8 @@ const STUN := preload("ferox_collapse.gdshader")
 # res:/dx9/model/turret/structure/doomsday/doomsdaylightning_02_st.black.
 # lightning_07d.dds        91/9148f8003911c9ee_64930baf1efa113245213e6b4dece28d
 # lightning_atlas_02.dds   ba/ba13f4e13e1aeab1_63637546088b8746a3b6408fa7193ba0
-const LIGHTNING := preload("lightning_07d.res")
-const ATLAS := preload("lightning_atlas_02.res")
+const LIGHTNING := preload("lightning_07d.ctex")
+const ATLAS := preload("lightning_atlas_02.ctex")
 const ICE := Color("6ee2ff")
 const BLUE := Color("416bff")
 const FIRST := .66

@@ -6,9 +6,9 @@ const UBER := preload("../jump_in.gdshader")
 const GLOW := preload("glow.gdshader")
 const WORMHOLE := preload("wormhole.res")
 const CONE := preload("cone2_fixeduvs_z.res")
-const ELECTRO := preload("fx_electro_04a.res")
-const GRADIENT := preload("gradient_02.res")
-const GLOBE := preload("whiteglobe.res")
+const ELECTRO := preload("fx_electro_04a.ctex")
+const GRADIENT := preload("gradient_02.ctex")
+const GLOBE := preload("whiteglobe.ctex")
 const SHARP := preload("whitesharphifi.res")
 const IMPACT := 1.8
 const END := 2.42076
@@ -46,12 +46,12 @@ func _part(mesh: Mesh, shader: Shader, parameters: Dictionary) -> MeshInstance3D
 
 func _init() -> void:
 	_ball = _part(WORMHOLE, preload("reflection.gdshader"), {
-		"normal_map": preload("warptunnel3_n.res"),
-		"gradient_map": preload("wormholegradient.res"),
+		"normal_map": preload("warptunnel3_n.ctex"),
+		"gradient_map": preload("wormholegradient.ctex"),
 		"environment_map": preload("res://assets/backgrounds/caldari-c06-starfield.webp"),
 	})
 	_energy = _part(WORMHOLE, UBER, {
-		"diffuse_1": ELECTRO, "diffuse_2": ELECTRO, "mask_map": preload("photonsmartbomb.res"),
+		"diffuse_1": ELECTRO, "diffuse_2": ELECTRO, "mask_map": preload("photonsmartbomb.ctex"),
 		"diffuse_color": Vector3(20.00008, 16.549086, 13.803977),
 		"scroll_1": Vector4(-0.2, -0.2, 0, OFFSET_B),
 		"scroll_2": Vector4(-0.5, -1, OFFSET_A, 0),
@@ -61,14 +61,14 @@ func _init() -> void:
 	_expl_1 = _part(_plane, GLOW, {"diffuse_map": SHARP, "diffuse_color": Vector3(0.980392, 0.466667, 0.470588)})
 	_expl_2 = _part(_plane, GLOW, {"diffuse_map": SHARP, "diffuse_color": Vector3(0.980392, 0.466667, 0.466667)})
 	_blast = _part(CONE, UBER, {
-		"blast": true, "diffuse_1": preload("lightning_09.res"), "diffuse_2": ELECTRO,
+		"blast": true, "diffuse_1": preload("lightning_09.ctex"), "diffuse_2": ELECTRO,
 		"mask_map": GRADIENT, "diffuse_color": Vector3(0.917647, 0.117647, 0.135294),
 		"transform_1": Vector4(0, 0, 1, 0.4), "transform_2": Vector4(0, 0, 2, 0.5),
 		"scroll_1": Vector4(-0.05, 0.3, OFFSET_A, OFFSET_A),
 		"scroll_2": Vector4(0.05, 0.39, OFFSET_B, OFFSET_B), "fresnel_bias": 1.0,
 	})
 	_distortion = _part(CONE, preload("distortion.gdshader"), {
-		"normal_map": preload("warptunnel2_n.res"), "mask_map": GRADIENT,
+		"normal_map": preload("warptunnel2_n.ctex"), "mask_map": GRADIENT,
 	})
 
 
