@@ -4,10 +4,14 @@ extends RefCounted
 ##
 ## [WHY] `data/` 目录有 .gdignore，官方表只能放 scripts/data/。
 ## [WHY] 不写 class_name：热更 pck 不能更新全局类表，调用方一律 preload 本路径。
-## [SRC] 四套搬运自王者万象棋 S1「官方入门 5 套」（大河流域在 52 船里无对应势力，大河图腾流不采用；S2 开服后官方接口已清 S1 码，
+## [SRC] 前四套搬运自王者万象棋 S1「官方入门 5 套」（大河流域在 52 船里无对应势力，大河图腾流不采用；S2 开服后官方接口已清 S1 码，
 ##       故取 S1 存档：新手流 JSON（站位/装备/运营阶段）+ S1 玩法笔记（天赋/棋手/技巧）），
 ##       英雄名按 sc_fleet_alias.gd 映射成我方 ship id；文案已改写成我方舰船名与关键词
 ##       （整备→预备、登场→入场、古币→核心、觉醒→科技升级、阿科米亚核心→艾玛皇权、战术牌→策略牌）。
+##       第 5 套「混编复制流」为 2027-01-02 为威洛普原创补齐（S1 存档无威洛普官方阵容），
+##       围绕其【复制手操】与专属首购额外同名设计，舰船/装备/支援/效应 id 均取自现有表。
+##       第 6 套「母巢承伤流」为同日为巴瑟普原创补齐，围绕母巢顶前排承伤 + 盖伦特无人机/维修体系设计；
+##       后期上阵 6 艘盖伦特舰，加上母巢正好占满 7 席。
 ## [NOTE] 棋子站位：王者 7 列 positionX(0..6) + 4 排 positionZ(0 后排..3 前排)
 ##       → 我方 11 列 row 7..10：col = X + 2，row = 10 - Z。字段口径与 sc_fleet_schema.gd 一致。
 
@@ -244,6 +248,124 @@ const PLANS: Array = [
 		"follows": [],
 		"equips": ["eq_mxy4xt8bpn15", "eq_mxy4a9b04la1", "eq_mxy4edqc54px", "eq_mxy4lzleyzrf", "eq_mxy4vqtxkge9", "eq_mxy4rfssn6ja"],
 		"commander_note": "姜导对应卡特兹：王之财富与封爵把永久等级集中喂给单核长尾鲛级。",
+	},
+	{
+		"id": "official_mimic_copy",
+		"source": "official",
+		"name": "混编复制流",
+		"summary": "靠复制手操反复打出【入场】舰船，把全队等级滚起来。",
+		"commander_id": "cm_my4m99mtb0oh",
+		"cover": "raven",
+		"phase_bounds": [2, 8],
+		"thoughts": {
+			"idea": "矮脚鸡级【合流】吃下每张加达里舰船牌；渡鸦级、乌鸦级、地狱天使级、死亡漩涡级的【入场】用复制反复触发，全队等级越滚越高。",
+			"position": "地狱天使级、死亡漩涡级、幼龙级顶前排；矮脚鸡级、巨鸟级、渡鸦级围住后排的乌鸦级，防【短程跃迁】。",
+			"equip": "乌鸦级：毁伤弹道系统、电容回充器、自适应护盾增强器；地狱天使级：损伤控制模块、舰队防御指挥模块、护盾回充增量器。",
+			"counter": "复制只记最后手动打出的舰船，出牌顺序要固定，别让低费船顶掉记录。",
+		},
+		"phases": [
+			{
+				"key": "early",
+				"board": [
+					{"ship": "kestrel", "row": 10, "col": 2},
+					{"ship": "corax", "row": 9, "col": 4},
+				],
+				"bench": [],
+				"note": "开局优先买茶隼级，【入场】免费刷新找渡鸦级；第 2 回合升 2 级后手动打出渡鸦级，立刻用【复制手操】再打一张，连续触发【入场】拉起全队等级。",
+			},
+			{
+				"key": "mid",
+				"board": [
+					{"ship": "drake", "row": 7, "col": 6},
+					{"ship": "bantam", "row": 8, "col": 4},
+					{"ship": "moa", "row": 8, "col": 5},
+					{"ship": "corax", "row": 9, "col": 5},
+					{"ship": "kestrel", "row": 10, "col": 2},
+				],
+				"bench": [],
+				"note": "回合4-5升3级，补矮脚鸡级、巨鸟级：每次打加达里牌都会触发【合流】给低等级舰加等级；6-7回合升4级找幼龙级过渡，每回合首购拿额外同名，复制目标优先渡鸦级。",
+			},
+			{
+				"key": "late",
+				"board": [
+					{"ship": "abaddon", "row": 7, "col": 4},
+					{"ship": "maelstrom", "row": 7, "col": 5},
+					{"ship": "drake", "row": 7, "col": 6},
+					{"ship": "bantam", "row": 8, "col": 3},
+					{"ship": "raven", "row": 8, "col": 4},
+					{"ship": "moa", "row": 8, "col": 5},
+					{"ship": "corax", "row": 9, "col": 5},
+				],
+				"bench": [],
+				"note": "8级后主找乌鸦级、地狱天使级、死亡漩涡级：买下乌鸦级先吃专属额外同名，再用【复制手操】补第三张，直接完成科技升级；之后每回合复制乌鸦级，用【入场】给全队继续加等级。",
+			},
+		],
+		"supports": ["sp_auto_636304", "sp_auto_636314"],
+		"supports_note": "士气鼓舞让每次【入场】额外给加达里加等级；谋断的入场缓存再触发一次【入场】。",
+		"effects": ["fx_mxr9zueuuoly", "fx_mxt0m1a35ekn", "fx_mxrlh84z2r2g"],
+		"effects_note": "返场补触发主C【入场】；入局找带【入场】的舰船；集群入场后期让全队再入场一轮。",
+		"follows": [],
+		"equips": ["eq_mxy4a9b04la1", "eq_mxy4up8xl89m", "eq_mxy4edqc54px", "eq_mxy4r2ccgnrb", "eq_mxy4o0yald1d", "eq_mxy4rfssn6ja"],
+		"commander_note": "威洛普的复制手操反复复制渡鸦级、乌鸦级，专属首购再送同名，三张同名更快科技升级。",
+	},
+	{
+		"id": "official_hive_guard",
+		"source": "official",
+		"name": "母巢承伤流",
+		"summary": "母巢顶在前排吸伤，盖伦特无人机与万王宝座级在后排安稳输出。",
+		"commander_id": "cm_my1952uz0k3h",
+		"cover": "megathron",
+		"phase_bounds": [2, 8],
+		"thoughts": {
+			"idea": "巴瑟普把母巢顶在最前吸伤；弥尔米顿级给范围免控与临时护甲，送葬者级链接全队回甲，阿尔格斯级给等级最高的万王宝座级挂维修无人机，拖到后期由万王宝座级收割。",
+			"position": "母巢、弥尔米顿级顶前排；托勒克斯级、狂怒者级居中；阿尔格斯级、送葬者级、万王宝座级站后排，万王宝座级放角落防【短程跃迁】。",
+			"equip": "万王宝座级：毁伤弹道系统、回转稳定器、电容回充器；弥尔米顿级：损伤控制模块、舰队防御指挥模块、外挂式装甲板。",
+			"counter": "点了殉爆协议时，母巢倒下会把等级均分给全队，放心让它顶最前。",
+		},
+		"phases": [
+			{
+				"key": "early",
+				"board": [
+					{"ship": "tristan", "row": 7, "col": 4},
+					{"ship": "navitas", "row": 7, "col": 6},
+					{"ship": "algos", "row": 9, "col": 5},
+				],
+				"bench": [],
+				"note": "开局把母巢放到最前排顶伤；先买特里斯坦级、纳维达斯级过渡，第 2 回合升 2 级找阿尔格斯级，它的无人机给等级最高的友舰回甲；母巢每回合自动+2级。",
+			},
+			{
+				"key": "mid",
+				"board": [
+					{"ship": "myrmidon", "row": 7, "col": 5},
+					{"ship": "thorax", "row": 8, "col": 4},
+					{"ship": "vexor", "row": 8, "col": 6},
+					{"ship": "exequror", "row": 9, "col": 4},
+					{"ship": "algos", "row": 9, "col": 6},
+				],
+				"bench": [],
+				"note": "回合4-5升3级补狂怒者级、托勒克斯级、送葬者级；6-7回合升4级补弥尔米顿级，力场套住母巢和前排。3/6/9回合协议优先拿拦截或装甲；第一次拍卖优先拿万王宝座级。",
+			},
+			{
+				"key": "late",
+				"board": [
+					{"ship": "megathron", "row": 10, "col": 8},
+					{"ship": "myrmidon", "row": 7, "col": 5},
+					{"ship": "vexor", "row": 8, "col": 4},
+					{"ship": "thorax", "row": 8, "col": 6},
+					{"ship": "exequror", "row": 9, "col": 4},
+					{"ship": "algos", "row": 9, "col": 6},
+				],
+				"bench": [],
+				"note": "8级后主找万王宝座级当主C，阿尔格斯级会把后勤无人机挂在它身上；弥尔米顿级力场保住母巢和前排；母巢占 1 席，上阵 6 舰正好 7 席。",
+			},
+		],
+		"supports": ["sp_auto_636404", "sp_auto_636411"],
+		"supports_note": "无人机战术让盖伦特舰释放技能时召无人机；热能溢出循环装置给释放技能的盖伦特舰套护盾。",
+		"effects": ["fx_mxszow06kayh", "fx_mxsiimd0yhwj", "fx_mxsg438rs0c6"],
+		"effects_note": "战场策略补策略牌养托勒克斯级；科技提升加速主C科技升级；同阶同升一次拉起三阶舰。",
+		"follows": [],
+		"equips": ["eq_mxy4a9b04la1", "eq_mxy4xt8bpn15", "eq_mxy4up8xl89m", "eq_mxy4r2ccgnrb", "eq_mxy4o0yald1d", "eq_mxy4lzleyzrf"],
+		"commander_note": "巴瑟普的母巢吃满伤害，专属【伤害分流链路】替万王宝座级分担30%伤害，后排安心输出。",
 	},
 ]
 

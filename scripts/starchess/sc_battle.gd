@@ -747,7 +747,7 @@ func _input(event: InputEvent) -> void:
 		var focus: Control = get_viewport().gui_get_focus_owner()
 		if event.is_action_pressed("ui_cancel") and focus is DECK.CARD and focus in _deck.offers:
 			return
-		if not _prep_blocked() and _deck.shop_open:
+		if _deck.shop_open and can_open_shop():
 			_deck.toggle_shop()
 			get_viewport().set_input_as_handled()
 			return
@@ -1033,6 +1033,23 @@ func _prep_blocked() -> bool:
 	return not can_edit_prep()
 
 
+## 右下能量/商店开关：备战与战斗期间都显示、可点开（抢头彩、结算、死亡等除外）。
+func can_open_shop() -> bool:
+	if _match_ended or _online_exiting or _desk != null or _life.is_empty() or _life[0] <= 0:
+		return false
+	if can_edit_prep():
+		return true
+	return fighting
+
+
+## 战斗期间只放开单机商店的打开、买牌、刷新与锁定；放牌/卖牌/技能等仍只在备战可用。
+func can_trade_shop() -> bool:
+	if can_edit_prep():
+		return true
+	return fighting and not _online_active and not _match_ended and not _online_exiting \
+		and _desk == null and not _life.is_empty() and _life[0] > 0
+
+
 func _lock_r1_commander() -> void:
 	if _online_active and _round == 1:
 		_r1_commander_locked = true
@@ -1234,7 +1251,7 @@ func _on_support_draft_opened(quality: int) -> void:
 
 
 func _refresh_shop(automatic := true) -> bool:
-	if _prep_unavailable():
+	if _prep_unavailable() and not (fighting and can_trade_shop()):
 		return false
 	var s := _sync_seat0_in()
 	_offers.assign(_match.roll_shop(_level, SHOP_SLOTS, _rng, commanders[0].flow, [], EFFECT_TABLE.shop_pool()))
@@ -1616,7 +1633,7 @@ func _draw_warning_icons() -> void:
 
 
 func _on_buy(idx: int) -> void:
-	if _prep_blocked() or not _deck.shop_open or idx < 0 or idx >= _offers.size():
+	if not can_trade_shop() or not _deck.shop_open or idx < 0 or idx >= _offers.size():
 		return
 	var s := _sync_seat0_in()
 	var bought_offer: Dictionary = _offers[idx].duplicate(true)
@@ -1680,7 +1697,7 @@ func _restock_offer_slot(idx: int, prev_offer: Dictionary) -> bool:
 
 
 func toggle_lock() -> void:
-	if _prep_blocked() or not _deck.shop_open:
+	if not can_trade_shop() or not _deck.shop_open:
 		return
 	shop_locked = not shop_locked
 	_seats[0].shop_locked = shop_locked
@@ -1689,7 +1706,7 @@ func toggle_lock() -> void:
 
 
 func _on_reroll() -> void:
-	if _prep_blocked() or not _deck.shop_open:
+	if not can_trade_shop() or not _deck.shop_open:
 		return
 	# 锁定只保留回合结束时的自动刷新，不拦截手动刷新（照常扣免费次数或 1 能量）。
 	var s := _sync_seat0_in()
@@ -3085,6 +3102,7 @@ func _auction(stage := 1) -> void:
 		return _match.pool.get(str(ship.get("ship_key", ship.get("id", ""))), 0) > 0,
 		_auction_stage, _match._by_tier, EFFECT_TABLE.auction_pool(), level_map)
 	model.reserve_ship = _match.take_from_pool
+	model.next_income = auction_income
 	_desk = DESK.new()
 	if is_instance_valid(_fleet_hud) and bool(_fleet_hud.get("_detail_open")):
 		_fleet_hud._close_detail()
@@ -4462,6 +4480,8 @@ func _online_present_auction(au: Dictionary) -> void:
 	_online_auction_book.bid_requested.connect(_online_on_bid_requested)
 	_online_auction_book.settled.connect(_online_on_auction_settled)
 	_online_auction_book.sync_view(au, _online_hydrate_auction_lot)
+	# 拍卖面板底部展示的「下回合可得」：与进入抢头彩时预发的正常回合收入一致。
+	_online_auction_book.next_income = energy_income(maxi(1, _online_auction_book.round_no))
 	if au.get("phase") == "DONE" or not _online_auction_book.receipts.is_empty() or not _online_auction_book.seats.has(_online_my_slot):
 		_online_auction_book = null
 		return

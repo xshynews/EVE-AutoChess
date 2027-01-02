@@ -18,13 +18,8 @@ const MODULE_ICONS := {
 	"护盾扩展": &"shield", "散热槽": &"capacitor", "纳米纤维": &"move_speed",
 }
 
-const HEADER := Rect2(666, 44, 588, 92)
-const LEFT_WING := Rect2(444, 44, 214, 92)
-const WALLET_RECT := Rect2(1262, 44, 214, 92)
-const FOOTER := Rect2(666, 956, 588, 80)
-const PASS_RECT := Rect2(1523, 960, 220, 46)
-const WALLET_POS := Vector2(1369, 90)
-const POOL_POS := Vector2(960, 996)
+const COIN_FRAME := Rect2(740, 900, 440, 136)
+const RESUME_RECT := Rect2(1523, 960, 220, 46)
 
 const CARD_SCALE := 0.96
 const COL_GAP := 54.0
@@ -92,7 +87,6 @@ var me: int
 var auto_tick := true
 var lot_rects: Array[Rect2] = []
 var bids: Array[Button] = []
-var pass_btn: Button
 var resume: Button
 var _score: EveAudio
 var _inspector: INSPECTOR
@@ -130,7 +124,6 @@ var _history: Array = []
 var _col_x: Array[float] = []
 var _col_w := 216.0
 var _card_h := 288.0
-var _passing := false
 var strips: Array[Dictionary] = []
 
 
@@ -183,10 +176,6 @@ func open(model: BOOK, player: int, music: EveAudio, inspector: INSPECTOR) -> vo
 	EveUiAudio.play("auction.open")
 	modulate.a = 1.0
 	phase_clock = false
-
-	hint(HEADER)
-	hint(WALLET_RECT)
-	hint(FOOTER)
 
 	var n := book.lots.size()
 	var card_size := CARD.FACE * CARD_SCALE
@@ -245,12 +234,11 @@ func open(model: BOOK, player: int, music: EveAudio, inspector: INSPECTOR) -> vo
 		_bonuses.append(_lot_reading(lot, i))
 		face.tooltip_text = ""
 
+		# 卡片只负责悬浮预览详情；出价统一走每列底部唯一入口，卡片本身不再充当重复按钮。
 		var card_hit := hint(Rect2(cx, CARD_Y, _col_w, _card_h))
 		card_hit.mouse_filter = MOUSE_FILTER_IGNORE
-		card_hit.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 		card_hit.mouse_entered.connect(_preview_lot.bind(i, true))
 		card_hit.mouse_exited.connect(_preview_lot.bind(i, false))
-		card_hit.gui_input.connect(_on_card_input.bind(i, card_hit))
 		_info.append(card_hit)
 
 		var btn_rect := Rect2(cx, BID_BTN_Y, _col_w, BID_BTN_H)
@@ -265,15 +253,9 @@ func open(model: BOOK, player: int, music: EveAudio, inspector: INSPECTOR) -> vo
 		b.modulate.a = 0.0
 		bids.append(b)
 
-	pass_btn = _make_trigger("Pass", PASS_RECT, "跳过等待", _pass_round)
-	pass_btn.draw.connect(_draw_exit_trigger.bind(pass_btn, false))
-	pass_btn.modulate.a = 0.0
-	# 联机抢头彩由服务器统一倒计时，没有「跳过等待」；按钮保留布局但不显示
-	if book.has_method("is_remote_mode") and bool(book.call("is_remote_mode")):
-		pass_btn.visible = false
-
-	resume = _make_trigger("Continue", PASS_RECT, "返回备战阶段", _close)
-	resume.draw.connect(_draw_exit_trigger.bind(resume, true))
+	# 只保留落槌后的「收下并返回」确认；单机「跳过等待」按钮已移除（联机原本由服务器倒计时）。
+	resume = _make_trigger("Continue", RESUME_RECT, "返回备战阶段", _close)
+	resume.draw.connect(_draw_exit_trigger.bind(resume))
 	resume.modulate.a = 0.0
 	resume.hide()
 
@@ -339,25 +321,6 @@ func _on_trigger_hover(i: int, enter: bool) -> void:
 	queue_redraw()
 
 
-func _on_card_input(event: InputEvent, i: int, area: Control) -> void:
-	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
-		return
-	if area.mouse_filter == MOUSE_FILTER_IGNORE or _is_settled() or _closing:
-		return
-	if not bids[i].disabled and book.holding(me) < 0:
-		_raise_bid(i, 1)
-	else:
-		_check_lock(event, i, area)
-
-
-func _pass_round() -> void:
-	if _closing or not book.receipts.is_empty() or _passing or pass_btn.disabled:
-		return
-	_passing = true
-	pass_btn.disabled = true
-	EveUiAudio.play("auction.pass")
-
-
 static func _ease_out(t: float) -> float:
 	var c := clampf(t, 0.0, 1.0)
 	var inv := 1.0 - c
@@ -400,7 +363,7 @@ func _process(delta: float) -> void:
 		_gavel += delta
 		var receipt_on := _ease_out(clampf((_gavel - 0.03) / 0.22, 0.0, 1.0))
 		resume.modulate.a = receipt_on
-		resume.position.y = PASS_RECT.position.y + (1.0 - receipt_on) * 8.0
+		resume.position.y = RESUME_RECT.position.y + (1.0 - receipt_on) * 8.0
 
 	var n := book.lots.size()
 	for i in n:
@@ -437,21 +400,13 @@ func _process(delta: float) -> void:
 			bids[i].mouse_filter = MOUSE_FILTER_STOP
 			_sync_bid(i)
 
-	var pass_u := _ease_out(clampf((_age - 0.08) / 0.22, 0.0, 1.0))
-	pass_btn.modulate.a = pass_u
-	pass_btn.position.y = PASS_RECT.position.y + (1.0 - pass_u) * 8.0
 	_sync_exit_buttons(done)
 	if done and not _closing and not resume.disabled and _gavel >= 5.0 \
 			and book.has_method("is_remote_mode") and bool(book.call("is_remote_mode")):
 		_close()
 
 	var was_running := book.remaining > 0.0
-	if _passing and was_running:
-		var steps := 0
-		while book.remaining > 0.0 and steps < 28:
-			book.tick(0.25)
-			steps += 1
-	elif auto_tick and was_running:
+	if auto_tick and was_running:
 		var before := ceili(book.remaining)
 		book.tick(delta)
 		var after := ceili(book.remaining)
@@ -477,7 +432,7 @@ func _accepted(i: int, id: int, previous: int, extension: float) -> void:
 	_div_surge_col = BRASS if id == me else ACCENT
 	if extension > 0.0:
 		_extended = 1.6
-		if not _passing and not outbid and id != me:
+		if not outbid and id != me:
 			EveUiAudio.play("auction.extend")
 	if outbid:
 		_released = head.price if head.get("id") == me else lot.previous_price
@@ -488,8 +443,7 @@ func _accepted(i: int, id: int, previous: int, extension: float) -> void:
 		_outbid_age = 0.0
 		if i < _cards.size():
 			_cards[i].pulse_trace(CRIMSON)
-		if not _passing:
-			EveUiAudio.play("auction.outbid")
+		EveUiAudio.play("auction.outbid")
 	elif id == me:
 		_fund_age = 0.0
 		_rejected = -1
@@ -506,7 +460,6 @@ func _accepted(i: int, id: int, previous: int, extension: float) -> void:
 func _settle() -> void:
 	if not book.receipts.has(me):
 		return
-	_passing = false
 	_gavel = 0.0
 	_rejected = -1
 	_extended = 0.0
@@ -564,7 +517,6 @@ func _close() -> void:
 		exit.tween_property(_info[i], "modulate:a", 0.0, 0.16)
 		exit.tween_property(bids[i], "modulate:a", 0.0, 0.16)
 	exit.tween_property(resume, "modulate:a", 0.0, 0.18)
-	exit.tween_property(pass_btn, "modulate:a", 0.0, 0.16)
 	exit.tween_property(self, "modulate:a", 0.0, 0.28).set_delay(EXIT_TIME - 0.28)
 	exit.tween_method(_depart, 0.0, 1.0, EXIT_TIME)
 	exit.chain().tween_callback(queue_free)
@@ -599,7 +551,6 @@ func _reject(i: int) -> void:
 
 
 func _sync_exit_buttons(done: bool) -> void:
-	pass_btn.disabled = _closing or done or _passing or pass_btn.modulate.a < 1.0
 	resume.disabled = _closing or not done or resume.modulate.a < 1.0
 
 
@@ -616,8 +567,6 @@ func _sync() -> void:
 	var held := book.holding(me)
 	var available := book.seats.has(me) and not done and held < 0
 	_locked = not available
-	var remote_book := book.has_method("is_remote_mode") and bool(book.call("is_remote_mode"))
-	pass_btn.visible = (not done) and not remote_book
 	resume.visible = done
 	_sync_exit_buttons(done)
 
@@ -667,21 +616,16 @@ func _sync_bid(i: int) -> void:
 	var btn := bids[i]
 	var next_price: int = book.lots[i].price + 1
 	var affordable := book.seats.has(me) and next_price <= book.bid_limit(me)
+	# 已领先一件时不再给其余列摆一排禁用大锁：隐藏它们的出价入口，只留领先列的状态标记。
+	var hidden_while_held := book.receipts.is_empty() and book.holding(me) >= 0 and int(book.lots[i].leader) != me
+	if _info[i].mouse_filter == MOUSE_FILTER_IGNORE or hidden_while_held:
+		btn.mouse_filter = MOUSE_FILTER_IGNORE
+	else:
+		btn.mouse_filter = MOUSE_FILTER_STOP
 	btn.disabled = book.remaining <= 0.0 or _info[i].mouse_filter == MOUSE_FILTER_IGNORE or _locked or not affordable
 	btn.accessibility_name = status(i) if _locked else (
 			"加价至 %d" % next_price if affordable else "能量不足")
 	btn.queue_redraw()
-
-
-func _auction_banner_age() -> float:
-	var parent := get_parent()
-	if not parent:
-		return -1.0
-	for child in parent.get_children():
-		if child is BANNER and child.visible and child.modulate.a > 0.15:
-			if child.phase == BANNER.Phase.AUCTION:
-				return child.age
-	return -1.0
 
 
 func _draw() -> void:
@@ -694,159 +638,12 @@ func _draw() -> void:
 	var done := not book.receipts.is_empty()
 	var held := book.holding(me)
 
-	var top_shift := smoothstep(0.06, 0.36, _departure) if _closing else 0.0
-	draw_set_transform(Vector2.UP * 18.0 * top_shift)
-	_draw_header(done, held)
-	draw_set_transform(Vector2.ZERO)
-
 	_draw_lot_columns(done, held)
 
 	var bot_shift := smoothstep(0.0, 0.32, _departure) if _closing else 0.0
 	draw_set_transform(Vector2.DOWN * 18.0 * bot_shift)
-	_draw_footer(done, held)
+	_draw_coin_frame(done, held)
 	draw_set_transform(Vector2.ZERO)
-
-
-func _draw_header(done: bool, held: int) -> void:
-	var cx := BASE.x * 0.5
-	var h := HEADER
-	var urgent := not done and book.remaining <= BOOK.GRACE and book.remaining > 0.0
-	var status_ink := BRASS if done else (CRIMSON if urgent else ACCENT)
-
-	var enter_u := _ease_out(clampf(_age / 0.24, 0.0, 1.0))
-	if enter_u <= 0.01:
-		return
-	var hy := -10.0 * (1.0 - enter_u)
-	var cur_rect := Rect2(h.position.x, h.position.y + hy, h.size.x, h.size.y)
-	var l_rect := Rect2(LEFT_WING.position.x, LEFT_WING.position.y + hy, LEFT_WING.size.x, LEFT_WING.size.y)
-	var r_rect := Rect2(WALLET_RECT.position.x, WALLET_RECT.position.y + hy, WALLET_RECT.size.x, WALLET_RECT.size.y)
-
-	# Architectural 1px bridge expansion ticks uniting Left Wing, Center Chronometer, and Right Wallet Wing.
-	var joint_c := Color(0.78, 0.86, 0.93, 0.18 * enter_u)
-	for jy in [64.5 + hy, 115.5 + hy]:
-		draw_line(Vector2(l_rect.end.x + 1.0, jy), Vector2(cur_rect.position.x - 1.0, jy), joint_c, 1.0, false)
-		draw_line(Vector2(cur_rect.end.x + 1.0, jy), Vector2(r_rect.position.x - 1.0, jy), joint_c, 1.0, false)
-
-	# 1. Left Wing: Seat & Exchange Status Telemetry Module.
-	var lw_ink := BRASS if held >= 0 else (CRIMSON if _outbid >= 0 and not done else ACCENT)
-	draw_rect(l_rect, Color(GLASS_BG, 0.56 * enter_u), true)
-	draw_rect(Rect2(l_rect.position.x + 1.0, l_rect.position.y + 1.0, l_rect.size.x - 2.0, 28.0), Color(HDR_GLASS, 0.36 * enter_u), true)
-	draw_line(Vector2(l_rect.position.x + 1.0, l_rect.position.y + 29.5), Vector2(l_rect.end.x - 1.0, l_rect.position.y + 29.5),
-			Color(0.78, 0.86, 0.93, 0.13 * enter_u), 1.0, false)
-	draw_rect(Rect2(l_rect.position.x, l_rect.position.y + 10.0, 2.2, l_rect.size.y - 20.0), Color(lw_ink, 0.88 * enter_u), true)
-	draw_rect(l_rect, Color(0.78, 0.86, 0.93, 0.18 * enter_u), false, 1.0)
-	_draw_calipers(self, l_rect.grow(lerpf(4.0, 0.0, enter_u)), Color(0.78, 0.86, 0.93, 0.26 * enter_u), 6.0)
-
-	var seat_y := l_rect.position.y + 15.0
-	SC_ICONS.draw_t3(self, _icon_box(l_rect.position.x + 24, seat_y), &"ally", Color(lw_ink, enter_u))
-	_etch(self, l_rect.position.x + 40, seat_y, 48, "%02d" % (me + 1), 13, Color(ICE_WHITE, enter_u))
-	SC_ICONS.draw_t2(self, _icon_box(l_rect.end.x - 56, seat_y), &"fleet", Color(DIM, enter_u))
-	_etch(self, l_rect.end.x - 42, seat_y, 28, str(book.seats.size()), 13, Color(ICE_WHITE, enter_u), RIGHT)
-
-	var state_y := l_rect.position.y + 60.0
-	if not book.seats.has(me):
-		return
-	var seat: Dictionary = book.seats[me]
-	_draw_mini_avatar(Rect2(l_rect.position.x + 14, state_y - 19, 38, 38),
-			int(seat.get("commander", me)), lw_ink, enter_u)
-	var state_box := _icon_box(l_rect.get_center().x + 2, state_y, 30)
-	var state_ink := Color(lw_ink, enter_u)
-	if held >= 0:
-		SC_ICONS.draw_t2(self, state_box, &"victory" if done else &"lock", state_ink)
-	elif done or _outbid >= 0:
-		SC_ICONS.draw_t3(self, state_box, &"empty_slot" if done else &"warning", state_ink)
-	else:
-		SC_ICONS.draw_t2(self, state_box, &"ready", state_ink)
-	var active_lot := held if held >= 0 or done else _outbid
-	if active_lot >= 0:
-		_etch(self, l_rect.end.x - 70, state_y, 56, "%02d" % (active_lot + 1), 21, state_ink, RIGHT)
-
-	# 2. Center Module: Master Phase Header & Countdown Chronometer.
-	draw_rect(cur_rect, Color(GLASS_BG, 0.60 * enter_u), true)
-	draw_rect(Rect2(cur_rect.position.x + 1.0, cur_rect.position.y + 1.0, cur_rect.size.x - 2.0, 38.0), Color(HDR_GLASS, 0.36 * enter_u), true)
-	draw_line(Vector2(cur_rect.position.x + 1.0, cur_rect.position.y + 39.5), Vector2(cur_rect.end.x - 1.0, cur_rect.position.y + 39.5),
-			Color(0.78, 0.86, 0.93, 0.13 * enter_u), 1.0, false)
-	eve_dot_matrix(self, cur_rect.grow(-4.0), 0.055 * enter_u, status_ink, 14.0)
-	eve_selection_line(self, cur_rect, enter_u, status_ink, 0.0, false)
-	if _age < 0.34:
-		eve_probe_swipe(self, cur_rect, clampf(_age / 0.34, 0.0, 1.0), status_ink, true, false)
-	elif _extended > 1.24:
-		eve_probe_swipe(self, cur_rect, clampf((1.6 - _extended) / 0.36, 0.0, 1.0), BRASS, true, false)
-	draw_rect(cur_rect, Color(0.78, 0.86, 0.93, 0.20 * enter_u), false, 1.0)
-	_draw_calipers(self, cur_rect.grow(lerpf(6.0, 0.0, enter_u)), Color(status_ink.lerp(ICE_WHITE, 0.35), 0.44 * enter_u), 7.0)
-
-	var top_cy := cur_rect.position.y + 20.0
-	# Leave the center slot clear while the shared phase icon docks.
-	if done or _auction_banner_age() < 0.0:
-		SC_ICONS.draw_t2(self, _icon_box(cx, top_cy, 28), &"auction", Color(status_ink, enter_u))
-	SC_ICONS.draw_t2(self, _icon_box(cx - 102, top_cy, 22), &"round", Color(status_ink, enter_u))
-	_etch(self, cx - 84, top_cy, 48, "%02d" % book.round_no, 16, Color(ICE_WHITE, enter_u))
-	SC_ICONS.draw_t2(self, _icon_box(cx + 70, top_cy, 22), &"hand", Color(status_ink, enter_u))
-	_etch(self, cx + 88, top_cy, 44, str(book.lots.size()), 16, Color(ICE_WHITE, enter_u))
-
-	if not done and _extended > 0.0:
-		var et := 1.0 - _extended / 1.6
-		var ext_a := (1.0 - et * et) * enter_u
-		var ext_box := Rect2(cur_rect.position.x + 14.0, top_cy - 10.0, 94.0, 20.0)
-		draw_rect(ext_box, Color("14110b", 0.76 * ext_a), true)
-		draw_rect(ext_box, Color(BRASS, 0.54 * ext_a), false, 1.0)
-		SC_ICONS.draw_t3(self, _icon_box(ext_box.position.x + 20, top_cy, 18), &"cooldown", Color(BRASS, ext_a))
-		_etch(self, ext_box.position.x + 34, top_cy, 48, "%02d" % int(BOOK.GRACE), 13, Color(BRASS, ext_a), CENTER)
-
-	var bar_rect := Rect2(cur_rect.position.x + 26.0, cur_rect.position.y + 60.0, 434.0, 9.0)
-	var ratio := 1.0 if done else (book.remaining / BOOK.DURATION)
-	holo_gauge(bar_rect, ratio, Color(status_ink, enter_u), 36)
-	draw_line(Vector2(bar_rect.end.x + 14.5, cur_rect.position.y + 52.0), Vector2(bar_rect.end.x + 14.5, cur_rect.position.y + 78.0),
-			Color(0.78, 0.86, 0.93, 0.16 * enter_u), 1.0, false)
-	var clock_y := cur_rect.position.y + 64.5
-	if done:
-		SC_ICONS.draw_t3(self, _icon_box(bar_rect.end.x + 70, clock_y, 28), &"check", Color(BRASS, enter_u))
-	else:
-		SC_ICONS.draw_t3(self, _icon_box(bar_rect.end.x + 43, clock_y, 24), &"clock", Color(status_ink, enter_u))
-		_etch(self, bar_rect.end.x + 59, clock_y, 44, "%02d" % ceili(book.remaining), 22,
-				Color(CRIMSON if urgent else ICE_WHITE, enter_u), RIGHT)
-
-	# Available energy, reserved bid and animated payout.
-	var wallet_val: int = book.seats[me].coin
-	if held >= 0:
-		wallet_val -= int(book.lots[held].price)
-	if done and book.receipts.has(me):
-		var receipt: Dictionary = book.receipts[me]
-		var credit := _payout(receipt.dividend)
-		wallet_val = receipt.balance - receipt.dividend + roundi(credit)
-
-	var e_ink := BRASS if (held >= 0 or done) else ACCENT
-	draw_rect(r_rect, Color(GLASS_BG, 0.56 * enter_u), true)
-	draw_rect(Rect2(r_rect.position.x + 1.0, r_rect.position.y + 1.0, r_rect.size.x - 2.0, 28.0), Color(HDR_GLASS, 0.36 * enter_u), true)
-	draw_line(Vector2(r_rect.position.x + 1.0, r_rect.position.y + 29.5), Vector2(r_rect.end.x - 1.0, r_rect.position.y + 29.5),
-			Color(0.78, 0.86, 0.93, 0.13 * enter_u), 1.0, false)
-	draw_rect(Rect2(r_rect.end.x - 2.2, r_rect.position.y + 10.0, 2.2, r_rect.size.y - 20.0), Color(e_ink, 0.88 * enter_u), true)
-	draw_rect(r_rect, Color(0.78, 0.86, 0.93, 0.18 * enter_u), false, 1.0)
-	_draw_calipers(self, r_rect.grow(lerpf(4.0, 0.0, enter_u)), Color(e_ink.lerp(ICE_WHITE, 0.35), 0.30 * enter_u), 6.0)
-
-	SC_ICONS.draw_t2(self, _icon_box(r_rect.position.x + 24, seat_y, 22), &"energy", Color(e_ink, enter_u))
-	if not done and (held >= 0 or _fund_age < 1.0):
-		_draw_funds_delta(held, r_rect.end.x - 96.0, r_rect.position.y + 15.0)
-	elif done:
-		SC_ICONS.draw_t3(self, _icon_box(r_rect.end.x - 24, seat_y), &"check", Color(BRASS, enter_u))
-
-	_etch(self, r_rect.position.x + 14, r_rect.position.y + 49, 88, "%02d" % wallet_val, 22, Color(ICE_WHITE, enter_u))
-	if not done:
-		_etch(self, r_rect.end.x - 90, r_rect.position.y + 51, 76, "/ %02d" % int(book.seats[me].coin),
-				14, Color(DIM, enter_u), RIGHT)
-
-	var e_bar := Rect2(r_rect.position.x + 14.0, r_rect.position.y + 72.0, r_rect.size.x - 28.0, 7.0)
-	var e_ratio := clampf(float(wallet_val) / maxf(18.0, float(book.seats[me].coin)), 0.0, 1.0)
-	holo_gauge(e_bar, e_ratio, Color(e_ink, enter_u), 14)
-
-
-func _draw_funds_delta(held: int, x: float, y: float) -> void:
-	var frozen := held >= 0
-	var ink := BRASS if frozen else ACCENT
-	var amount: int = book.lots[held].price if frozen else _released
-	var alpha := 0.94 if frozen else (1.0 - smoothstep(0.60, 1.0, _fund_age))
-	SC_ICONS.draw_t2(self, _icon_box(x + 12, y, 18), &"lock" if frozen else &"energy", Color(ink, alpha))
-	_etch(self, x + 24, y, 58, ("%02d" if frozen else "+%02d") % amount, 13, Color(ink, alpha), RIGHT)
 
 
 # The live battle replaces the model's percentage with flat attack power.
@@ -1111,6 +908,59 @@ func _draw_mini_avatar(rect: Rect2, commander_id: int, border_col: Color, alpha:
 	draw_rect(rect, Color(border_col.r, border_col.g, border_col.b, 0.40 * alpha), false, 1.0)
 
 
+## 底部星币框：沿用本作商店能量框的四边闭合框线，放大居中展示当前星币与下回合星币收入。
+func _draw_coin_frame(done: bool, held: int) -> void:
+	var enter_u := _ease_out(clampf((_age - 0.04) / 0.24, 0.0, 1.0))
+	if enter_u <= 0.01:
+		return
+	var face := Rect2(COIN_FRAME.position.x, COIN_FRAME.position.y + 12.0 * (1.0 - enter_u), COIN_FRAME.size.x, COIN_FRAME.size.y)
+	var alpha := enter_u
+	# 当前可用星币：领先时扣除已冻结出价；落槌后按回执播分红动效。
+	var wallet_val: int = int(book.seats[me].coin)
+	if held >= 0:
+		wallet_val -= int(book.lots[held].price)
+	if done and book.receipts.has(me):
+		var receipt: Dictionary = book.receipts[me]
+		wallet_val = int(receipt.balance) - int(receipt.dividend) + roundi(_payout(int(receipt.dividend)))
+	# 与战斗常驻商店框一致：深色玻璃底、四边闭合钢蓝边、顶部强调线。
+	draw_rect(face, Color("0b1620", 0.82 * alpha), true)
+	var border := Color(HOLO_ICE, 0.42 * alpha)
+	draw_rect(face, border, false, 1.0)
+	draw_line(Vector2(face.position.x + 18.0, face.position.y + 0.5),
+			Vector2(face.end.x - 18.0, face.position.y + 0.5), Color(ACCENT, 0.44 * alpha), 1.5, true)
+	# 单补右竖线封口，避免非整数缩放下边框丢线。
+	draw_line(Vector2(face.end.x - 0.5, face.position.y + 0.5),
+			Vector2(face.end.x - 0.5, face.end.y - 0.5), border, 1.2, true)
+
+	var cx := face.get_center().x
+	var top := face.position.y
+	_etch(self, face.position.x, top + 26.0, face.size.x, "当前星币", 15,
+			Color(SILVER, 0.92 * alpha), CENTER)
+	# 主读数：居中放大显示当前可用星币。
+	var num := str(wallet_val)
+	var nw := ceilf(_figures.get_string_size(num, LEFT, -1, FONT.s(50)).x)
+	var icon := 44.0
+	var main_gap := 10.0
+	var main_w := icon + main_gap + nw
+	var main_cy := top + 66.0
+	var main_x := cx - main_w * 0.5
+	SC_ICONS.draw_t2(self, Rect2(main_x, main_cy - icon * 0.5, icon, icon), &"energy", Color(HOLO_ICE, alpha))
+	_etch(self, main_x + icon + main_gap, main_cy, nw + 8.0, num, 50, Color(ICE_WHITE, alpha), LEFT)
+	# 分隔线 + 下回合星币收入（进场已按规则预发；此处仅展示数值）。
+	draw_line(Vector2(cx - 92.0, top + 94.0), Vector2(cx + 92.0, top + 94.0), Color(HOLO_ICE, 0.14 * alpha), 1.0, false)
+	var inc_num := "+%d" % maxi(0, int(book.next_income))
+	var inc_txt := "下回合可得"
+	var lw := ceilf(_figures.get_string_size(inc_txt, LEFT, -1, FONT.s(16)).x)
+	var iw := ceilf(_figures.get_string_size(inc_num, LEFT, -1, FONT.s(20)).x)
+	var sub_icon := 18.0
+	var sub_w := sub_icon + 6.0 + lw + 8.0 + iw
+	var sub_x := cx - sub_w * 0.5
+	var sub_cy := top + 112.0
+	SC_ICONS.draw_t2(self, Rect2(sub_x, sub_cy - 9.0, sub_icon, sub_icon), &"energy", Color(BRASS, 0.92 * alpha))
+	_etch(self, sub_x + sub_icon + 6.0, sub_cy, lw + 4.0, inc_txt, 16, Color(SILVER, 0.95 * alpha), LEFT)
+	_etch(self, sub_x + sub_icon + 6.0 + lw + 8.0, sub_cy, iw + 4.0, inc_num, 20, Color(BRASS, alpha), LEFT)
+
+
 func _draw_open_brackets(canvas: CanvasItem, rect: Rect2, col: Color, arm := 6.0,
 		_weight := 1.0, fill_alpha := 0.38, hot := 0.0) -> void:
 	var bg := GLASS_BG.lerp(Color("0d1826"), 0.60 * hot)
@@ -1134,7 +984,9 @@ func _draw_bid_trigger(b: Instrument, i: int) -> void:
 	var done := not book.receipts.is_empty()
 	var held := book.holding(me)
 	var mine: bool = int(book.lots[i].leader) == me
-
+	# 已领先某件时，其余列不画任何按钮/锁；被超价后 holding 归 -1，各列才恢复「+1」出价入口。
+	if not done and held >= 0 and not mine:
+		return
 	var col: Color
 	var fill_a := 0.38
 	if done and mine:
@@ -1167,100 +1019,15 @@ func _draw_bid_trigger(b: Instrument, i: int) -> void:
 	b.draw_set_transform(Vector2.ZERO)
 
 
-func _draw_exit_trigger(b: Instrument, is_resume: bool) -> void:
+func _draw_exit_trigger(b: Instrument) -> void:
 	var hot := smoothstep(0.0, 1.0, b.heat)
 	var rect := Rect2(Vector2.ZERO, b.size).grow(-1.0)
-	var base_col := Color(ACCENT, 0.82) if is_resume else Color(SILVER, 0.56)
+	var base_col := Color(ACCENT, 0.82)
 	if b.disabled:
 		base_col = Color(0.78, 0.86, 0.93, 0.22)
 	_draw_open_brackets(b, rect, base_col, 6.0, 1.0, 0.40 if not b.disabled else 0.24, 0.0 if b.disabled else hot)
 	var p := rect.get_center()
-	var tint := DIM if b.disabled else SILVER.lerp(ICE_WHITE, hot)
-	if is_resume:
-		SC_ICONS.draw_t3(b, _icon_box(p.x, p.y, 30), &"check", ACCENT.lerp(ICE_WHITE, hot))
-	else:
-		SC_ICONS.draw_t2(b, _icon_box(p.x, p.y, 30), &"skip", tint)
-
-
-func _draw_footer(done: bool, held: int) -> void:
-	var f := FOOTER
-	var enter_u := _ease_out(clampf((_age - 0.04) / 0.24, 0.0, 1.0))
-	if enter_u <= 0.01:
-		return
-	var fy := 12.0 * (1.0 - enter_u)
-	var cur_rect := Rect2(f.position.x, f.position.y + fy, f.size.x, f.size.y)
-	var ftr_ink := BRASS if done else ACCENT
-
-	# Quiet, clinical smoked optical slate dividend ledger housing (ZERO lot-to-pool energy flow or inflow surge sweep!).
-	draw_rect(cur_rect, Color(GLASS_BG, 0.58 * enter_u), true)
-	draw_rect(Rect2(cur_rect.position.x + 1.0, cur_rect.position.y + 1.0, cur_rect.size.x - 2.0, 28.0),
-			Color(HDR_GLASS, 0.36 * enter_u), true)
-	draw_line(Vector2(cur_rect.position.x + 1.0, cur_rect.position.y + 29.5),
-			Vector2(cur_rect.end.x - 1.0, cur_rect.position.y + 29.5),
-			Color(0.78, 0.86, 0.93, 0.12 * enter_u), 1.0, false)
-	eve_dot_matrix(self, cur_rect.grow(-4.0), 0.045 * enter_u, ftr_ink, 14.0)
-	eve_selection_line(self, cur_rect, enter_u, ftr_ink, 0.0, true)
-	if _age > 0.04 and _age < 0.38:
-		eve_probe_swipe(self, cur_rect, clampf((_age - 0.04) / 0.34, 0.0, 1.0), ftr_ink, true, false)
-	draw_rect(cur_rect, Color(0.78, 0.86, 0.93, 0.19 * enter_u).lerp(Color(BRASS, 0.38 * enter_u), 1.0 if done else 0.0), false, 1.0)
-	_draw_calipers(self, cur_rect.grow(lerpf(4.0, 0.0, enter_u)), Color(ftr_ink.lerp(ICE_WHITE, 0.35), 0.32 * enter_u), 6.0)
-
-	var top_y := cur_rect.position.y + 15.0
-	SC_ICONS.draw_t2(self, _icon_box(cur_rect.position.x + 30, top_y, 22), &"coin", Color(ftr_ink, enter_u))
-	SC_ICONS.draw_t2(self, _icon_box(cur_rect.position.x + 66, top_y), &"fleet", Color(DIM, enter_u))
-	_etch(self, cur_rect.position.x + 84, top_y, 44, str(book.seats.size()), 13, Color(DIM, enter_u))
-	SC_ICONS.draw_t2(self, _icon_box(cur_rect.end.x - 98, top_y), &"energy", Color(ftr_ink, enter_u))
-	_etch(self, cur_rect.end.x - 80, top_y, 60, "%02d" % _q_div, 17, Color(ICE_WHITE, enter_u), RIGHT)
-
-	var bar_rect := Rect2(cur_rect.position.x + 20.0, cur_rect.position.y + 38.0, cur_rect.size.x - 40.0, 7.0)
-	var pool_ratio := clampf(float(_q_div) / 24.0, 0.05, 1.0) if _q_div > 0 else 0.0
-	draw_rect(bar_rect, Color(GLASS_DEEP, 0.46 * enter_u), true)
-	draw_rect(bar_rect, Color(0.78, 0.86, 0.93, 0.16 * enter_u), false, 1.0)
-	var gap := 2.0
-	var inner := bar_rect.grow(-1.0)
-	var cell_w := (inner.size.x - gap * float(DIV_SEGMENTS - 1)) / float(DIV_SEGMENTS)
-	var lit_segs := clampi(int(floorf(pool_ratio * float(DIV_SEGMENTS) + 0.001)), 0, DIV_SEGMENTS)
-	var seg_col := BRASS if done else ACCENT
-	for s in DIV_SEGMENTS:
-		var sx := inner.position.x + float(s) * (cell_w + gap)
-		var cell := Rect2(sx, inner.position.y, cell_w, inner.size.y)
-		if s < lit_segs:
-			draw_rect(cell, Color(seg_col, 0.82 * enter_u), true)
-		else:
-			draw_rect(cell, Color(0.65, 0.76, 0.85, 0.09 * enter_u), true)
-
-	var bot_y := cur_rect.end.y - 16.0
-	SC_ICONS.draw_t3(self, _icon_box(cur_rect.position.x + 30, bot_y), &"ally", Color(ftr_ink, enter_u))
-	_etch(self, cur_rect.position.x + 48, bot_y, 48, "%02d" % (me + 1), 13, Color(ICE_WHITE, enter_u))
-	SC_ICONS.draw_t3(self, _icon_box(cur_rect.end.x - 130, bot_y), &"check" if done else &"clock", Color(ftr_ink, enter_u))
-	SC_ICONS.draw_t2(self, _icon_box(cur_rect.end.x - 98, bot_y), &"energy", Color(BRASS, enter_u))
-	_etch(self, cur_rect.end.x - 80, bot_y, 60, "+%02d" % _q_ret, 16, Color(BRASS, enter_u), RIGHT)
-
-	if done and book.receipts.has(me):
-		var receipt: Dictionary = book.receipts[me]
-		var rec_u := _ease_out(clampf(_gavel / 0.24, 0.0, 1.0)) * enter_u
-		if rec_u > 0.01:
-			var rec_box := Rect2(cur_rect.position.x, cur_rect.position.y - 36.0 + (1.0 - rec_u) * 6.0, cur_rect.size.x, 28.0)
-			draw_rect(rec_box, Color("0b121b", 0.72 * rec_u), true)
-			draw_rect(Rect2(rec_box.position.x, rec_box.position.y + 4.0, 2.2, rec_box.size.y - 8.0), Color(BRASS, 0.92 * rec_u), true)
-			draw_rect(rec_box, Color(BRASS, 0.38 * rec_u), false, 1.0)
-			var r_cy := rec_box.get_center().y
-			var x0 := rec_box.position.x
-			if held >= 0:
-				SC_ICONS.draw_t2(self, _icon_box(x0 + 72, r_cy, 22), &"victory", Color(BRASS, rec_u))
-				_etch(self, x0 + 94, r_cy, 60, "%02d" % (held + 1), 15, Color(BRASS, rec_u))
-			else:
-				SC_ICONS.draw_t3(self, _icon_box(x0 + 96, r_cy), &"empty_slot", Color(DIM, rec_u))
-			for dx in [194.5, 326.5, 458.5]:
-				draw_line(Vector2(x0 + dx, rec_box.position.y + 6.0), Vector2(x0 + dx, rec_box.end.y - 6.0),
-						Color(0.78, 0.86, 0.93, 0.18 * rec_u), 1.0, false)
-			SC_ICONS.draw_t2(self, _icon_box(x0 + 224, r_cy), &"auction", Color(ICE_WHITE, rec_u))
-			var paid := "−%02d" % int(receipt.paid) if receipt.paid > 0 else "00"
-			_etch(self, x0 + 242, r_cy, 72, paid, 14, Color(ICE_WHITE, rec_u))
-			SC_ICONS.draw_t2(self, _icon_box(x0 + 356, r_cy), &"coin", Color(BRASS, rec_u))
-			_etch(self, x0 + 374, r_cy, 72, "+%02d" % int(receipt.dividend), 14, Color(BRASS, rec_u))
-			SC_ICONS.draw_t2(self, _icon_box(x0 + 488, r_cy), &"energy", Color(ICE_WHITE, rec_u))
-			_etch(self, x0 + 506, r_cy, 72, "%02d" % int(receipt.balance), 14, Color(ICE_WHITE, rec_u))
+	SC_ICONS.draw_t3(b, _icon_box(p.x, p.y, 30), &"check", ACCENT.lerp(ICE_WHITE, hot))
 
 
 func _payout(amount: int) -> float:

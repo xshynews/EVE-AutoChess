@@ -844,9 +844,14 @@ func _toast(canvas: Surface, seat: int, anchor: Vector2) -> void:
 	var out := smoothstep(TOAST_IN + TOAST_HOLD, TOAST_DURATION, event.age)
 	var a := smoothstep(0., .10, event.age) * (1. - out)
 	anchor -= Vector2(22, 4) * out
+	# 手机横屏：六人榜整体移到画布左侧，原先画在榜单行左侧的合成/升级提示会被挤到屏幕外或压住左上「舰队构成」入口。
+	# 这段横向改画在榜单行右侧（棋盘空档），PC 端仍按原锚点在排行榜左侧弹出。
+	var mobile_toast := mobile_ui_k() > 1.001
 	if event.has("ship"):
 		var ease_t := 1. - pow(1. - t, 5.)
 		var center := anchor - Vector2(30. + 10. * (1. - ease_t), 0.)
+		if mobile_toast:
+			center = Vector2(1948.0 - 10.0 * (1.0 - ease_t), anchor.y)
 		var half := Vector2(25, 22) * (.90 + .10 * ease_t - .05 * out)
 		var frame := Rect2((center - half).round(), (half * 2.).round())
 		_matte_module(canvas, frame, AMBER, .42, .22, 2., 0., a)
@@ -859,6 +864,8 @@ func _toast(canvas: Surface, seat: int, anchor: Vector2) -> void:
 		return
 	var ease_p := 1. - pow(1. - t, 5.)
 	var pill := Rect2(roundf(anchor.x - 66. - 12. * (1. - ease_p)), roundf(anchor.y - 14.), 60., 28.)
+	if mobile_toast:
+		pill = Rect2(roundf(1912.0 - 12. * (1. - ease_p)), roundf(anchor.y - 14.), 60., 28.)
 	_matte_module(canvas, pill, ACCENT, .42, .22, 2., 0., a)
 	SC_ICONS.draw_t2(canvas, Rect2(pill.position + Vector2(4, 2), Vector2(24, 24)), &"upgrade", Color(Color.WHITE, a))
 	_etched_str(canvas, _font_num, pill.position.x + 30., anchor.y, 26., str(event.tier), 15, Color(TEXT, a), CENTER)

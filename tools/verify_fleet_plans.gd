@@ -9,6 +9,7 @@ const Share := preload("res://scripts/starchess/sc_fleet_share.gd")
 const Alias := preload("res://scripts/data/sc_fleet_alias.gd")
 const Official := preload("res://scripts/data/sc_fleet_plan_table.gd")
 const MatchSystems := preload("res://scripts/starchess/sc_match_systems.gd")
+const Kits := preload("res://scripts/starchess/sc_commander_kits.gd")
 
 const SAMPLE_SUPPORT := "sp_my2fn96641ta"   # 外置护盾（ref_name 防御领域，playable）
 const SAMPLE_EFFECT := "fx_mxt0oetrc336"    # 核心到位（implemented）
@@ -79,7 +80,7 @@ func _run() -> void:
 	_ok(Schema.kind_of_id("condor") == "ship" and Schema.kind_of_id(SAMPLE_SUPPORT) == "support" and Schema.kind_of_id(SAMPLE_EFFECT) == "effect", "kind_of_id 三类牌识别")
 	_ok(Official.all() is Array and Official.find("x").is_empty(), "官方表入口可用")
 	var off_all: Array = Official.all()
-	_ok(off_all.size() == 4, "官方推荐表已录入 S1 四套构成", "count=%d" % off_all.size())
+	_ok(off_all.size() == 6, "官方推荐表已录入六套构成", "count=%d" % off_all.size())
 	var off_ids: Dictionary = {}
 	for off_v in off_all:
 		var off: Dictionary = off_v
@@ -94,6 +95,14 @@ func _run() -> void:
 	_ok(str(Official.find("official_zhulu_tactic").get("commander_id", "")) == "cm_my4gd5tms55r", "逐鹿战术牌流挂在梅京名下")
 	_ok(str(Official.find("official_jiadali_entry").get("name", "")) == "加达里入场流" and str(Official.find("official_jiadali_entry").get("commander_id", "")) == "cm_my4gd5tms55r", "加达里入场流挂在梅京名下")
 	_ok(str(Official.find("official_heluo_core").get("name", "")) == "米玛塔尔核心流" and str(Official.find("official_heluo_core").get("commander_id", "")) == "cm_my17pywdf9cv", "米玛塔尔核心流挂在卡特兹名下")
+	_ok(str(Official.find("official_mimic_copy").get("name", "")) == "混编复制流" and str(Official.find("official_mimic_copy").get("commander_id", "")) == "cm_my4m99mtb0oh", "混编复制流挂在威洛普名下")
+	_ok(str(Official.find("official_hive_guard").get("name", "")) == "母巢承伤流" and str(Official.find("official_hive_guard").get("commander_id", "")) == "cm_my1952uz0k3h", "母巢承伤流挂在巴瑟普名下")
+	var covered_cmds: Dictionary = {}
+	for off_v2 in off_all:
+		covered_cmds[str((off_v2 as Dictionary).get("commander_id", ""))] = true
+	for cmd_row in Kits.playable_commanders():
+		var cmd_id := str(cmd_row.get("id", ""))
+		_ok(covered_cmds.has(cmd_id), "每个指挥官至少有一套官方推荐：" + str(cmd_row.get("name", "")), "cid=" + cmd_id)
 
 	# ── 2. 校验 / 归一 ────────────────────────────────────────────
 	var plan := _sample_plan()

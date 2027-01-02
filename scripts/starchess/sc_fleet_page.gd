@@ -135,15 +135,18 @@ func _ready() -> void:
 	_commander_id = str(active_ref.get("commander_id", ""))
 	if _commander_id.is_empty() or not _commander_by_id.has(_commander_id):
 		_commander_id = str(_commanders[0].get("id", "")) if not _commanders.is_empty() else ""
-	# 局内（P4）：锁定本局指挥官，避免打开的是别的指挥官的构成板
-	if has_meta(&"battle_commander_id"):
-		var battle_cid := str(get_meta(&"battle_commander_id", ""))
-		if _commander_by_id.has(battle_cid):
-			_commander_id = battle_cid
 	var last_tab := str(_store.get_last_tab())
 	_tab = Schema.TABS.find(last_tab)
 	if _tab < 0:
 		_tab = 0
+	# 2027-01-02：官方/玩家页签是“浏览处”，默认看全部；否则当前指挥官筛选下会只看到自己那一套。
+	# 只有「我的构成」页签按本局/当前指挥官定位（局内锁定本局指挥官；应用时仍只允许本局指挥官）。
+	if _tab != 2:
+		_commander_id = ""
+	elif has_meta(&"battle_commander_id"):
+		var battle_cid := str(get_meta(&"battle_commander_id", ""))
+		if _commander_by_id.has(battle_cid):
+			_commander_id = battle_cid
 	_build_ui()
 	_layout()
 	resized.connect(_layout)
@@ -551,6 +554,13 @@ func _update_account_label() -> void:
 
 func _select_tab(index: int, initial: bool = false) -> void:
 	_tab = clampi(index, 0, 2)
+	var bcid := _battle_cid()
+	if _tab != 2:
+		# 官方/玩家推荐是全局浏览页，默认落回“全部指挥官”，不被当前/本局指挥官过滤成空列表。
+		_commander_id = ""
+	if _tab == 2 and not bcid.is_empty() and _commander_by_id.has(bcid):
+		# 局内“我的构成”只管理本局指挥官的构成板。
+		_commander_id = bcid
 	if _tab == 2 and _commander_id.is_empty():
 		_commander_id = str(_store.get_active_ref().get("commander_id", ""))
 		if not _commander_by_id.has(_commander_id) and not _commanders.is_empty():
@@ -624,13 +634,14 @@ func _make_commander_btn(cid: String, title: String, subtitle: String, selected:
 		var row: Dictionary = _commander_by_id.get(cid, {})
 		emp = str(row.get("empire_cn", ""))
 	b.setup(title, subtitle, face, emp, selected, all_mode)
-	b.disabled = has_meta(&"battle_commander_id") and cid != _commander_id
+	# 仅局内「我的构成」锁定本局指挥官；官方/玩家推荐允许浏览全部指挥官筛查。
+	b.disabled = _tab == 2 and not _battle_cid().is_empty() and cid != _commander_id
 	b.pressed.connect(_select_commander.bind(cid))
 	return b
 
 
 func _select_commander(cid: String) -> void:
-	if has_meta(&"battle_commander_id") or (_tab == 2 and cid.is_empty()):
+	if _tab == 2 and (not _battle_cid().is_empty() or cid.is_empty()):
 		return
 	_commander_id = cid
 	_rebuild_commander_col()
@@ -870,6 +881,10 @@ func _mine_entries_marked() -> Array:
 
 # ───────────────────────── 卡片 ─────────────────────────
 
+func _battle_cid() -> String:
+	return str(get_meta(&"battle_commander_id", "")) if has_meta(&"battle_commander_id") else ""
+
+
 func _entry_plan(entry: Dictionary) -> Dictionary:
 	var pv: Variant = entry.get("plan", {})
 	return pv if typeof(pv) == TYPE_DICTIONARY else {}
@@ -1101,14 +1116,21 @@ func _make_entry_card(entry: Dictionary) -> Control:
 
 	match source:
 		"official", "player":
+			var bcid_apply := _battle_cid()
+			var locked_other := not bcid_apply.is_empty() and cid != bcid_apply
 			var b1 := HBoxContainer.new()
 			b1.alignment = BoxContainer.ALIGNMENT_END
 			b1.add_theme_constant_override("separation", 8)
 			right.add_child(b1)
 			b1.add_child(_btn("详情", _open_detail.bind(entry), Vector2(68, 36), false, 13))
 			b1.add_child(_btn("收藏", _favorite_entry.bind(entry), Vector2(68, 36), false, 13))
-			b1.add_child(_btn("应用", _apply_entry.bind(entry), Vector2(92, 36), true, 13))
-			var hint := _label("查看完整站位与三阶段运营", 10, DIM_MUTED)
+			var apply_btn := _btn("仅查看" if locked_other else "应用", _apply_entry.bind(entry), Vector2(92, 36), not locked_other, 13)
+			apply_btn.disabled = locked_other
+			b1.add_child(apply_btn)
+			var hint_text := "查看完整站位与三阶段运营"
+			if locked_other:
+				hint_text = "本局指挥官：%s · 其他指挥官仅可查看" % str((_commander_by_id.get(bcid_apply, {}) as Dictionary).get("name", bcid_apply))
+			var hint := _label(hint_text, 10, DIM_MUTED)
 			hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			right.add_child(hint)
 		"mine":
@@ -1252,7 +1274,11 @@ func _apply_entry(entry: Dictionary) -> void:
 	var source := str(entry.get("source", ""))
 	var plan := _entry_plan(entry)
 	var cid := str(plan.get("commander_id", ""))
-	if cid != str(get_meta(&"battle_commander_id", cid)):
+	var bcid_here := _battle_cid()
+	if not bcid_here.is_empty() and cid != bcid_here:
+		var cmd_other := str((_commander_by_id.get(cid, {}) as Dictionary).get("name", cid))
+		var cmd_mine := str((_commander_by_id.get(bcid_here, {}) as Dictionary).get("name", bcid_here))
+		_toast("本局指挥官是「%s」，只能应用该指挥官的构成（这套属于「%s」）" % [cmd_mine, cmd_other], true)
 		return
 	var pname := str(plan.get("name", "未命名构成"))
 	if source == "mine":

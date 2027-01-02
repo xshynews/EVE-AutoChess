@@ -99,7 +99,7 @@ func _ready() -> void:
 	_ok(str((lot0.get("ship", {}) as Dictionary).get("name", "")) == "海燕级", "舰船拍品按 ship_key 水合出完整数据")
 	var lot1: Dictionary = _scene._online_auction_book.lots[1]
 	_ok(str((lot1.get("effect", {}) as Dictionary).get("id", "")) == fx_id and str((lot1.get("ship", {}) as Dictionary).get("name", "")) != "", "效应牌拍品按 effect_id 水合")
-	_ok(_scene._desk.pass_btn.visible == false, "联机抢头彩隐藏「跳过等待」按钮")
+	_ok(not _scene._desk.has_method("_pass_round") and _scene._desk.get("pass_btn") == null, "拍卖面板已移除单机「跳过等待」按钮，联机/单机只剩落槌后的返回确认")
 	_ok(_scene._desk.book.seats.has(0) and int((_scene._desk.book.seats[0] as Dictionary).get("coin", -1)) == 16, "面板账本含服务器下发的席位钱包")
 
 	# 3) 出价：本地乐观落价 + 通过客户端队列发 /match/bid

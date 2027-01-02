@@ -355,13 +355,13 @@ func _ready() -> void:
 	box_fight_zone.draw.connect(_draw_fight_zone.bind(box_fight_zone))
 	shop_box.add_child(box_fight_zone)
 	if _shop_k() > 1.001:
-		# 手机横屏：右下改为大号能量球（点按切商店/手牌）+ 上方「开战」胶囊。
+		# 手机横屏：右下改回本作的完整矩形框（能量/商店区）+ 上方「开战」胶囊，不用圆形能量球。
 		shop_box.position = Vector2(1916., 74.)
-		shop_box.size = Vector2(200., 224.)
+		shop_box.size = Vector2(200., 172.)
 		box_fight_zone.position = Vector2(0., 0.)
 		box_fight_zone.size = Vector2(200., 60.)
-		box_shop_zone.position = Vector2(25., 74.)
-		box_shop_zone.size = Vector2(150., 150.)
+		box_shop_zone.position = Vector2(0., 74.)
+		box_shop_zone.size = Vector2(200., 96.)
 	_prep = DockGroup.new([shop_box], 0.)
 	_stock = DockGroup.new([reroll, lock_shop], 0.)
 	_layout_offers(game.SHOP_SLOTS)
@@ -378,13 +378,13 @@ func _ready() -> void:
 	sale_zone = SURFACE.new()
 	mount(sale_zone, SALE_DROP)
 	if _shop_k() > 1.001:
-		sale_zone.position = Vector2(1931., 138.)
-		sale_zone.size = Vector2(170., 170.)
+		sale_zone.position = Vector2(1912., 136.)
+		sale_zone.size = Vector2(208., 120.)
 	sale_zone.hide()
 	# 出售态画在右下双区框左区（商店/能量区）之上，盖住原本的能量读数。
 	mount(_sale_face, SALE_FACE)
 	if _shop_k() > 1.001:
-		_sale_face.position = Vector2(1942., 193.)
+		_sale_face.position = Vector2(1928., 164.)
 	_sale_face.pivot_offset = SALE_FACE.size * .5
 	_sale_face.z_index = 8
 	_sale_face.hide()
@@ -932,7 +932,7 @@ func _input(event: InputEvent) -> void:
 
 
 func toggle_shop() -> void:
-	if game._prep_blocked():
+	if not game.can_open_shop():
 		return
 	if game and game._inspector:
 		game._inspector.clear_preview()
@@ -998,8 +998,8 @@ func _drag_hand(index: int, point: Vector2, released: bool, origin: Vector2) -> 
 
 func _sync_controls() -> void:
 	var cards: Array = game.hand_cards()
-	_prep.present(self, not game.fighting)
-	_stock.present(self, shop_open and not game.fighting)
+	_prep.present(self, not game.fighting or game.can_open_shop())
+	_stock.present(self, shop_open and (not game.fighting or game.can_trade_shop()))
 	_pages.present(self, cards.size() > PAGE)
 	_hand_label.present(self, cards.size() > PAGE)
 	toggle.hide()
@@ -1344,8 +1344,7 @@ func refresh(reveal_last := false, requested_page := page) -> void:
 			card.cancel_press()
 			card._reset_drag()
 			game._inspector.clear_preview(card)
-	if game.fighting:
-		return
+	# 战斗期间仍刷新能量读数与货架（可点开商店买牌/刷新），手牌保持只读。
 	_sync_energy()
 	# Take one wallet snapshot for all shop quotes.
 	var quote: Dictionary = game._seats[0].duplicate()
@@ -1413,9 +1412,13 @@ func _sync_energy() -> void:
 func _sync_box_state() -> void:
 	if shop_box == null or box_shop_zone == null or box_fight_zone == null or not is_instance_valid(game):
 		return
+	var in_combat: bool = bool(game.fighting)
+	# 战斗期间只留左侧能量/商店区常驻；交叉剑开战区隐藏，备战恢复。
+	if box_fight_zone.visible == in_combat:
+		box_fight_zone.visible = not in_combat
 	box_shop_zone.accessibility_name = "加速轨道开关 · 当前能量 %d" % game._energy
-	box_shop_zone.tooltip_text = "加速轨道（商店）\n当前能量 %d，左侧暗色 +%d 为下回合收入\n点击数字区%s加速轨道  [S]" % [
-			game._energy, _income(), "关闭" if shop_open else "打开"]
+	box_shop_zone.tooltip_text = "加速轨道（商店）\n当前能量 %d，左侧暗色 +%d 为下回合收入\n点击数字区%s加速轨道%s" % [
+			game._energy, _income(), "关闭" if shop_open else "打开", "" if in_combat else "  [S]"]
 	box_fight_zone.disabled = game._online_active
 	box_fight_zone.accessibility_name = "自动开战" if game._online_active else "开始战斗"
 	box_fight_zone.tooltip_text = "开始战斗\n点击交叉剑立即开战（准备时间归零也会自动开战）\n剩余准备时间：%d 秒" % maxi(0, ceili(float(game.time_left)))
@@ -1681,7 +1684,7 @@ func _sale_target_at(pointer: Vector2) -> SaleTarget:
 
 func _mobile_sale_drop() -> Rect2:
 	if _shop_k() > 1.001:
-		return Rect2(1931., 138., 170., 170.)
+		return Rect2(1916., 148., 200., 96.)
 	return SALE_DROP
 
 
@@ -1901,7 +1904,7 @@ func refunded(amount: int) -> void:
 	if _sale_face._slide and _sale_face._slide.is_valid():
 		_sale_face._slide.kill()
 	_sale_face.reveal = 1.
-	_sale_face.position = Vector2(1942., 193.) if _shop_k() > 1.001 else SALE_FACE.position
+	_sale_face.position = Vector2(1928., 164.) if _shop_k() > 1.001 else SALE_FACE.position
 	_sale_face.modulate.a = 1.
 	_sale_face.show()
 	_sale_face.queue_redraw()
@@ -2805,6 +2808,22 @@ func _draw_shop_box_frame(b: Control) -> void:
 		return
 	if _shop_k() > 1.001:
 		return
+	if game.fighting:
+		# 战斗常驻态：只保留左侧能量/商店区，单区完整矩形外框（右竖边补齐，不画中缝与开战区）。
+		var hot_combat := 1. if box_shop_zone.is_hovered() else 0.
+		var face_combat := Rect2(30., 0., 133., 62.)
+		var border_combat := Color(HOLO_ICE, .38 + .14 * hot_combat).lerp(ACCENT, .78 * float(shop_open))
+		b.draw_rect(face_combat, Color("0b1620", .62).lerp(Color("0e2133", .78), .45 * float(shop_open)))
+		b.draw_rect(face_combat, border_combat, false, 1.)
+		# draw_rect 的右竖边在非整数缩放下可能过细消失，单独补画一条右竖线封口。
+		b.draw_line(Vector2(face_combat.end.x - .5, face_combat.position.y + .5),
+				Vector2(face_combat.end.x - .5, face_combat.end.y - .5), border_combat, 1.2, true)
+		b.draw_line(Vector2(face_combat.position.x + 12., face_combat.position.y),
+				Vector2(face_combat.end.x - 12., face_combat.position.y),
+				Color(ACCENT, .22 + .35 * float(shop_open) + .2 * hot_combat), 1.5)
+		b.draw_line(Vector2(30., 60.5), Vector2(face_combat.end.x, 60.5),
+				Color(ACCENT, .18 + .55 * hot_combat + .3 * float(shop_open)), 1.5)
+		return
 	var hot_l := 1. if box_shop_zone.is_hovered() else 0.
 	var hot_r := 1. if box_fight_zone.is_hovered() else 0.
 	var face := Rect2(30., 0., 216., 62.)
@@ -2827,7 +2846,7 @@ func _draw_shop_zone(b: Control) -> void:
 	if (sale_zone != null and sale_zone.visible) or _salvage_bay_hold > 0.:
 		return
 	if _shop_k() > 1.001:
-		_draw_shop_zone_orb(b)
+		_draw_shop_zone_panel(b)
 		return
 	var dim_col := Color(STEEL, .66).lerp(HOLO_ICE, .2 * float(shop_open))
 	HUD._etched_str(b, _figures, 0., 31., 26., "+%d" % _income(), 17, dim_col, CENTER)
@@ -2870,31 +2889,42 @@ func _draw_fight_zone(b: Control) -> void:
 	b.draw_set_transform(Vector2.ZERO)
 
 
-func _draw_shop_zone_orb(b: Control) -> void:
-	var c := b.size * .5
-	var r := minf(b.size.x, b.size.y) * .5 - 2.
+## 手机横屏：能量/商店常驻入口改用本作的完整切角矩形框（不再用圆形能量球，避免形似竞品）。
+func _draw_shop_zone_panel(b: Control) -> void:
 	var hot := 1. if b.is_hovered() else 0.
 	var wave := (.5 - .5 * cos(_box_time * 3.8)) if _remind_shop else 0.
-	var col := Color("8fc7e6").lerp(HOLO_ICE, .25 * hot + .35 * wave)
-	b.draw_circle(c, r, Color("071621", .92))
-	b.draw_circle(c, r - 5., Color("0d2434", .86))
-	b.draw_arc(c, r, 0., TAU, 64, Color(col, .62 + .26 * hot + .26 * wave), 2.2, true)
-	b.draw_arc(c, r - 8., 0., TAU, 48, Color(col, .18 + .12 * hot), 1.0, true)
-	b.draw_texture_rect(_radial, Rect2(Vector2.ZERO, b.size), false, Color(ACCENT, .06 + .10 * wave + .05 * hot))
-	HUD._etched_str(b, _figures, 0., 30., b.size.x, "+%d" % _income(), 20,
-			Color(STEEL, .95).lerp(HOLO_ICE, .2 * hot), CENTER)
-	var icon := 36.
+	var face := Rect2(2., 2., b.size.x - 4., b.size.y - 4.)
+	var poly := chamfer_path(face, 12.)
+	var border := Color(HOLO_ICE, .42 + .16 * hot + .18 * wave).lerp(ACCENT, .78 * float(shop_open))
+	b.draw_colored_polygon(poly, Color("0b1620", .78).lerp(Color("0e2133", .90), .45 * float(shop_open)))
+	var loop := poly.duplicate()
+	loop.append(poly[0])
+	b.draw_polyline(loop, border, 1.8, true)
+	# 顶部/底部强调线 + 四边闭合框线，保持与桌面单区框同一套视觉语言。
+	b.draw_line(Vector2(face.position.x + 16., face.position.y + .8),
+			Vector2(face.end.x - 16., face.position.y + .8),
+			Color(ACCENT, .30 + .35 * float(shop_open) + .2 * hot), 1.6, true)
+	b.draw_line(Vector2(face.position.x + 16., face.end.y - .8),
+			Vector2(face.end.x - 24., face.end.y - .8),
+			Color(ACCENT, .22 + .42 * hot + .3 * float(shop_open) + .18 * wave), 1.6, true)
+	# 顶部小行：下回合收入。
+	HUD._etched_str(b, _figures, 14., 18., 110., "+%d" % _income(), 17,
+			Color(STEEL, .95).lerp(HOLO_ICE, .25 * hot + .2 * wave), LEFT)
+	HUD._etched_str(b, _figures, 46., 18., 70., "下回合", 12, Color(DIM, .92), LEFT)
+	# 主行：能量图标 + 当前能量。
+	var icon := 34.
 	var num := str(roundi(_rolling_energy()))
-	var nw := ceilf(_figures.get_string_size(num, LEFT, -1, FONT.s(46)).x)
-	var total := icon + 6. + nw
-	var scale_k := 1. + .06 * wave + .04 * hot
-	b.draw_set_transform(c + Vector2(0., 10.), 0., Vector2(scale_k, scale_k))
-	SC_ICONS.draw_t2(b, Rect2(-total * .5, -icon * .5, icon, icon), &"energy", HOLO_ICE)
-	HUD._etched_str(b, _figures, -total * .5 + icon + 6., 0., nw + 4., num, 46, HOLO_ICE, LEFT)
+	var nw := maxf(28., ceilf(_figures.get_string_size(num, LEFT, -1, FONT.s(44)).x))
+	var total := icon + 8. + nw
+	var scale_k := 1. + .05 * wave + .035 * hot
+	var center := Vector2(b.size.x * .5, b.size.y * .56)
+	b.draw_set_transform(center, 0., Vector2(scale_k, scale_k))
+	SC_ICONS.draw_t2(b, Rect2(-total * .5, -icon * .5, icon, icon), &"energy", HOLO_ICE.lerp(Color.WHITE, .2 * wave))
+	HUD._etched_str(b, _figures, -total * .5 + icon + 8., 0., nw + 8., num, 44, Color("eef7ff"), LEFT)
 	b.draw_set_transform(Vector2.ZERO)
 	if _energy_age < 1. and _change != 0:
-		HUD._etched_str(b, _figures, 0., b.size.y - 22., b.size.x, "%+d" % _change, 18,
-				Color("9fe4ff", 1. - smoothstep(.42, 1., _energy_age)), CENTER)
+		HUD._etched_str(b, _figures, b.size.x - 78., 18., 64., "%+d" % _change, 15,
+				Color("9fe4ff", 1. - smoothstep(.42, 1., _energy_age)), RIGHT)
 
 
 func _draw_fight_capsule(b: Control) -> void:

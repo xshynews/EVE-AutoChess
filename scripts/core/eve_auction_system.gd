@@ -27,6 +27,8 @@ var pool := 0
 var round_no: int
 ## 第几次抢头彩（1/2：舰船品阶上限4/5、无模块；3：6阶效应牌）。
 var stage: int = 1
+## 进入抢头彩时已预发的「下一回合正常收入」；仅用于面板底部展示，不参与结算。
+var next_income: int = 0
 ## Optional shared-stock reservation, before any dividends or receipts exist.
 var reserve_ship: Callable
 var _rng := RandomNumberGenerator.new()
