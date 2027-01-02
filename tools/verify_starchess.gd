@@ -57,6 +57,7 @@ func _run() -> void:
 	await _step_kestrel_entry_rules()
 	_step_t2_keyword_rules()
 	_step_algos_stacking_rules()
+	_step_drone_death_rules()
 	await _step_ai_duels()
 	# Release the looping score and persistent UI voices before closing the mixer.
 	if is_instance_valid(_scene):
@@ -1345,6 +1346,193 @@ func _step_algos_stacking_rules() -> void:
 	_ok(overlap_stacks == 2, "阿尔格斯级叠加期间状态图标显示 2 组无人机（实际 %d）" % overlap_stacks)
 	_ok(after_first_stacks == 1, "第一组到期后状态图标保留第二组（实际 %d）" % after_first_stacks)
 
+
+## ── 无人机本体损毁后继续存活：阿尔格斯/狂怒者/特里斯坦/检察官 ─────────
+func _drone_case_sim(owner_id: String, owner_level: int = 1) -> Dictionary:
+	const MS = preload("res://scripts/starchess/sc_match_systems.gd")
+	const KW = preload("res://scripts/starchess/sc_keyword_engine.gd")
+	const ADAPTER = preload("res://scripts/starchess/sc_ship_adapter.gd")
+	var ms = MS.new()
+	var own: Dictionary = ms.new_seat(0, "")
+	for spec in [[owner_id, owner_level, Vector2i(6, 1)], ["moa", 1, Vector2i(6, 3)]]:
+		var card: Dictionary = ADAPTER.find_card(spec[0]).duplicate(true)
+		card["cell"] = spec[2]
+		card["level"] = spec[1]
+		card["temp_level"] = 0
+		card["equips"] = []
+		own.units.append(card)
+	var foe: Dictionary = ms.new_seat(1, "")
+	var enemy_card: Dictionary = ADAPTER.find_card("abaddon").duplicate(true)
+	enemy_card["cell"] = Vector2i(1, 1)
+	enemy_card["level"] = 1
+	enemy_card["temp_level"] = 0
+	enemy_card["equips"] = []
+	foe.units.append(enemy_card)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20270102
+	var sim = EveBattleSimulator.new()
+	sim.set_seed(20270102)
+	ms.setup_combat(sim, own, foe, rng)
+	KW.bind_combat_hooks(sim, {0: own, 1: foe})
+	var owner: EveShip = null
+	var ally: EveShip = null
+	var enemy: EveShip = null
+	var cell := EveShipDatabase.CELL_METERS
+	var oi := 0
+	for sh in sim.ships:
+		for layer in sh.hp.keys():
+			sh.max_hp[layer] = 1000000.0
+			sh.hp[layer] = 1000000.0
+		if sh.team == 0:
+			var pos := Vector3((-0.6 + 1.2 * oi) * cell, 0, cell * 1.1)
+			oi += 1
+			sh.body.position = pos
+			sh.body.previous_position = pos
+			sim._stations[sh.id] = pos
+			if owner == null and sh.ship_key == StringName(owner_id): owner = sh
+			elif ally == null: ally = sh
+		else:
+			enemy = sh
+			sh.body.position = Vector3(0, 0, -cell * 1.1)
+			sh.body.previous_position = sh.body.position
+			sim._stations[sh.id] = sh.body.position
+			sh.weapon_damage = 0.0
+			sh.skill_cap_max = 0.0
+			sh.skill_cap = 0.0
+	if ally != null:
+		ally.weapon_damage = 0.0
+		ally.weapon_cycle = 9999.0
+		ally.skill_cap_max = 0.0
+		ally.skill_cap = 0.0
+	return {"sim": sim, "ms": ms, "owner": owner, "ally": ally, "enemy": enemy}
+
+
+func _drone_case_cast(bag: Dictionary) -> void:
+	var sim = bag.sim
+	var owner: EveShip = bag.owner
+	for i in 800:
+		if owner.skill_casts > 0: return
+		owner.skill_cap = owner.skill_cap_max
+		sim.step(0.01)
+
+
+func _drone_case_kill(sim, victim: EveShip, killer: EveShip) -> bool:
+	for layer in victim.hp.keys(): victim.hp[layer] = 1.0
+	sim.skills._hit(sim.skills._proc(killer), victim, 1e9, "impact", false)
+	return not victim.alive
+
+
+func _drone_case_boost(unit: EveShip) -> void:
+	for layer in unit.hp.keys():
+		unit.max_hp[layer] = 1000000.0
+		unit.hp[layer] = 1000000.0
+
+
+func _step_drone_death_rules() -> void:
+	print("[drone] 无人机本体损毁后继续存活，直到自身倒计时结束或被击毁")
+	# 阿尔格斯级：技能事件在主人死后按原倒计时继续治疗/攻击。
+	var b: Dictionary = _drone_case_sim("algos", 1)
+	var sim = b.sim
+	var owner: EveShip = b.owner
+	var enemy: EveShip = b.enemy
+	_drone_case_cast(b)
+	var cast_a: Dictionary = sim.skills.casts.get(owner.id, {})
+	var start_a := float(cast_a.start)
+	var damage_a0: float = enemy.damage_taken
+	var killed_a := _drone_case_kill(sim, owner, enemy)
+	_ok(killed_a and not owner.alive and sim.skills._is_cast_live(cast_a),
+		"阿尔格斯级本体损毁后，已派出的无人机技能不取消且独立计时")
+	owner.skill_cap = 0.0
+	for i in 120:
+		owner.skill_cap = 0.0
+		sim.step(0.01)
+	_ok(sim.skills._is_cast_live(cast_a) and int(cast_a.cursor) > 0,
+		"阿尔格斯级本体损毁 1.2 秒后无人机仍在计时并继续结算事件")
+	var end_a := -1.0
+	for i in 1200:
+		owner.skill_cap = 0.0
+		sim.step(0.01)
+		if not sim.skills._is_cast_live(cast_a):
+			end_a = sim.elapsed
+			break
+	_ok(end_a > 0.0 and absf((end_a - start_a) - 10.155) < 0.08
+		and int(cast_a.cursor) == cast_a.events.size() and enemy.damage_taken > damage_a0,
+		"阿尔格斯级无人机按自身剩余 10 秒走完倒计时并继续造成伤害")
+
+	# 狂怒者级：已发出的无人机在主人死后完成剩余齐射轮次。
+	b = _drone_case_sim("vexor", 1)
+	sim = b.sim
+	owner = b.owner
+	enemy = b.enemy
+	_drone_case_cast(b)
+	var cast_v: Dictionary = sim.skills.casts.get(owner.id, {})
+	var damage_v0: float = enemy.damage_taken
+	var killed_v := _drone_case_kill(sim, owner, enemy)
+	owner.skill_cap = 0.0
+	for i in 350:
+		owner.skill_cap = 0.0
+		sim.step(0.01)
+	_ok(killed_v and not sim.skills._is_cast_live(cast_v) and int(cast_v.cursor) == cast_v.events.size()
+		and enemy.damage_taken > damage_v0,
+		"狂怒者级本体损毁后，已发射的无人机继续完成 3 轮齐射并自行结束")
+
+	# 特里斯坦级：护卫无人机不被主人死亡清理，按自己的 20 秒到期。
+	b = _drone_case_sim("tristan", 1)
+	sim = b.sim
+	owner = b.owner
+	enemy = b.enemy
+	_drone_case_cast(b)
+	var guard_list: Array = owner.skill_memory.get("guard_units", [])
+	if guard_list.is_empty():
+		_ok(false, "特里斯坦级本体损毁后无人机仍存活到 20 秒倒计时结束（未生成无人机）")
+	else:
+		var drone_t: EveShip = guard_list[0]
+		_drone_case_boost(drone_t)
+		var exp_t := float(drone_t.skill_memory.get("expires", -1.0))
+		var killed_t := _drone_case_kill(sim, owner, enemy)
+		_ok(killed_t and drone_t.alive and exp_t - sim.elapsed > 19.5,
+			"特里斯坦级本体损毁后，无人机仍存活并保留自身 20 秒倒计时")
+		owner.skill_cap = 0.0
+		for i in 100:
+			owner.skill_cap = 0.0
+			sim.step(0.01)
+		_ok(drone_t.alive, "特里斯坦级本体损毁 1 秒后无人机仍存活")
+		for i in 2300:
+			if sim.elapsed >= exp_t + 0.1: break
+			owner.skill_cap = 0.0
+			sim.step(0.01)
+		_ok(not drone_t.alive and sim.elapsed >= exp_t,
+			"特里斯坦级无人机靠自身倒计时归零消失，不是随本体死亡被清除")
+
+	# 检察官级：机翼无人机在本体死后继续攻击，全部被击毁后才结束技能。
+	b = _drone_case_sim("inquisitor", 10)
+	sim = b.sim
+	owner = b.owner
+	enemy = b.enemy
+	_drone_case_cast(b)
+	var cast_i: Dictionary = sim.skills.casts.get(owner.id, {})
+	var wing: Array = owner.skill_memory.get("wing", [])
+	if wing.is_empty():
+		_ok(false, "检察官级本体损毁后机翼无人机仍存活并继续攻击（未生成无人机）")
+	else:
+		for entry: Dictionary in wing: _drone_case_boost(entry.unit)
+		var unit_i: EveShip = wing[0].unit
+		var shots_i0 := int(cast_i.get("shots", 0))
+		var killed_i := _drone_case_kill(sim, owner, enemy)
+		_ok(killed_i and unit_i.alive and sim.skills._is_cast_live(cast_i),
+			"检察官级本体损毁后，机翼无人机仍存活且技能不中断")
+		owner.skill_cap = 0.0
+		for i in 100:
+			owner.skill_cap = 0.0
+			sim.step(0.01)
+		_ok(unit_i.alive and int(cast_i.get("shots", 0)) > shots_i0,
+			"检察官级本体损毁 1 秒后机翼无人机仍在攻击")
+		for entry: Dictionary in wing:
+			if entry.unit.alive: _drone_case_kill(sim, entry.unit, enemy)
+		owner.skill_cap = 0.0
+		for i in 5: sim.step(0.01)
+		_ok(not sim.skills._is_cast_live(cast_i),
+			"检察官级机翼无人机全部被击毁后，孤儿技能才结束")
 
 ## ── 未上场 AI 互战：不再只有玩家单方面掉血 ──────────────────────────────
 func _step_ai_duels() -> void:

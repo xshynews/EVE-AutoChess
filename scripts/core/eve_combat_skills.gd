@@ -14,6 +14,7 @@ const LASER_MUTEX_SEC := 0.58 # Covers the full 0.56s powered beam.
 const BLINK_SETTLE_SEC := 0.16
 const BLINK_SKILL_KEYS := [&"abaddon", &"typhoon", &"ferox", &"omen", &"dragoon", &"prophecy", &"incursus"]
 const LASER_SKILL_KEYS := [&"coercer", &"maller", &"apocalypse", &"executioner", &"augoror", &"inquisitor"]
+const DRONE_CAST_KEYS := ["algos", "vexor", "inquisitor"]
 
 var _owner: WeakRef
 var sim: EveBattleSimulator:
@@ -254,23 +255,28 @@ func _expire_unit(s: EveShip) -> void:
 		sim.sc_pacing_for(s).clear_pending()
 
 
-func interrupt(s: EveShip) -> void:
+## keep_drones: owner died (or revived) — let independent drones finish their
+## own countdown / stay alive until destroyed instead of expiring with owner.
+func interrupt(s: EveShip, keep_drones := false) -> void:
 	if s.has_meta(&"sc_pacing"):
 		sim.sc_pacing_for(s).cancel_windups()
 	var active: Array = []
 	if casts.has(s.id): active.append(casts[s.id])
 	active.append_array(extra_casts.get(s.id, []))
 	for c: Dictionary in active:
+		if keep_drones and c.key in DRONE_CAST_KEYS:
+			continue
 		_close(c, true)
-	s.skill_memory.erase("drone")
-	for drone in s.skill_memory.get("wing",[]): _expire_unit(drone.unit)
-	s.skill_memory.erase("wing")
+	if not keep_drones:
+		s.skill_memory.erase("drone")
+		for drone in s.skill_memory.get("wing",[]): _expire_unit(drone.unit)
+		s.skill_memory.erase("wing")
+		if s.skill_memory.has("guard_units"): _prune_guards(s)
+		s.skill_memory.erase("guards")
+		for guard in s.skill_memory.get("guard_units", []): _expire_unit(guard)
+		s.skill_memory.erase("guard_units")
 	s.skill_memory.erase("ashes")
 	s.skill_memory.erase("growth")
-	if s.skill_memory.has("guard_units"): _prune_guards(s)
-	s.skill_memory.erase("guards")
-	for guard in s.skill_memory.get("guard_units", []): _expire_unit(guard)
-	s.skill_memory.erase("guard_units")
 	_moves.erase(s.id)
 
 
@@ -590,7 +596,7 @@ func on_damage(s: EveShip, victim: EveShip, applied := 0., basic := false) -> vo
 				ally.max_hp.armor += Rules.BOOK.omen.assist
 				ally.hp.armor += Rules.BOOK.omen.assist
 	_assists.erase(victim.id)
-	interrupt(victim)
+	interrupt(victim, true)
 	_on_death(victim)
 
 
@@ -826,20 +832,29 @@ func approach_range(s: EveShip) -> float:
 	return Targets.reach(s, rule) * .90
 
 
+func _advance_casts(s: EveShip) -> void:
+	_passives(s)
+	var extras: Array = extra_casts.get(s.id, []).duplicate()
+	if casts.has(s.id):
+		_advance(casts[s.id])
+	for c: Dictionary in extras:
+		if _is_cast_live(c): _advance(c)
+
+
 func step() -> void:
 	# Resolve existing contacts (including capacitor transfers) before testing readiness.
 	for s in sim.ships:
-		if not s.alive or s.skill_cap_max <= 0.:
+		if not s.alive:
+			# Preserved drone casts keep their own timeline after the owner dies.
+			if casts.has(s.id) or extra_casts.has(s.id):
+				_advance_casts(s)
+			continue
+		if s.skill_cap_max <= 0.:
 			continue
 		if s.skill_disabled() or s.cap_dry:
 			interrupt(s)
 			continue
-		_passives(s)
-		var extras: Array = extra_casts.get(s.id, []).duplicate()
-		if casts.has(s.id):
-			_advance(casts[s.id])
-		for c: Dictionary in extras:
-			if _is_cast_live(c): _advance(c)
+		_advance_casts(s)
 
 	for s in sim.ships:
 		var pace := sim.sc_pacing_for(s)
@@ -1064,6 +1079,21 @@ func _advance(c: Dictionary) -> void:
 		if c.key == "kestrel" and c.rule.has("echo_ms"):
 			var next := aim.nearest(c.source,c.source.body.position)
 			if next: c.target = next
+	if c.key == "algos" and (not Targets.valid(c.target) or c.targets.any(func(t): return not Targets.valid(t))):
+		# The logistics drone group outlives its original target/owner: keep its
+		# full slot count on the next highest living allies for the remaining time.
+		var slots: int = int(c.get("target_slots", c.targets.size()))
+		c["target_slots"] = slots
+		var living: Array = aim.around(c.source, c.source.body.position, INF, true)
+		if c.source.has_meta(&"sc_v21"):
+			living.sort_custom(func(a: EveShip, b: EveShip) -> bool:
+				return int(a.get_meta(&"starchess_level", 1)) > int(b.get_meta(&"starchess_level", 1)))
+		else:
+			living.sort_custom(func(a: EveShip, b: EveShip) -> bool: return a.star > b.star)
+		var next_targets: Array = living.slice(0, slots)
+		if not next_targets.is_empty():
+			c.targets = next_targets
+			c.target = next_targets[0]
 	if not c.target.alive and c.key in ["drake","tempest","armageddon","algos","augoror","executioner","coercer","burst","kestrel","cyclone"]:
 		_close(c)
 		return
@@ -1110,6 +1140,18 @@ func _advance(c: Dictionary) -> void:
 			c.events.pop_back()
 	if c.key == "myrmidon":
 		_field(c)
+	if c.key == "inquisitor":
+		var wing_units: Array = c.source.skill_memory.get("wing", [])
+		if not wing_units.is_empty():
+			var any_alive := false
+			for drone: Dictionary in wing_units:
+				if drone.unit.alive:
+					any_alive = true
+					break
+			if not any_alive:
+				c.source.skill_memory.erase("wing")
+				_close(c)
+				return
 	if c.cursor >= c.events.size() and c.key in ["raven", "inquisitor", "tristan", "stabber"] \
 			and c.source.skill_memory.erase("echo"):
 		var sm_r: Dictionary = c.source.skill_memory
@@ -1794,7 +1836,7 @@ func _revive(s: EveShip) -> bool:
 	if not r.has("revive") or s.skill_memory.has("revived"): return false
 	if s.has_meta(&"sc_pacing"):
 		sim.sc_pacing_for(s).clear_pending()
-	interrupt(s)
+	interrupt(s, true)
 	s.skill_memory.revived = true
 	for layer in EveCombatCore.LAYERS: s.hp[layer] = s.max_hp[layer]*r.revive
 	var c := _proc(s)
