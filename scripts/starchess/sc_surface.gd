@@ -2,6 +2,7 @@ extends Control
 
 ## Shared Star Chess drawing units. Only the root surface is scaled.
 const FONT := preload("res://scripts/ui/eve_font.gd")
+const UI_SCALE := preload("res://scripts/ui/eve_ui_scale.gd")
 const TOUCH := preload("res://scripts/mobile/eve_touch_ui.gd")
 const TIER := preload("res://scripts/ui/eve_tier_icon.gd")
 const UI_ICONS := preload("res://scripts/starchess/sc_icons.gd")
@@ -16,6 +17,10 @@ const CROPS := [Rect2(137, 72, 180, 180), Rect2(531, 6, 222, 222),
 		Rect2(277, 16, 224, 224), Rect2(62, 38, 354, 354)]
 const FACTIONS := ["加达里", "盖伦特", "艾玛", "米玛塔尔"]
 const BASE := Vector2(1920, 1080)
+## 手机横屏 UI 放大档：桌面端恒 1.0，桌面一个像素都不动。
+const MOBILE_UI_K := 1.3
+const MOBILE_LAUNCH_K := 1.5
+const MOBILE_SHOP_K := 1.8
 const ACCENT := Color("68b5d6")
 const HOLO_ICE := Color("eef5fa")
 const HOLO_GLASS := Color("070c13")
@@ -55,6 +60,10 @@ var lift := 0.:
 var _home := Vector2.INF
 var _slide: Tween
 var _hover_motion: Tween
+
+
+static func mobile_ui_k() -> float:
+	return MOBILE_UI_K if UI_SCALE.is_mobile() else 1.0
 
 
 static func _ensure_fonts() -> void:

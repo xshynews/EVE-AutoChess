@@ -69,6 +69,7 @@ var _card_fx: SURFACE
 var shop_open := true
 var shop_box: Control
 var prob_box: Control
+var _prob_open := false
 var box_shop_zone: Button
 var box_fight_zone: Button
 var _box_time := 0.
@@ -291,6 +292,8 @@ func _ready() -> void:
 	toggle.hide()  # 关闭商店右上角按钮已取消；保留隐藏实例兼容旧脚本 pressed 触发
 	lock_shop = button("ShopLock", Rect2(0., 0., SHOP_ACTION_W, SHOP_ACTION_H), "锁定商店", game.toggle_lock)
 	lock_shop.toggle_mode = true
+	if _deck_k() > 1.001:
+		lock_shop.size = Vector2(150., 64.)
 	hand_button = button("ViewHand", Rect2(1655, 12, 196, 62), "查看手牌   [ S ]", toggle_shop, "", ACCENT)
 	previous = button("Previous", Rect2(1624, 14, 52, 48), "上一页", _turn.bind(-1))
 	next = button("Next", Rect2(1836, 14, 52, 48), "下一页", _turn.bind(1))
@@ -302,6 +305,8 @@ func _ready() -> void:
 	# Match the shop card height (300 px) with clear primary/secondary/utility hierarchy.
 	upgrade = button("Upgrade", Rect2(0., 0., SHOP_CONTROL_WIDTH, SHOP_UPGRADE_H), "升级商店", game._on_upgrade)
 	reroll = button("Refresh", Rect2(0., 0., SHOP_ACTION_W, SHOP_ACTION_H), "刷新商店", game._on_reroll)
+	if _deck_k() > 1.001:
+		reroll.size = Vector2(145., 145.)
 	for action: Button in [upgrade, reroll, lock_shop]:
 		action.reparent(shop_layer, false)
 	# 左上角紧凑概率小组：小标题牌 + 5 行吨位符号/百分比，直读 MATCH_SYSTEMS.ODDS。
@@ -310,6 +315,10 @@ func _ready() -> void:
 	prob_box.mouse_default_cursor_shape = Control.CURSOR_HELP
 	prob_box.draw.connect(_draw_prob_box.bind(prob_box))
 	shop_layer.mount(prob_box, Rect2(352., OFFER_TOP, 120., 172.))
+	prob_box.gui_input.connect(_on_prob_input)
+	if _shop_k() > 1.001:
+		prob_box.z_index = 20
+		_apply_prob_layout()
 	# 升级入口已迁到指挥官 HUD 上方（仅可升级时弹出）；保留隐藏按钮供旧验证/外部脚本触发 game._on_upgrade。
 	upgrade.hide()
 	start = button("Start", ENGAGE_RECT, "开始战斗", game._on_battle, "", ACCENT)
@@ -345,6 +354,14 @@ func _ready() -> void:
 	box_fight_zone.pressed.connect(_on_box_fight)
 	box_fight_zone.draw.connect(_draw_fight_zone.bind(box_fight_zone))
 	shop_box.add_child(box_fight_zone)
+	if _shop_k() > 1.001:
+		# 手机横屏：右下改为大号能量球（点按切商店/手牌）+ 上方「开战」胶囊。
+		shop_box.position = Vector2(1916., 74.)
+		shop_box.size = Vector2(200., 224.)
+		box_fight_zone.position = Vector2(0., 0.)
+		box_fight_zone.size = Vector2(200., 60.)
+		box_shop_zone.position = Vector2(25., 74.)
+		box_shop_zone.size = Vector2(150., 150.)
 	_prep = DockGroup.new([shop_box], 0.)
 	_stock = DockGroup.new([reroll, lock_shop], 0.)
 	_layout_offers(game.SHOP_SLOTS)
@@ -360,9 +377,14 @@ func _ready() -> void:
 	# Its independent painted face anchors on the shop button of the bottom-right dock.
 	sale_zone = SURFACE.new()
 	mount(sale_zone, SALE_DROP)
+	if _shop_k() > 1.001:
+		sale_zone.position = Vector2(1931., 138.)
+		sale_zone.size = Vector2(170., 170.)
 	sale_zone.hide()
 	# 出售态画在右下双区框左区（商店/能量区）之上，盖住原本的能量读数。
 	mount(_sale_face, SALE_FACE)
+	if _shop_k() > 1.001:
+		_sale_face.position = Vector2(1942., 193.)
 	_sale_face.pivot_offset = SALE_FACE.size * .5
 	_sale_face.z_index = 8
 	_sale_face.hide()
@@ -530,6 +552,18 @@ func _draw_big_plate(b: Instrument, edge: Color, fill: Color, hot: float, reject
 	holo_brackets(b, face, Color(border_c, .88), maxf(5., roundf(8. * k)), false, 1.25, false)
 
 
+func _draw_refresh_disc(b: Instrument, edge: Color, fill: Color, hot: float, reject: float) -> void:
+	var c := b.size * .5
+	var r := minf(b.size.x, b.size.y) * .5 - 2.
+	var col := edge.lerp(Color.WHITE, .22 * hot).lerp(RED, reject)
+	b.draw_circle(c, r, fill)
+	b.draw_arc(c, r, 0., TAU, 64, Color(col, .72 + .28 * hot), 2.2, true)
+	b.draw_arc(c, r - 6., 0., TAU, 48, Color(col, .18 + .22 * hot), 1.0, true)
+	if hot > .02:
+		b.draw_texture_rect(_radial, Rect2(Vector2.ZERO, b.size), false, Color(col, .10 * hot))
+	holo_brackets(b, Rect2(Vector2.ZERO, b.size).grow(-1.), Color(col, .82), 8., false, 1.2, false)
+
+
 func _draw_refresh(b: Instrument) -> void:
 	var press := roundf(b._weight)
 	var hot := _shop_heat(b)
@@ -538,9 +572,13 @@ func _draw_refresh(b: Instrument) -> void:
 	var free_track: bool = bool(game._seats[0].get("free_track_active", false))
 	var free := int(game._free_rerolls) > 0 or free_track
 	var reject := b.rejection
+	var disc := _shop_k() > 1.001
 	if free:
 		var green := Color("78c696")
-		_draw_big_plate(b, green, Color("163a2c", .88), hot, reject)
+		if disc:
+			_draw_refresh_disc(b, green, Color("163a2c", .92), hot, reject)
+		else:
+			_draw_big_plate(b, green, Color("163a2c", .88), hot, reject)
 		var ink := Color("b2f4cc").lerp(Color.WHITE, .25 * hot).lerp(RED, reject)
 		var label := "免费刷新"
 		var px_t := maxi(14, roundi(21. * k))
@@ -556,7 +594,10 @@ func _draw_refresh(b: Instrument) -> void:
 				maxi(12, roundi(16. * k)), Color("80d0a2").lerp(RED, reject), CENTER)
 	else:
 		var tint := (Color("82bee6") if _refresh_affordable else DIM).lerp(Color.WHITE, .18 * hot).lerp(RED, reject)
-		_draw_big_plate(b, tint, Color("091824", .90), hot, reject)
+		if disc:
+			_draw_refresh_disc(b, tint, Color("091824", .94), hot, reject)
+		else:
+			_draw_big_plate(b, tint, Color("091824", .90), hot, reject)
 		# 刷新图标 + 能量图标 + 数字 1（表示花 1 星币/能量刷新），整体随按钮尺寸等比缩放居中
 		var iw1 := maxf(14., roundf(30. * k))
 		var iw2 := maxf(10., roundf(20. * k))
@@ -595,8 +636,42 @@ func _draw_shop_lock(b: Instrument) -> void:
 	HUD._etched_str(b, BOLD, sx + iw + gap, cy, tw + 2., label, px_t, col, LEFT)
 
 
+func _on_prob_input(event: InputEvent) -> void:
+	if _shop_k() <= 1.001:
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_prob_open = not _prob_open
+		_apply_prob_layout()
+		accept_event()
+
+
+func _apply_prob_layout() -> void:
+	if not is_instance_valid(prob_box) or _shop_k() <= 1.001:
+		return
+	if _prob_open:
+		prob_box.size = Vector2(120., 172.)
+		prob_box.scale = Vector2(_deck_k(), _deck_k())
+		# 展开时向左下展开，落在空出来的战场空档，盖住刷新/锁定。
+		prob_box.position = Vector2(roundf(1928. - 120. * _deck_k() - 16.), 600.)
+	else:
+		prob_box.scale = Vector2.ONE
+		prob_box.size = Vector2(122., 52.)
+		prob_box.position = Vector2(1928., 600.)
+	prob_box.queue_redraw()
+
+
 func _draw_prob_box(b: Control) -> void:
 	if not is_instance_valid(b):
+		return
+	if _shop_k() > 1.001 and not _prob_open:
+		# 手机横屏：收起态是小号「概率」胶囊，点按展开。
+		var pill := chamfer_path(Rect2(1., 1., b.size.x - 2., b.size.y - 2.), 9.)
+		b.draw_colored_polygon(pill, Color("0c1c28", .90))
+		pill.append(pill[0])
+		b.draw_polyline(pill, Color("73aac3", .78), 1.2, true)
+		HUD._etched_str(b, BOLD, 0., b.size.y * .5, b.size.x, "概率", 24, Color("d6edf8"), CENTER)
+		if b.get("tip_text") != null:
+			b.set("tip_text", "")
 		return
 	var level := clampi(int(game._level), 1, 6)
 	var odds: Array = MATCH_SYSTEMS.ODDS[level - 1]
@@ -623,7 +698,42 @@ func _draw_prob_box(b: Control) -> void:
 		b.set("tip_text", "当前出货概率（Lv.%d）\n舰船品阶：%s。效应牌出现率 %d%%（每格独立判定，摇中后按吨位概率出品阶）；支援牌仅在指挥官升级时三选一获得。" % [level, " · ".join(parts), fx_pct])
 
 
+func _shop_k() -> float:
+	return MOBILE_SHOP_K if mobile_ui_k() > 1.001 else 1.0
+
+
+func _deck_k() -> float:
+	return mobile_ui_k()
+
+
+func _offer_face() -> Vector2:
+	return CARD.SHOP_FACE * _shop_k()
+
+
+func _hand_scale() -> float:
+	return HAND_SCALE * _deck_k()
+
+
+func _combat_scale() -> float:
+	return COMBAT_SCALE * _deck_k()
+
+
+func _hand_reveal() -> float:
+	return HAND_REVEAL * _deck_k()
+
+
+func _offer_rect(card: Control) -> Rect2:
+	return Rect2(card.position, card.size * card.scale)
+
+
 func _slot(i: int, count: int, zoom := 1., tight := 0.) -> Rect2:
+	# 手机横屏：商店卡牌整体放大 1.8×，四张牌按 410 间距重排（在 1920 基准内居中）。
+	if tight <= 0.0 and _shop_k() > 1.001:
+		var face := CARD.FACE * _shop_k()
+		var pitch := 410.0
+		var center := (DOCK.size - face) * .5
+		center.x += (i - (count - 1) * .5) * pitch
+		return Rect2(center.round(), face)
 	# Keep the same screen width as the hand shrinks, so all eight cards fit.
 	var room := (DOCK.size.x - 32.) / zoom - CARD.FACE.x
 	var pitch := minf(lerpf(PITCH, CARD.FACE.x + TUCK_GAP / zoom, tight), room / maxi(1, count-1))
@@ -641,12 +751,21 @@ func _layout_offers(count: int) -> void:
 	var last_r := _slot(maxi(0, count - 1), slot_n)
 	var left := DOCK.position.x + first_r.position.x
 	var right := DOCK.position.x + last_r.position.x + last_r.size.x
-	var group_h := SHOP_ACTION_H * 2. + SHOP_SPLIT_GAP
-	var top_y := roundf(OFFER_TOP + (CARD.SHOP_FACE.y - group_h) * .5)
-	var btn_x := roundf(right + SHOP_CARD_SIDE_GAP)
+	var dk := _deck_k()
+	var group_h := lock_shop.size.y + reroll.size.y + SHOP_SPLIT_GAP * dk
+	var top_y := roundf(OFFER_TOP + (_offer_face().y - group_h) * .5)
+	var side_gap := SHOP_CARD_SIDE_GAP if _shop_k() <= 1.001 else 4.0
+	var btn_x := roundf(right + side_gap)
+	if _shop_k() > 1.001:
+		# 手机横屏 1.8× 商店几乎占满 1920 画布，锁定/刷新放到右下屏幕余量区
+		# （2340×1080 下画布右侧还有 210 逻辑像素），避开右侧六人榜与阵容按钮。
+		# 锁定与刷新放到右侧竖列上半段（原榜单位置），与大能量球/开战胶囊留出间隔。
+		btn_x = 1928.0
+		top_y = 300.0
+	else:
+		prob_box.position = Vector2(roundf(left - 126.5), OFFER_TOP)
 	_stock.set_home(lock_shop, Vector2(btn_x, top_y))
-	_stock.set_home(reroll, Vector2(btn_x, top_y + SHOP_ACTION_H + SHOP_SPLIT_GAP))
-	prob_box.position = Vector2(roundf(left - 126.5), OFFER_TOP)
+	_stock.set_home(reroll, Vector2(btn_x + 2.5, top_y + lock_shop.size.y + SHOP_SPLIT_GAP * dk))
 	if offers.size() == count:
 		return
 	while offers.size() > count:
@@ -660,6 +779,9 @@ func _layout_offers(count: int) -> void:
 		card.index = offers.size()
 		card.card_pressed.connect(game._on_buy)
 		shop_layer.mount(card, Rect2(Vector2.ZERO, CARD.SHOP_FACE))
+		var sk := _shop_k()
+		if sk > 1.001:
+			card.scale = Vector2(sk, sk)
 		offers.append(card)
 	for i in count:
 		offers[i].position = Vector2(DOCK.position.x + _slot(i, count).position.x, OFFER_TOP)
@@ -669,7 +791,7 @@ func _layout_offers(count: int) -> void:
 func _layout_hand(zoom: float, poses: Array[Vector4] = []) -> void:
 	var cards: Array = game.hand_cards()
 	var count := clampi(cards.size() - page * PAGE, 0, PAGE)
-	zoom = clampf(zoom, COMBAT_SCALE, HAND_SCALE) if game.fighting else HAND_SCALE
+	zoom = clampf(zoom, _combat_scale(), _hand_scale()) if game.fighting else _hand_scale()
 	hand_layer.scale = Vector2.ONE * zoom
 	for i in count:
 		var card := hand[i] as HandCard
@@ -967,7 +1089,7 @@ func _sync_hand_pose(relayout := false) -> void:
 	var draft := smoothstep(0., 1., _draft_tuck) if not game.fighting else 0.
 	# Keep the portrait and name visible. The keyword row starts below the viewport.
 	var drop := DRAFT_DROP * draft + COMBAT_DROP * rest
-	hand_layer.position.y = size.y - HAND_REVEAL + drop
+	hand_layer.position.y = size.y - _hand_reveal() + drop
 	var shade := Color.WHITE.lerp(DRAFT_SHADE, draft)
 	hand_layer.modulate = Color.WHITE if game.fighting else shade
 	for card in hand:
@@ -975,7 +1097,7 @@ func _sync_hand_pose(relayout := false) -> void:
 		card.slate_back = draft
 		card.dock_lift = COMBAT_PRINT_LIFT * rest
 	if relayout and not game.fighting:
-		_layout_hand(HAND_SCALE)
+		_layout_hand(_hand_scale())
 
 
 func _update_hand_dock(delta: float, hovered: CARD) -> void:
@@ -1356,7 +1478,7 @@ func show_result() -> void:
 	if is_instance_valid(_hand_motion):
 		_hand_motion.kill()
 	_hand_motion = create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_hand_motion.tween_method(_layout_hand, hand_layer.scale.x, COMBAT_SCALE, .26)
+	_hand_motion.tween_method(_layout_hand, hand_layer.scale.x, _combat_scale(), .26)
 	_hand_motion.tween_property(hand_layer, "position:y", DOCK.position.y, .26)
 
 
@@ -1401,21 +1523,21 @@ func collapse(combat: bool, show_hand := false, deal := true) -> void:
 		if from_shop:
 			_swap_layers()
 		_hand_motion = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		_hand_motion.tween_method(_layout_hand, hand_layer.scale.x, COMBAT_SCALE, .28)
+		_hand_motion.tween_method(_layout_hand, hand_layer.scale.x, _combat_scale(), .28)
 		_sync_enemy_bars()
 		return
 	_auction_exit = false
 	# The exchange passes the lot in the hidden deck's local coordinates.
 	if _prize and _purchase_origin.is_finite():
 		_purchase_origin = get_transform() * _purchase_origin
-	if hand_layer.is_visible_in_tree() and hand_layer.scale.x < HAND_SCALE and not show_hand:
+	if hand_layer.is_visible_in_tree() and hand_layer.scale.x < _hand_scale() and not show_hand:
 		# Preserve the combat hand while restoring prep scale.
 		_sweep(hand_layer, hand, Vector2(0, 162), true)
 		hand_layer.hide()
 	slide(true, DOCK_TRAVEL, 0., .38)
 	hand_layer.pivot_offset = Vector2(DOCK.size.x * .5, 0.)
 	hand_layer.size = DOCK.size
-	_layout_hand(HAND_SCALE)
+	_layout_hand(_hand_scale())
 	# A winning receipt lands directly on the page holding the new ship.
 	# 进游戏与每次整备（含抢头彩归来）默认展开加速轨道；玩家仍可点击右下双区框手动切换。
 	shop_open = true
@@ -1493,10 +1615,10 @@ func _draw_shop_fx() -> void:
 	if env <= .01:
 		return
 	var x0 := offers[0].position.x - 16.
-	var x1 := offers[-1].position.x + offers[-1].size.x + 16.
+	var x1 := _offer_rect(offers[-1]).end.x + 16.
 	var scan_x := lerpf(x0, x1, u)
 	var top_y := SHOP_RAIL_Y
-	var bot_y := OFFER_TOP + CARD.SHOP_FACE.y + 6.
+	var bot_y := OFFER_TOP + _offer_face().y + 6.
 	# Asymmetric stepped optical trailing veil behind the racing vertical scanner caliper (zero soft radial blob).
 	var veil_w := 52.
 	var steps := 6
@@ -1526,7 +1648,7 @@ func _draw_shop_fx() -> void:
 		var card := offers[i]
 		if not card.visible:
 			continue
-		var sr := card.get_rect()
+		var sr := _offer_rect(card)
 		if scan_x >= sr.position.x - 4.:
 			var local_u := clampf((scan_x - sr.position.x) / maxf(1., sr.size.x * 1.32), 0., 1.)
 			var flash_a := (1. - local_u) * env
@@ -1552,9 +1674,15 @@ func _sale_target_at(pointer: Vector2) -> SaleTarget:
 	if game.fighting or game._desk or not is_visible_in_tree():
 		return SaleTarget.NONE
 	# 唯一出售落点：右下双区框左区（商店/能量按钮）。商店牌列、锁定按钮、手牌区都不再触发出售。
-	if SALE_DROP.has_point(pointer):
+	if _mobile_sale_drop().has_point(pointer):
 		return SaleTarget.BAY
 	return SaleTarget.NONE
+
+
+func _mobile_sale_drop() -> Rect2:
+	if _shop_k() > 1.001:
+		return Rect2(1931., 138., 170., 170.)
+	return SALE_DROP
 
 
 func sale_ready() -> bool:
@@ -1773,7 +1901,7 @@ func refunded(amount: int) -> void:
 	if _sale_face._slide and _sale_face._slide.is_valid():
 		_sale_face._slide.kill()
 	_sale_face.reveal = 1.
-	_sale_face.position = SALE_FACE.position
+	_sale_face.position = Vector2(1942., 193.) if _shop_k() > 1.001 else SALE_FACE.position
 	_sale_face.modulate.a = 1.
 	_sale_face.show()
 	_sale_face.queue_redraw()
@@ -2675,6 +2803,8 @@ func _draw_shop_energy() -> void:
 func _draw_shop_box_frame(b: Control) -> void:
 	if not is_instance_valid(b) or box_shop_zone == null:
 		return
+	if _shop_k() > 1.001:
+		return
 	var hot_l := 1. if box_shop_zone.is_hovered() else 0.
 	var hot_r := 1. if box_fight_zone.is_hovered() else 0.
 	var face := Rect2(30., 0., 216., 62.)
@@ -2695,6 +2825,9 @@ func _draw_shop_zone(b: Control) -> void:
 		return
 	# 出售态（拖牌悬停/拆解）由 _sale_face 覆盖绘制，这里让位不画能量读数。
 	if (sale_zone != null and sale_zone.visible) or _salvage_bay_hold > 0.:
+		return
+	if _shop_k() > 1.001:
+		_draw_shop_zone_orb(b)
 		return
 	var dim_col := Color(STEEL, .66).lerp(HOLO_ICE, .2 * float(shop_open))
 	HUD._etched_str(b, _figures, 0., 31., 26., "+%d" % _income(), 17, dim_col, CENTER)
@@ -2717,6 +2850,9 @@ func _draw_shop_zone(b: Control) -> void:
 func _draw_fight_zone(b: Control) -> void:
 	if not is_instance_valid(b):
 		return
+	if _shop_k() > 1.001:
+		_draw_fight_capsule(b)
+		return
 	var scale_k := 1.0
 	var bright := 1.0
 	var wave := .5
@@ -2734,10 +2870,56 @@ func _draw_fight_zone(b: Control) -> void:
 	b.draw_set_transform(Vector2.ZERO)
 
 
+func _draw_shop_zone_orb(b: Control) -> void:
+	var c := b.size * .5
+	var r := minf(b.size.x, b.size.y) * .5 - 2.
+	var hot := 1. if b.is_hovered() else 0.
+	var wave := (.5 - .5 * cos(_box_time * 3.8)) if _remind_shop else 0.
+	var col := Color("8fc7e6").lerp(HOLO_ICE, .25 * hot + .35 * wave)
+	b.draw_circle(c, r, Color("071621", .92))
+	b.draw_circle(c, r - 5., Color("0d2434", .86))
+	b.draw_arc(c, r, 0., TAU, 64, Color(col, .62 + .26 * hot + .26 * wave), 2.2, true)
+	b.draw_arc(c, r - 8., 0., TAU, 48, Color(col, .18 + .12 * hot), 1.0, true)
+	b.draw_texture_rect(_radial, Rect2(Vector2.ZERO, b.size), false, Color(ACCENT, .06 + .10 * wave + .05 * hot))
+	HUD._etched_str(b, _figures, 0., 30., b.size.x, "+%d" % _income(), 20,
+			Color(STEEL, .95).lerp(HOLO_ICE, .2 * hot), CENTER)
+	var icon := 36.
+	var num := str(roundi(_rolling_energy()))
+	var nw := ceilf(_figures.get_string_size(num, LEFT, -1, FONT.s(46)).x)
+	var total := icon + 6. + nw
+	var scale_k := 1. + .06 * wave + .04 * hot
+	b.draw_set_transform(c + Vector2(0., 10.), 0., Vector2(scale_k, scale_k))
+	SC_ICONS.draw_t2(b, Rect2(-total * .5, -icon * .5, icon, icon), &"energy", HOLO_ICE)
+	HUD._etched_str(b, _figures, -total * .5 + icon + 6., 0., nw + 4., num, 46, HOLO_ICE, LEFT)
+	b.draw_set_transform(Vector2.ZERO)
+	if _energy_age < 1. and _change != 0:
+		HUD._etched_str(b, _figures, 0., b.size.y - 22., b.size.x, "%+d" % _change, 18,
+				Color("9fe4ff", 1. - smoothstep(.42, 1., _energy_age)), CENTER)
+
+
+func _draw_fight_capsule(b: Control) -> void:
+	var hot := 1. if b.is_hovered() else 0.
+	var wave := (.5 - .5 * cos(_box_time * 3.8)) if _remind_fight else 0.
+	var col := Color("8fc7e6").lerp(HOLO_ICE, .30 * hot + .45 * wave)
+	var face := Rect2(Vector2.ZERO, b.size).grow(-1.)
+	var poly := chamfer_path(face, 14.)
+	b.draw_colored_polygon(poly, Color("0a1722", .92 if not _remind_fight else .94))
+	var loop := poly.duplicate()
+	loop.append(poly[0])
+	b.draw_polyline(loop, Color(col, .58 + .28 * hot + .30 * wave), 1.6, true)
+	if hot > .05 or wave > .05:
+		holo_brackets(b, face.grow(lerpf(2., 0., maxf(hot, wave))), Color(col, .72 * maxf(hot, wave)), 10., false, 1.2, false)
+	var scale_k := 1. + .05 * wave + .03 * hot
+	b.draw_set_transform(b.size * .5, 0., Vector2(scale_k, scale_k))
+	SC_ICONS.draw_t2(b, Rect2(-50., -16., 32., 32.), &"engage", col)
+	HUD._etched_str(b, BOLD, -10., 0., 64., "开战", 30, HOLO_ICE.lerp(col, .35), LEFT)
+	b.draw_set_transform(Vector2.ZERO)
+
+
 func _draw_shop_backdrop() -> void:
 	# EVE Photon Shop Rail + ProbeSwipeAnimator horizontal laser curtain on open / reroll / tier upgrade.
 	var first_x := offers[0].position.x if not offers.is_empty() else 360.
-	var last_x := (offers[-1].position.x + offers[-1].size.x) if not offers.is_empty() else 1560.
+	var last_x := _offer_rect(offers[-1]).end.x if not offers.is_empty() else 1560.
 	var x0 := first_x - 8.
 	var x1 := last_x + 8.
 	var span := x1 - x0
@@ -2745,8 +2927,8 @@ func _draw_shop_backdrop() -> void:
 	var scan_k := clampf(_shop_scan, 0., 1.)
 	if scan_k > .001:
 		var half_span := span * .5 + 128.
-		HUD.draw_veil(shop_layer, Rect2(cx - half_span, 64., half_span, CARD.SHOP_FACE.y + 114.), .42 * scan_k, true, 66.)
-		HUD.draw_veil(shop_layer, Rect2(cx, 64., half_span, CARD.SHOP_FACE.y + 114.), .42 * scan_k, false, 66.)
+		HUD.draw_veil(shop_layer, Rect2(cx - half_span, 64., half_span, _offer_face().y + 114.), .42 * scan_k, true, 66.)
+		HUD.draw_veil(shop_layer, Rect2(cx, 64., half_span, _offer_face().y + 114.), .42 * scan_k, false, 66.)
 	# V10 Architectural Recessed Vacated Hangar Berths behind empty or actively requisitioned shop bays.
 	if scan_k > .05:
 		for i in offers.size():
@@ -2756,7 +2938,7 @@ func _draw_shop_backdrop() -> void:
 			if vac_a <= .02:
 				continue
 			var ba := vac_a * scan_k
-			var br := Rect2(o_card.position, CARD.SHOP_FACE).grow(-1.5)
+			var br := _offer_rect(o_card).grow(-1.5)
 			var berth_poly := chamfer_path(br, 6.)
 			shop_layer.draw_colored_polygon(berth_poly, Color("03070e", .28 * ba))
 			var berth_loop := berth_poly.duplicate()
@@ -2794,16 +2976,16 @@ func _draw_shop_backdrop() -> void:
 			var lock_a := smoothstep(.65, 1., scan_k)
 			SC_ICONS.draw_t2(shop_layer, Rect2(first_x, 77., 24., 24.), &"lock", Color(HOLO_ICE, .92 * lock_a))
 	if scan_k > .02 and scan_k < .98 and not folding and _reroll_bus >= .995:
-		var open_rect := Rect2(x0, OFFER_TOP - 4., span, CARD.SHOP_FACE.y + 8.)
+		var open_rect := Rect2(x0, OFFER_TOP - 4., span, _offer_face().y + 8.)
 		eve_probe_swipe(shop_layer, open_rect, scan_k, ACCENT, true, false)
 	if _upgrade_age < .56 and not folding:
 		var u_up := clampf(_upgrade_age / .56, 0., 1.)
 		var ease_up := 1. - pow(1. - minf(1., u_up * 2.2), 3.)
-		var bay_up := Rect2(x0, OFFER_TOP - 4., span, CARD.SHOP_FACE.y + 8.)
+		var bay_up := Rect2(x0, OFFER_TOP - 4., span, _offer_face().y + 8.)
 		eve_probe_swipe(shop_layer, bay_up, u_up, AMBER, true, false)
 		for card in offers:
 			if card.visible:
-				holo_brackets(shop_layer, card.get_rect().grow(lerpf(8., 0., ease_up)),
+				holo_brackets(shop_layer, _offer_rect(card).grow(lerpf(8., 0., ease_up)),
 						Color(AMBER, (1. - u_up) * .82), 12., false, 1.25, false)
 
 

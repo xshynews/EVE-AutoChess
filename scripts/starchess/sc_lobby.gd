@@ -158,6 +158,14 @@ var _codex_button: Button
 var _fleet_button: Button
 var _settings_button: Button
 var _settings: SettingsMenu
+var _v_launch := LAUNCH_PLATE
+var _v_account := ACCOUNT_PLATE
+var _v_mp := MULTIPLAYER_PLATE
+var _v_local := LOCAL_ID_PLATE
+var _v_menu := MENU_PLATE
+var _v_codex := CODEX_PLATE
+var _v_fleet := FLEET_PLATE
+var _v_settings := SETTINGS_PLATE
 var _age := 0.
 var _preview := 0
 var _swap_age := 1.
@@ -265,7 +273,7 @@ func _portal_button(id: String, rect: Rect2, label: String, description: String,
 	b.size = rect.size
 	if _lob_display != null:
 		b.add_theme_font_override("font", _lob_display)
-	FONT.fs(b, 28)
+	FONT.fs(b, roundi(28. * mobile_ui_k()))
 	b.add_theme_constant_override("outline_size", 0)
 	var ink := ICE_WHITE if primary else Color("f4e7cd")
 	b.add_theme_color_override("font_color", ink)
@@ -465,19 +473,77 @@ func get_entry_progress() -> float:
 
 func _layout() -> void:
 	var origin := ((size - BASE) * .5).round()
+	var k := mobile_ui_k()
+	var lk := (MOBILE_LAUNCH_K if k > 1.001 else 1.0)
+	var launch_rect := LAUNCH_PLATE
+	if k > 1.001:
+		launch_rect = Rect2(LAUNCH_PLATE.end.x - LAUNCH_PLATE.size.x * lk,
+				LAUNCH_PLATE.end.y - LAUNCH_PLATE.size.y * lk,
+				LAUNCH_PLATE.size.x * lk, LAUNCH_PLATE.size.y * lk)
+	_v_launch = launch_rect
 	_stage_3d.size = size
 	_veil.position = origin + VEIL_BOUNDS.position
-	_go.position = origin + LAUNCH_PLATE.position
-	_account_button.position = origin + ACCOUNT_PLATE.position
-	_account_button.size = ACCOUNT_PLATE.size
-	_mp_button.position = origin + MULTIPLAYER_PLATE.position
-	_mp_button.size = MULTIPLAYER_PLATE.size
-	_local_id_button.position = origin + LOCAL_ID_PLATE.position
-	_local_id_button.size = LOCAL_ID_PLATE.size
-	_back.position = origin + MENU_PLATE.position
-	_codex_button.position = origin + CODEX_PLATE.position
-	_fleet_button.position = origin + FLEET_PLATE.position
-	_settings_button.position = origin + SETTINGS_PLATE.position
+	_go.position = origin + launch_rect.position
+	_go.size = launch_rect.size
+	var account_r := ACCOUNT_PLATE
+	var mp_r := MULTIPLAYER_PLATE
+	var local_r := LOCAL_ID_PLATE
+	if k > 1.001:
+		# 手机横屏：三枚竖排大钮比 1.3× 档再收 10%，底边落在下方横栏顶线（逻辑 y=840）上。
+		var btn_k := k * .9
+		var pw := ACCOUNT_PLATE.size.x * btn_k
+		var ph := ACCOUNT_PLATE.size.y * btn_k
+		var gap := (MULTIPLAYER_PLATE.position.y - ACCOUNT_PLATE.end.y) * btn_k
+		var right := ACCOUNT_PLATE.end.x
+		var bottom := 840.0
+		var y3 := bottom - ph
+		var y2 := y3 - gap - ph
+		var y1 := y2 - gap - ph
+		account_r = Rect2(right - pw, y1, pw, ph)
+		mp_r = Rect2(right - pw, y2, pw, ph)
+		local_r = Rect2(right - pw, y3, pw, ph)
+		FONT.fs(_account_button, roundi(28.0 * btn_k))
+		FONT.fs(_mp_button, roundi(28.0 * btn_k))
+		FONT.fs(_local_id_button, roundi(28.0 * btn_k))
+	_v_account = account_r
+	_v_mp = mp_r
+	_v_local = local_r
+	_account_button.position = origin + account_r.position
+	_account_button.size = account_r.size
+	_mp_button.position = origin + mp_r.position
+	_mp_button.size = mp_r.size
+	_local_id_button.position = origin + local_r.position
+	_local_id_button.size = local_r.size
+	# 顶部四枚图标钮：放大 1.3×，右对齐保持在同一列。
+	var menu_r := MENU_PLATE
+	var codex_r := CODEX_PLATE
+	var fleet_r := FLEET_PLATE
+	var settings_r := SETTINGS_PLATE
+	if k > 1.001:
+		var bw := MENU_PLATE.size.x * k
+		var bh := MENU_PLATE.size.y * k
+		var gx := (CODEX_PLATE.position.x - MENU_PLATE.end.x) * k
+		var gy := (FLEET_PLATE.position.y - CODEX_PLATE.end.y) * k
+		var right := SETTINGS_PLATE.end.x
+		var x_set := right - bw
+		var x_mid := x_set - gx - bw
+		var x_back := x_mid - gx - bw
+		menu_r = Rect2(x_back, MENU_PLATE.position.y, bw, bh)
+		codex_r = Rect2(x_mid, CODEX_PLATE.position.y, bw, bh)
+		settings_r = Rect2(x_set, SETTINGS_PLATE.position.y, bw, bh)
+		fleet_r = Rect2(x_mid, CODEX_PLATE.end.y + gy, bw, bh)
+	_v_menu = menu_r
+	_v_codex = codex_r
+	_v_fleet = fleet_r
+	_v_settings = settings_r
+	_back.position = origin + menu_r.position
+	_back.size = menu_r.size
+	_codex_button.position = origin + codex_r.position
+	_codex_button.size = codex_r.size
+	_fleet_button.position = origin + fleet_r.position
+	_fleet_button.size = fleet_r.size
+	_settings_button.position = origin + settings_r.position
+	_settings_button.size = settings_r.size
 	var pitch := (INDEX_RAIL.size.x - _choices[0].size.x) / maxi(1, _choices.size() - 1)
 	for i in _choices.size():
 		_choices[i].position = origin + INDEX_RAIL.position + Vector2(roundf(i * pitch), 0.)
@@ -609,7 +675,7 @@ func _draw() -> void:
 	var vis := _quint_out(_age / .28) * (1. - _exit_progress(.02, .20))
 	draw_set_transform(origin)
 	_draw_transom(origin, vis)
-	_draw_top_header(vis)
+	_draw_top_header(origin, vis)
 	_showcase(vis)
 	draw_set_transform(Vector2.ZERO)
 	for i in _choices.size():
@@ -628,7 +694,7 @@ func _draw_transom(origin: Vector2, a: float) -> void:
 	# A shallow return in the same extrusion carries the launch bay.
 	# Keep both ends on the viewport edges even on wider displays.
 	fade(Rect2(left, SHELF_Y - 52., size.x, 52.), 0., .54)
-	var bay := Vector2(LAUNCH_PLATE.position.x - 72., y - 22.)
+	var bay := Vector2(_v_launch.position.x - 72., y - 22.)
 	var rim := PackedVector2Array([Vector2(left, y), bay - _mullion(22.), bay, Vector2(right, bay.y)])
 	var lip := Color("131f29")
 	var inset := Color("0b121a")
@@ -644,23 +710,33 @@ func _draw_transom(origin: Vector2, a: float) -> void:
 			Color(STEEL, .16 * a))
 
 
-func _draw_top_header(a: float) -> void:
+func _draw_top_header(origin: Vector2, a: float) -> void:
 	var ready := _picked.size() - _picked.count(-1)
 	var seconds := ceili(_time_left)
 	var ink := SIGNAL_CRIMSON if seconds <= 5 else ICE_STEEL
-	UI_ICONS.draw_t2(self, Rect2(1500., 80., 32., 32.), &"ready", Color(ICE_STEEL, a))
-	_etched(self, _figures, 1538., 96., 110., "%02d / %02d" % [ready, _picked.size()], 21,
+	var k := mobile_ui_k()
+	var base := origin
+	if k > 1.001:
+		# 倒计时/进度线/人数整组以右下角为锚放大 1.3×（坐标按锚点归一化后统一缩放）。
+		var anchor := Vector2(1824., 145.)
+		draw_set_transform(origin + anchor, 0., Vector2(k, k))
+		base = anchor
+	UI_ICONS.draw_t2(self, Rect2(Vector2(1500., 80.) - base, Vector2(32., 32.)), &"ready", Color(ICE_STEEL, a))
+	_etched(self, _figures, 1538. - base.x, 96. - base.y, 110., "%02d / %02d" % [ready, _picked.size()], 21,
 			Color(ICE_WHITE, a))
-	_etched(self, _figures, 1634., 96., 190., "%02d:%02d" % [floori(seconds / 60.), seconds % 60],
+	_etched(self, _figures, 1634. - base.x, 96. - base.y, 190., "%02d:%02d" % [floori(seconds / 60.), seconds % 60],
 			41, Color(ink if seconds <= 5 else ICE_WHITE, a), RIGHT)
-	draw_line(Vector2(1500., 145.), Vector2(1824., 145.), Color(MIST_SLATE, .27 * a))
-	draw_line(Vector2(1500., 145.), Vector2(1500. + 324. * _time_left / PICK_SECONDS, 145.), Color(ink, a), 2.)
+	draw_line(Vector2(1500., 145.) - base, Vector2(1824., 145.) - base, Color(MIST_SLATE, .27 * a))
+	draw_line(Vector2(1500., 145.) - base, Vector2(1500., 145.) - base + Vector2(324. * _time_left / PICK_SECONDS, 0.),
+			Color(ink, a), 2.)
+	if k > 1.001:
+		draw_set_transform(origin)
 	# 悬停/聚焦在右上角三个图标按钮时，在按钮正下方显示对应标题。
 	if _settings == null or not _settings.visible:
-		_hover_caption(_back, MENU_PLATE, "返回主标题", a)
-		_hover_caption(_codex_button, CODEX_PLATE, "查看图鉴", a)
-		_hover_caption(_fleet_button, FLEET_PLATE, "舰队构成", a)
-		_hover_caption(_settings_button, SETTINGS_PLATE, "设置", a)
+		_hover_caption(_back, _v_menu, "返回主标题", a)
+		_hover_caption(_codex_button, _v_codex, "查看图鉴", a)
+		_hover_caption(_fleet_button, _v_fleet, "舰队构成", a)
+		_hover_caption(_settings_button, _v_settings, "设置", a)
 
 
 func _hover_caption(b: Button, plate: Rect2, label: String, a: float) -> void:
@@ -670,12 +746,13 @@ func _hover_caption(b: Button, plate: Rect2, label: String, a: float) -> void:
 	if hot <= .01:
 		return
 	var alpha := a * hot
-	var box := Rect2(plate.position.x + 2., plate.end.y + 6., plate.size.x - 4., 24.)
+	var k := mobile_ui_k()
+	var box := Rect2(plate.position.x + 2., plate.end.y + 6. * k, plate.size.x - 4., 24. * k)
 	draw_rect(box, Color("050b12", .84 * alpha), true)
 	draw_line(Vector2(box.position.x + 10., box.position.y + .5),
 			Vector2(box.end.x - 10., box.position.y + .5), Color(ICE_STEEL, .62 * alpha), 1.)
-	_etched(self, _lob_display, plate.position.x, plate.end.y + 18., plate.size.x,
-			label, 15, Color(ICE_WHITE, alpha), CENTER)
+	_etched(self, _lob_display, plate.position.x, plate.end.y + 18. * k, plate.size.x,
+			label, roundi(15. * k), Color(ICE_WHITE, alpha), CENTER)
 
 
 func _launch(b: Instrument, p: Vector2, _ink: Color) -> void:
@@ -692,12 +769,13 @@ func _launch(b: Instrument, p: Vector2, _ink: Color) -> void:
 	# 剑标前置，与标题「开始游戏」同一水平中线；悬停时两者一起轻微前移/提亮，按下同步下沉。
 	var lead := 2. * hot
 	var drop := b._weight
+	var lk := (MOBILE_LAUNCH_K if mobile_ui_k() > 1.001 else 1.0)
 	var launch_ink := MIST_SLATE.lerp(ICE_WHITE, .80 + .20 * hot)
-	_action_icon(b, Vector2(46. + lead, p.y + drop), &"engage", launch_ink, 38.)
-	_etched(b, _lob_display, 78. + lead, p.y + drop, 128., "开始游戏", 22, launch_ink)
-	var tip := Vector2(face.end.x - 34. + 3. * hot, p.y)
-	b.draw_polyline(PackedVector2Array([tip + Vector2(-7., -7.), tip, tip + Vector2(-7., 7.)]),
-			ICE_STEEL.lerp(ICE_WHITE, hot), 1.6, true)
+	_action_icon(b, Vector2(46. * lk + lead, p.y + drop), &"engage", launch_ink, 38. * lk)
+	_etched(b, _lob_display, 78. * lk + lead, p.y + drop, 128. * lk, "开始游戏", roundi(22. * lk), launch_ink)
+	var tip := Vector2(face.end.x - 34. * lk + 3. * hot, p.y)
+	b.draw_polyline(PackedVector2Array([tip + Vector2(-7., -7.) * lk, tip, tip + Vector2(-7., 7.) * lk]),
+			ICE_STEEL.lerp(ICE_WHITE, hot), 1.6 * lk, true)
 
 
 func _showcase(vis: float) -> void:

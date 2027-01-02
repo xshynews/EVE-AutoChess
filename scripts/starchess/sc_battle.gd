@@ -7,8 +7,20 @@ const CONTEXT := preload("res://scripts/starchess/sc_context.gd")
 const SEAT_PROFILE_PANEL := preload("res://scripts/starchess/sc_seat_profile_panel.gd")
 const LOBBY := preload("res://scripts/starchess/sc_lobby.gd")
 # Inside the inspector's 48 px right inset, above both the rail and the deck.
-const SETTINGS_RECT := Rect2(1880, 8, 32, 32)
-const PAUSE_RECT := Rect2(1838, 8, 36, 36)
+const SETTINGS_RECT := Rect2(1868, 8, 44, 56)
+const PAUSE_RECT := Rect2(1816, 8, 44, 56)
+
+
+func _top_btn_rects() -> Array:
+	var k := SURFACE.mobile_ui_k()
+	if k <= 1.001:
+		return [PAUSE_RECT, SETTINGS_RECT]
+	var w := SETTINGS_RECT.size.x * k
+	var h := SETTINGS_RECT.size.y * k
+	var s := Rect2(SETTINGS_RECT.end.x - w, SETTINGS_RECT.position.y, w, h)
+	var gap := (SETTINGS_RECT.position.x - PAUSE_RECT.end.x) * k
+	var p := Rect2(s.position.x - gap - w, PAUSE_RECT.position.y, w, h)
+	return [p, s]
 const CMDS_KITS := preload("res://scripts/starchess/sc_commander_kits.gd")
 const COMMANDER_HUD := preload("res://scripts/starchess/sc_commander_hud.gd")
 const COMMAND_PROBE := preload("res://scripts/starchess/sc_command_probe.gd")
@@ -438,6 +450,7 @@ func _ready() -> void:
 		_rack_item = {}
 		_field.cancel_drag())
 	_canvas.add_child(_commander_hud)
+	_commander_hud.life_provider = func() -> int: return int(_life[0])
 	_commander_hud.protocol_requested.connect(_play_protocol)
 	_commander_hud.selector_opened.connect(_on_selector_opened)
 	_commander_hud.selector_changed.connect(func(_open: bool) -> void: _sync_upgrade_prompt())
@@ -471,7 +484,8 @@ func _ready() -> void:
 	_settings.visibility_changed.connect(_sync_settings_input)
 	if _online_active:
 		_settings.exit_intercept = Callable(self, "_on_online_settings_back")
-	_settings_button = _canvas.button("Settings", SETTINGS_RECT, "设置  [Esc] · 返回主菜单", _settings.toggle)
+	var top_rects := _top_btn_rects()
+	_settings_button = _canvas.button("Settings", top_rects[1], "设置  [Esc] · 返回主菜单", _settings.toggle)
 	_settings_button.set_meta(&"hover_label", "设置")
 	_settings_button.process_mode = Node.PROCESS_MODE_ALWAYS
 	_settings_button.draw.connect(_draw_settings_gear)
@@ -490,8 +504,8 @@ func _ready() -> void:
 	var pause_empty := StyleBoxEmpty.new()
 	for pause_state in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
 		_pause_button.add_theme_stylebox_override(pause_state, pause_empty)
-	_pause_button.position = PAUSE_RECT.position
-	_pause_button.size = PAUSE_RECT.size
+	_pause_button.position = top_rects[0].position
+	_pause_button.size = top_rects[0].size
 	_pause_button.pressed.connect(_pause_controller.toggle)
 	_pause_button.draw.connect(_draw_pause_button)
 	_pause_button.mouse_entered.connect(_pause_button.queue_redraw)
@@ -628,9 +642,19 @@ func _write_crash_trace(event: String) -> void:
 	f.close()
 
 
+func _draw_top_icon_button(b: Button, icon_id: StringName, label: String, hot: bool, active := false) -> void:
+	var ink := SURFACE.HOLO_ICE if hot else SURFACE.TEXT
+	var face := Rect2(Vector2.ZERO, b.size).grow(-1.)
+	SURFACE.holo_glass(b, face, ink, .26 if active else .16, 5., hot, .66 if active else .44)
+	var q := b.size.y / 56.0
+	var icon_rect := Rect2((b.size.x - 26. * q) * .5, 7. * q, 26. * q, 26. * q)
+	SC_ICONS.draw_t2(b, icon_rect, icon_id, ink)
+	b.draw_string(SURFACE.BOLD, Vector2(0., 47. * q), label, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, roundi(13. * q), ink)
+
+
 func _draw_settings_gear() -> void:
-	var ink := SURFACE.HOLO_ICE if _settings_button.is_hovered() or _settings_button.has_focus() else Color.WHITE
-	SC_ICONS.draw_t2(_settings_button, Rect2(2, 2, 28, 28), &"settings", ink)
+	var hot := _settings_button.is_hovered() or _settings_button.has_focus()
+	_draw_top_icon_button(_settings_button, &"settings", "设置", hot)
 
 
 func _draw_pause_button() -> void:
@@ -640,13 +664,15 @@ func _draw_pause_button() -> void:
 	var hot := b.is_hovered() or _paused
 	var ink := SURFACE.HOLO_ICE if hot else SURFACE.TEXT
 	var face := Rect2(Vector2.ZERO, b.size).grow(-1.)
-	SURFACE.holo_glass(b, face, ink, .26 if _paused else .16, 4., hot, .66 if _paused else .44)
-	var c := face.get_center()
+	SURFACE.holo_glass(b, face, ink, .26 if _paused else .16, 5., hot, .66 if _paused else .44)
+	var q := b.size.y / 56.0
+	var c := Vector2(face.get_center().x, 20. * q)
 	if _paused:
-		SURFACE.solid(b, c + Vector2(1., 0.), [0, -8, 10, 0, 0, 8], ink, 1.)
+		SURFACE.solid(b, c + Vector2(1., 0.), [0, -8, 10, 0, 0, 8], ink, q)
 	else:
-		b.draw_rect(Rect2(c.x - 7.5, c.y - 8., 5., 16.), ink)
-		b.draw_rect(Rect2(c.x + 2.5, c.y - 8., 5., 16.), ink)
+		b.draw_rect(Rect2(c.x - 7.5 * q, c.y - 8. * q, 5. * q, 16. * q), ink)
+		b.draw_rect(Rect2(c.x + 2.5 * q, c.y - 8. * q, 5. * q, 16. * q), ink)
+	b.draw_string(SURFACE.BOLD, Vector2(0., 47. * q), "暂停", HORIZONTAL_ALIGNMENT_CENTER, b.size.x, roundi(13. * q), ink)
 
 
 func _on_pause_changed(value: bool) -> void:
@@ -1329,7 +1355,7 @@ func _collect_ui_occluders(journal: TELEMETRY = null, omit_inspector := false, o
 	if _desk != null or not is_inside_tree():
 		return out
 	var canvas_xf := _canvas.get_global_transform_with_canvas()
-	out.append(canvas_xf * SETTINGS_RECT.grow(4.))
+	out.append(canvas_xf * _top_btn_rects()[1].grow(4.))
 	if _hud.is_visible_in_tree():
 		out.append(canvas_xf * Rect2(784, 8, 352, 92))
 		out.append(canvas_xf * _hud.RIGHT_RAIL)

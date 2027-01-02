@@ -323,7 +323,7 @@ func _mobile_draft() -> bool:
 
 ## 手机端：点选一张支援牌，只更新高亮与确认按钮，不立即发 support_picked。
 func _select_support_offer(index: int) -> void:
-	if _step < 3 or _combat_locked or not _mobile_draft() or index < 0 or index >= _offers.size():
+	if _combat_locked or not _mobile_draft() or index < 0 or index >= _offers.size():
 		return
 	_draft_selected = index
 	_audio_select()
@@ -335,7 +335,7 @@ func _select_support_offer(index: int) -> void:
 
 ## 手机端：确认指定下标的那张支援牌（每张卡下方各有一枚确定按钮，直接点哪张就选哪张）。
 func _confirm_support_offer(index: int) -> void:
-	if _step < 3 or _combat_locked or not _mobile_draft() or index < 0 or index >= _offers.size():
+	if _combat_locked or not _mobile_draft() or index < 0 or index >= _offers.size():
 		return
 	_draft_selected = -1
 	support_picked.emit(index)
@@ -1492,7 +1492,7 @@ func _draw_draft() -> void:
 		draw_set_transform(_rect(key).position)
 		_draw_offer(_offers[i], _lit(key))
 		draw_set_transform(Vector2.ZERO)
-	if _mobile_draft() and _step >= 3:
+	if _mobile_draft():
 		# 手机端：每张卡下方各一枚确认按钮；选中态或悬停时高亮该卡对应的按钮。
 		for ci in 3:
 			var ck := "ConfirmSupport%d" % ci

@@ -33,9 +33,34 @@ const QUICK_BOARD := preload("res://scripts/starchess/sc_fleet_quick_board.gd")
 const HUD := preload("res://scripts/starchess/sc_instruments.gd")
 
 # 左上入口与追踪条放在 y=80..114：避开开发调参条（y≤72）与轨道侧栏 RAIL（y=118 起）
-const ENTRY_RECT := Rect2(24, 80, 118, 34)
-const QB_TOGGLE_RECT := Rect2(1722, 828, 176, 32)
-const TRACKER_RECT := Rect2(150, 80, 196, 34)
+const ENTRY_RECT := Rect2(24, 80, 46, 64)
+const QB_TOGGLE_RECT := Rect2(1868, 796, 44, 64)
+const TRACKER_RECT := Rect2(80, 95, 196, 34)
+
+
+func _entry_visual_rect() -> Rect2:
+	var k := mobile_ui_k()
+	if k <= 1.001:
+		return ENTRY_RECT
+	return Rect2(ENTRY_RECT.position, ENTRY_RECT.size * k)
+
+
+func _qb_visual_rect() -> Rect2:
+	var k := mobile_ui_k()
+	if k <= 1.001:
+		return QB_TOGGLE_RECT
+	var s := QB_TOGGLE_RECT.size * k
+	# 手机横屏：阵容入口收到右上角（暂停/设置下方），不和右下开战/能量球挤在一起。
+	return Rect2(QB_TOGGLE_RECT.end.x - s.x, 116.0, s.x, s.y)
+
+
+func _tracker_visual_rect() -> Rect2:
+	var k := mobile_ui_k()
+	if k <= 1.001:
+		return TRACKER_RECT
+	var e := _entry_visual_rect()
+	var s := TRACKER_RECT.size * k
+	return Rect2(e.end.x + 10.0 * k, TRACKER_RECT.position.y, s.x, s.y)
 const RING_PERIOD := 1.8
 const RING_SEC := 0.12
 const RING_GROW := 18.0
@@ -121,8 +146,8 @@ func _init() -> void:
 	_status_layer.z_index = 15
 	_status_layer.draw.connect(_draw_status)
 	add_child(_status_layer)
-	_entry_btn = _make_hot_button("FleetEntry", ENTRY_RECT, "查看当前阵容（阵型 / 装备 / 运营） · 快捷键 Shift+Z", toggle_quick_board)
-	_qb_btn = _make_hot_button("QuickBoardToggle", QB_TOGGLE_RECT, "查看当前阵容（阵型 / 装备 / 运营） · 快捷键 Shift+Z", toggle_quick_board)
+	_entry_btn = _make_hot_button("FleetEntry", _entry_visual_rect(), "查看当前阵容（阵型 / 装备 / 运营） · 快捷键 Shift+Z", toggle_quick_board)
+	_qb_btn = _make_hot_button("QuickBoardToggle", _qb_visual_rect(), "查看当前阵容（阵型 / 装备 / 运营） · 快捷键 Shift+Z", toggle_quick_board)
 	_quick_board = QUICK_BOARD.new()
 	_quick_board.name = "FleetQuickBoard"
 	_quick_board.position = Vector2(790, 402)
@@ -841,12 +866,16 @@ func _draw_status() -> void:
 func _draw_quick_board_toggle() -> void:
 	if _detail_open:
 		return
-	var r := QB_TOGGLE_RECT
-	var poly := chamfer_path(r, 6.0)
-	draw_colored_polygon(poly, Color(0.06, 0.16, 0.22, 0.95) if _qb_open else Color(0.02, 0.055, 0.09, 0.92))
-	draw_polyline(_closed_path(poly), Color(ACCENT, 0.95 if _qb_open else 0.55), 1.2, true)
-	draw_rect(Rect2(r.position.x + 8.0, r.position.y + 8.0, 2.5, r.size.y - 16.0), AMBER if _qb_open else ACCENT, true)
-	txt(r.position.x + 18.0, r.position.y + 23.0, r.size.x - 26.0, "阵容", 16, HOLO_ICE if _qb_open else ACCENT, true, HORIZONTAL_ALIGNMENT_CENTER)
+	var r := _qb_visual_rect()
+	var q := r.size.y / 64.0
+	var hot := _qb_btn != null and _qb_btn.is_hovered()
+	var edge := Color(AMBER, 0.92) if _qb_open else Color(ACCENT, 0.82 if hot else 0.58)
+	var ink := AMBER if _qb_open else (HOLO_ICE if hot else ACCENT)
+	var poly := chamfer_path(r, 6.0 * q)
+	draw_colored_polygon(poly, Color(0.06, 0.16, 0.22, 0.95) if _qb_open else Color(0.03, 0.06, 0.10, 0.92))
+	draw_polyline(_closed_path(poly), edge, 1.4 * q, true)
+	UI_ICONS.draw_t2(self, Rect2(r.position.x + 10.0 * q, r.position.y + 7.0 * q, 24.0 * q, 24.0 * q), &"fleet", ink)
+	txt(r.position.x + 2.0, r.position.y + 47.0 * q, r.size.x - 4.0, "阵容", roundi(14.0 * q), ink, true, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 static func _closed_path(points: PackedVector2Array) -> PackedVector2Array:
@@ -864,13 +893,17 @@ func _plate(rect: Rect2, fill: Color, edge: Color, radius := 6.0, width := 1.4, 
 
 func _draw_entry_and_tracker() -> void:
 	var ready: bool = not bool(game._prep_blocked())
-	var edge := Color(ACCENT, 0.82) if ready else Color(STEEL, 0.55)
+	var hot := _entry_btn != null and _entry_btn.is_hovered()
+	var edge := Color(ACCENT, 0.86) if ready else Color(STEEL, 0.55)
 	var ink := HOLO_ICE if ready else DIM
-	_plate(ENTRY_RECT, Color(0.03, 0.06, 0.10, 0.92), edge, 6.0, 1.4)
-	txt(ENTRY_RECT.position.x + 12.0, ENTRY_RECT.position.y + ENTRY_RECT.size.y * 0.5, ENTRY_RECT.size.x - 28.0,
-			"舰队构成", 15, ink, true, LEFT)
-	# 小型 › 提示
-	txt(ENTRY_RECT.end.x - 16.0, ENTRY_RECT.position.y + ENTRY_RECT.size.y * 0.5, 14.0, "›", 16, edge, true, CENTER)
+	var er := _entry_visual_rect()
+	var q := er.size.y / 64.0
+	_plate(er, Color(0.03, 0.06, 0.10, 0.92), edge.lerp(HOLO_ICE, .35 * float(hot)), 6.0 * q, 1.4 * q)
+	UI_ICONS.draw_t2(self, Rect2(er.position.x + 12.0 * q, er.position.y + 5.0 * q, 22.0 * q, 22.0 * q), &"fleet", ink)
+	txt(er.position.x + 2.0, er.position.y + 39.5 * q, er.size.x - 4.0,
+			"舰队", roundi(12.0 * q), ink, true, CENTER)
+	txt(er.position.x + 2.0, er.position.y + 53.5 * q, er.size.x - 4.0,
+			"构成", roundi(12.0 * q), ink, true, CENTER)
 	if _plan.is_empty():
 		return
 	var name_s := str(_plan.get("name", "未命名构成"))
@@ -886,15 +919,14 @@ func _draw_entry_and_tracker() -> void:
 		for sid2 in _ship_targets:
 			if owned.has(sid2):
 				have += 1
-				if have == total:
-					break
-	_plate(TRACKER_RECT, Color(0.03, 0.06, 0.10, 0.88), Color(ACCENT, 0.42), 6.0, 1.2)
-	var tx := TRACKER_RECT.position.x + 10.0
-	txt(tx, TRACKER_RECT.position.y + 10.5, TRACKER_RECT.size.x - 20.0, name_s, 13, HOLO_ICE, true, LEFT)
+	var tr := _tracker_visual_rect()
+	_plate(tr, Color(0.03, 0.06, 0.10, 0.88), Color(ACCENT, 0.42), 6.0, 1.2)
+	var tx := tr.position.x + 10.0 * q
+	txt(tx, tr.position.y + 10.5 * q, tr.size.x - 20.0 * q, name_s, roundi(13.0 * q), HOLO_ICE, true, LEFT)
 	var done := total > 0 and have >= total
-	txt(tx, TRACKER_RECT.position.y + 24.5, 98.0, "上阵舰 %d/%d" % [have, total], 11,
+	txt(tx, tr.position.y + 24.5 * q, 98.0 * q, "上阵舰 %d/%d" % [have, total], roundi(11.0 * q),
 			AMBER if done else Color("9fd8f0"), true, LEFT)
-	var bar := Rect2(TRACKER_RECT.end.x - 82.0, TRACKER_RECT.position.y + 23.5, 72.0, 2.0)
+	var bar := Rect2(tr.end.x - 82.0 * q, tr.position.y + 23.5 * q, 72.0 * q, 2.0 * q)
 	draw_rect(bar, Color(0.45, 0.62, 0.76, 0.26), true)
 	if total > 0 and have > 0:
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * float(have) / float(total), bar.size.y)),

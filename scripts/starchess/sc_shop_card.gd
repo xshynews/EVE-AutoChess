@@ -1118,6 +1118,10 @@ static func caption_width(runs: Array, fs: int) -> float:
 	return _caption_extent(runs, fs).x
 
 
+func _phone_shop_face() -> bool:
+	return UI_SCALE.is_mobile() and not in_hand and not auction
+
+
 func caption_size(strip := false) -> int:
 	if _caption_scale != FONT.scale:
 		_caption_scale = FONT.scale
@@ -1126,9 +1130,12 @@ func caption_size(strip := false) -> int:
 		_hand_layout = {}
 	if _caption_fs[int(strip)] > 0:
 		return _caption_fs[int(strip)]
-	var fs := mini(FONT.s(10 if strip else CAPTION_PX), 11 if strip else 15)
-	var budget := STRIP_W if strip else COPY_W
+	var phone_shop := _phone_shop_face()
+	var fs := mini(FONT.s(10 if strip else CAPTION_PX), 11 if strip else (18 if phone_shop else 15))
+	var budget := STRIP_W if strip else (205. if phone_shop else COPY_W)
 	var available_h := FACE.y - CAPTION_MARGIN - (PURPOSE_Y + PURPOSE_H * .5)
+	if phone_shop:
+		available_h = FACE.y - 3. - 244.
 	while fs > 8:
 		var first := _caption_extent(_caption_runs[0], fs)
 		var second := _caption_extent(_caption_runs[1], fs)
@@ -1539,7 +1546,8 @@ func _lettering(font: Font, x: float, y: float, width: float, value: String, fs:
 	if value.is_empty() or ink.a <= .004:
 		return
 	var baseline := roundf(y + (font.get_ascent(fs) - font.get_descent(fs)) * .5)
-	var sampling := 2. if in_hand or auction or fan != 0. else 0.
+	# 手机横屏商店卡整体放大 1.8× 时，字形按 2× 过采样栅格化再缩放，避免整张卡发虚。
+	var sampling := 2. if in_hand or auction or fan != 0. or scale.x > 1.001 or scale.y > 1.001 else 0.
 	if etched:
 		var etch_drop := Color(ETCH_INK, .74 * ink.a)
 		var etch_rim := Color(ETCH_INK, .68 * ink.a)
@@ -1559,18 +1567,23 @@ func _layout(strip: bool) -> Dictionary:
 	var boxes: Dictionary = _layouts[variant_index]
 	if not boxes.is_empty():
 		return boxes
-	var left := COPY_X
-	var right := left + STRIP_W if strip else TITLE_RIGHT
-	var row_y := PURPOSE_Y - PURPOSE_H * .5
-	var title_y := HAND_NAMEPLATE_Y if in_hand else row_y - TITLE_H
+	var phone_shop := _phone_shop_face()
+	var left := 18. if phone_shop else COPY_X
+	var right := left + STRIP_W if strip else (216. if phone_shop else TITLE_RIGHT)
+	var tag_h := 22. if phone_shop else PURPOSE_H
+	var row_y := 222. if phone_shop else PURPOSE_Y - PURPOSE_H * .5
+	var title_h := 34. if phone_shop else TITLE_H
+	var title_y := HAND_NAMEPLATE_Y if in_hand else (row_y - title_h if phone_shop else row_y - TITLE_H)
 	var available := right - left
 	var font := hull_font()
-	var title_fs := _fit_type(font, _designation, available, mini(20, FONT.s(20)), TITLE_H)
+	var title_fs := _fit_type(font, _designation, available, mini(25 if phone_shop else 20, FONT.s(20)), title_h)
 	_title_sizes[variant_index] = title_fs
 	var title_width := ceilf(font.get_string_size(_designation, LEFT, -1, title_fs).x)
-	var first := Rect2(Vector2(left, row_y + PURPOSE_H), _caption_extent(_caption_runs[0], fs))
+	var first := Rect2(Vector2(left, row_y + tag_h), _caption_extent(_caption_runs[0], fs))
 	var second := Rect2(Vector2(left, first.end.y), _caption_extent(_caption_runs[1], fs))
 	var tag_width := 48. if _tag in ["指挥官", "锻造核心"] else 34.
+	if phone_shop:
+		tag_width = 56. if _tag in ["指挥官", "锻造核心"] else 40.
 	if _tag == META.SAGE_GUARD_COPY.tag:
 		tag_width = 90.
 	# Keep empty legacy regions for clients that enumerate face_layout().
@@ -1582,8 +1595,8 @@ func _layout(strip: bool) -> Dictionary:
 		"price": Rect2(), "code": Rect2(), "sockets": [],
 		"art": STRIP_ART if strip else ART_FRAME,
 		"merge": Rect2(), "module": Rect2(),
-		"title": Rect2(left, title_y, title_width, TITLE_H),
-		"tag": Rect2(left, row_y, tag_width, PURPOSE_H),
+		"title": Rect2(left, title_y, title_width, title_h),
+		"tag": Rect2(left, row_y, tag_width, tag_h),
 		"line1": first, "line2": second,
 	})
 	return boxes

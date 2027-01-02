@@ -187,6 +187,7 @@ var _prep_clock: Surface
 var _combat_clock: Surface
 var _engagement := 0.
 var _rail_hover := 0.
+var _roster_x := 0.
 var _list_elapsed := 1.
 var _last_fighting := false
 var _struck := -1
@@ -231,6 +232,25 @@ func _ready() -> void:
 		_pilots[i].gui_input.connect(_on_pilot_row_input.bind(i))
 		_last_life.append(int(game._life[i]))
 	_sort_roster()
+	var ui_k := mobile_ui_k()
+	if ui_k > 1.001:
+		# 手机横屏：时钟/右侧榜单与伤害计量整体放大 1.3×；榜单锚到画布右侧余量区避开 1.8× 商店卡。
+		for clk: Surface in [_prep_clock, _combat_clock]:
+			clk.size = BASE
+			clk.scale = Vector2(ui_k, ui_k)
+			clk.position.x = 960.0 * (1.0 - ui_k)
+		for layer: Surface in [_rail, _roster, _stats]:
+			layer.size = BASE
+		_rail.scale = Vector2(ui_k, ui_k)
+		_rail.position.x = 1782.0 - 1636.0 * ui_k
+		# 手机横屏：六人榜移到左侧空档（1.2× 紧凑列），把右侧竖列让给 概率/锁定/刷新/开战/能量球。
+		var roster_k := 1.2
+		_roster.scale = Vector2(roster_k / ui_k, roster_k / ui_k)
+		_roster_x = (-205.0 - _rail.position.x - 1616.0 * roster_k) / ui_k
+		_roster.position.x = _roster_x
+		_rail.z_index = 40
+		_prep_clock.z_index = 40
+		_combat_clock.z_index = 40
 	select(false)
 
 
@@ -323,6 +343,9 @@ func _combat_contrast(phase: float, delta: float) -> void:
 	var hover := RIGHT_RAIL.has_point(_rail.get_local_mouse_position())
 	_rail_hover = move_toward(_rail_hover, float(hover), delta / .14)
 	var rail_tint := Color.WHITE.lerp(Color(.64, .68, .74, .50), rest * (1. - smoothstep(0., 1., _rail_hover)))
+	if mobile_ui_k() > 1.001 and _roster.visible:
+		# 战斗时血量排行要一眼看清，不跟着准备界面的待机淡出一起变暗。
+		rail_tint = Color.WHITE
 	rail_tint.a *= smoothstep(0., .84, _rail.reveal)
 	_rail.modulate = rail_tint
 
@@ -454,8 +477,13 @@ func select(show_damage: bool) -> void:
 	if meter != show_damage:
 		_list_elapsed = 0.
 	meter = show_damage
-	_roster.visible = not meter
-	_stats.visible = meter
+	if mobile_ui_k() > 1.001:
+		# 手机横屏：备战阶段隐藏六人血量排行，进入战斗才显示，右侧/左侧都不常驻占位。
+		_roster.visible = show_damage
+		_stats.visible = false
+	else:
+		_roster.visible = not meter
+		_stats.visible = meter
 	_timer.accessibility_name = "战斗倒计时" if game.fighting else "备战倒计时"
 	queue_redraw()
 
@@ -463,7 +491,7 @@ func select(show_damage: bool) -> void:
 func _pose_view(view: Surface) -> void:
 	var u := clampf(_list_elapsed / .24, 0., 1.)
 	view.modulate.a = 1. - pow(1. - clampf(_list_elapsed / .20, 0., 1.), 3.)
-	view.position.x = -roundf(6. * pow(1. - u, 5.))
+	view.position.x = (_roster_x if view == _roster else 0.) - roundf(6. * pow(1. - u, 5.))
 	view.queue_redraw()
 
 

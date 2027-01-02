@@ -70,6 +70,8 @@ var _ring_layer: Control
 var _resource_hit: Control
 var _secret_hit: Control
 var _backdrop: GradientTexture2D
+var life_provider: Callable
+const MAX_LIFE := 60.0
 
 
 func _init() -> void:
@@ -140,6 +142,14 @@ func _ready() -> void:
 			size = HUD.size
 			_refresh()
 			break
+
+
+	# 手机横屏：指挥官头像整组放大 20% 并贴到左下角。
+	if SURFACE.mobile_ui_k() > 1.001:
+		var mk := 1.7
+		scale = Vector2(mk, mk)
+		position = Vector2(0.0, 1080.0 - STANDALONE.size.y * mk)
+		_refresh()
 
 
 func _make_veil() -> void:
@@ -733,7 +743,9 @@ func get_occluder_rects() -> Array[Rect2]:
 
 func _refresh() -> void:
 	var popup_rect := PROTOCOLS
-	_popup.position = popup_rect.position - position
+	var inv := Vector2.ONE / scale
+	_popup.scale = inv
+	_popup.position = (popup_rect.position - position) * inv
 	_popup.size = popup_rect.size
 	_veil.size = popup_rect.size + Vector2.ONE * FEATHER * 2.
 	_close.position.x = popup_rect.size.x - _close.size.x
@@ -755,8 +767,8 @@ func _input(event: InputEvent) -> void:
 	if not is_selector_open() or not is_visible_in_tree():
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var point: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
-		if not _popup.get_rect().has_point(point):
+		var point: Vector2 = _popup.get_global_transform_with_canvas().affine_inverse() * event.position
+		if not Rect2(Vector2.ZERO, _popup.size).has_point(point):
 			get_viewport().set_input_as_handled()
 			set_selector_open(false)
 		return
@@ -872,8 +884,42 @@ func _draw() -> void:
 	# 无硬边大面板：只在整组读数背后垫一层柔和暗色径向渐隐，保证星云背景下可读。
 	if _backdrop != null:
 		draw_texture_rect(_backdrop, Rect2(-24., -16., 248., 160.), false)
+	if SURFACE.mobile_ui_k() > 1.001:
+		_draw_life_bar()
 	if _promotion:
 		_draw_promotion(_promotion)
+
+
+# 手机横屏：指挥官头像左侧竖条显示我方指挥官血量，条下方标数字。
+func _draw_life_bar() -> void:
+	var hp := MAX_LIFE
+	if life_provider.is_valid():
+		hp = clampf(float(life_provider.call()), 0., MAX_LIFE)
+	var ratio := hp / MAX_LIFE
+	var bar := Rect2(-31., 4., 18., 96.)
+	var track := SURFACE.chamfer_path(bar, 4.)
+	draw_colored_polygon(track, Color("050c15", .90))
+	var rim := SURFACE.chamfer_path(bar.grow(-.5), 4.)
+	rim.append(rim[0])
+	draw_polyline(rim, Color(EDGE, .48), 1.1, true)
+	# 低饱和暗色，作为常驻读数不抢头像与卡面的视觉焦点。
+	var ink := Color("6f9a92")
+	if ratio <= .25:
+		var beat := .5 + .5 * sin(Time.get_ticks_msec() * .008)
+		ink = Color("b55c65").lerp(Color("c98188"), .30 * beat)
+	elif ratio <= .5:
+		ink = Color("b09a70")
+	var inner := Rect2(bar.position.x + 3., bar.position.y + 3., bar.size.x - 6., bar.size.y - 6.)
+	var fh := maxf(0., inner.size.y * ratio)
+	if fh > .5:
+		var fill := Rect2(inner.position.x, inner.position.y + inner.size.y - fh, inner.size.x, fh)
+		draw_colored_polygon(SURFACE.chamfer_path(fill, 2.), Color(ink, .82))
+		draw_rect(Rect2(fill.position.x, fill.position.y, fill.size.x, 1.5), Color(ink.lerp(Color.WHITE, .18), .26))
+	draw_rect(Rect2(inner.position.x, inner.position.y + inner.size.y / 3. * 2. - .5, inner.size.x, 1.), Color(DARK, .45))
+	draw_rect(Rect2(inner.position.x, inner.position.y + inner.size.y / 3. - .5, inner.size.x, 1.), Color(DARK, .45))
+	var num := str(int(roundf(hp)))
+	_text(Rect2(bar.position.x - 12., bar.end.y + 2., bar.size.x + 24., 22.), num, 21,
+			Color(ink.lerp(STEEL, .25), .86), HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _draw_panel(box: Rect2, cut: float, fill: Color, border: Color) -> void:
