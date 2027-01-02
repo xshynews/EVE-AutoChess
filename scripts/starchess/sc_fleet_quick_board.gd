@@ -106,9 +106,7 @@ func open_board() -> void:
 	visible = true
 	_sel_equip_id = ""
 	_stage_manual = false
-	_auto_stage_from_round()
 	refresh_plan()
-	_refresh_ui()
 
 
 func close_board() -> void:
@@ -134,6 +132,8 @@ func refresh_plan() -> void:
 	if host_hud != null and is_instance_valid(host_hud):
 		var p: Variant = host_hud.get("_plan")
 		_plan = (p as Dictionary).duplicate(true) if p is Dictionary else {}
+	if not _stage_manual:
+		_auto_stage_from_round()
 	_equip_rows = _build_equip_rows()
 	var still_valid := false
 	for row_v in _equip_rows:
@@ -191,9 +191,9 @@ func _round_stage_index() -> int:
 	if game == null or not is_instance_valid(game):
 		return 2
 	var r := int(game.get("_round") if game.get("_round") != null else 1)
-	var bounds: Array = _plan.get("phase_bounds", Schema.DEFAULT_PHASE_BOUNDS) if _plan.get("phase_bounds") is Array else Schema.DEFAULT_PHASE_BOUNDS
-	var b0 := int(bounds[0]) if bounds.size() > 0 else 3
-	var b1 := int(bounds[1]) if bounds.size() > 1 else 11
+	var bounds := Schema.safe_phase_bounds(_plan.get("phase_bounds"))
+	var b0 := int(bounds[0])
+	var b1 := int(bounds[1])
 	if r <= b0:
 		return 0
 	if r <= b1:
@@ -244,7 +244,7 @@ func _refresh_ui() -> void:
 
 	# 阶段页签只在阵型与运营页出现
 	var show_stage := _tab == 0 or _tab == 2
-	var pbounds: Variant = _plan.get("phase_bounds", Schema.DEFAULT_PHASE_BOUNDS)
+	var pbounds: Variant = Schema.safe_phase_bounds(_plan.get("phase_bounds"))
 	var pk: Array = Schema.PHASE_KEYS
 	for i in _stage_btns.size():
 		var sb: Button = _stage_btns[i]
@@ -344,6 +344,9 @@ var _equip_name_to_id: Dictionary = {}
 
 
 func _equip_id_by_name(nm: String) -> String:
+	nm = nm.strip_edges()
+	if nm.is_empty():
+		return ""
 	if _equip_name_to_id.is_empty():
 		for row_v in EquipTable.all():
 			if row_v is Dictionary:
@@ -361,6 +364,9 @@ var _ship_name_to_id: Dictionary = {}
 
 
 func _ship_id_lookup(nm: String) -> String:
+	nm = nm.strip_edges()
+	if nm.is_empty():
+		return ""
 	if _ship_name_to_id.is_empty():
 		for rv in ShipTable.rows_as_dicts():
 			_ship_name_to_id[str(rv.get("name", ""))] = str(rv.get("id", ""))
@@ -747,9 +753,7 @@ func _draw_equip_tab() -> void:
 						qc = qc.lerp(AMBER, 0.25)
 					var hov := _hover_key.begins_with("eq_" + eid)
 					_panel_box(sr, Color(0.03, 0.07, 0.11, 0.96) if not hov else Color(0.06, 0.13, 0.2, 0.98), Color(qc, 0.85 if not hov else 1.0), 4.0)
-					var tex := HARDWARE.equip_texture(er)
-					if tex == null:
-						tex = HARDWARE.display_texture(HARDWARE.equip_texture(er))
+					var tex := HARDWARE.display_texture(HARDWARE.equip_texture(er))
 					draw_texture_rect(tex, _fit_rect(tex, Rect2(sr.position.x + 5.0, sr.position.y + 4.0, sr.size.x - 10.0, 42.0)), false)
 					var enm := U.fit_text(str(er.get("name", eid)), 10, sr.size.x - 4.0)
 					_txt(Vector2(sr.position.x + 2.0, sr.end.y - 8.0), enm, 10, ICE_WHITE, false, HORIZONTAL_ALIGNMENT_CENTER, sr.size.x - 4.0)
@@ -773,7 +777,7 @@ func _draw_equip_tab() -> void:
 func _draw_note_tab() -> void:
 	var ph := _phase_dict(_stage_idx)
 	var key := str(Schema.PHASE_KEYS[_stage_idx])
-	var pbounds: Variant = _plan.get("phase_bounds", Schema.DEFAULT_PHASE_BOUNDS)
+	var pbounds: Variant = Schema.safe_phase_bounds(_plan.get("phase_bounds"))
 	var label := str(ph.get("label", str(Schema.PHASE_LABELS[key])))
 	var rounds := str(ph.get("rounds", Schema.phase_rounds_text(pbounds, key)))
 

@@ -175,13 +175,13 @@ func _build_title_bar() -> Control:
 	_close_btn = Control.new()
 	_close_btn.name = "CloseBtn"
 	_close_btn.custom_minimum_size = Vector2(20, 18)
-	TOUCH.pad_hit(_close_btn, 12.0)
 	_close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_close_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_close_btn.mouse_filter = Control.MOUSE_FILTER_STOP
 	_close_btn.tooltip_text = T.t(&"WINDOW_CLOSE", "关闭")
 	_close_btn.draw.connect(_draw_close_btn)
 	_close_btn.gui_input.connect(_on_close_input)
+	TOUCH.pad_hit(_close_btn, 12.0)
 	_close_btn.mouse_entered.connect(func() -> void:
 		_close_hot = true
 		if _close_btn != null:
@@ -291,8 +291,9 @@ func cancel() -> void:
 
 
 func open_dialog() -> void:
+	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_ENABLED
 	visible = true
-	EveUiAudio.play("window.open")
+	get_node("/root/EveUiAudio").play("window.open")
 	# HUD 根上它加得比暂停遮罩/拖动幽灵早 ⇒ 不提最前会被遮罩压住
 	move_to_front()
 	# ⚠️ 焦点给「取消」而不是「确定」：scrim 挡鼠标但不挡键盘，
@@ -310,23 +311,54 @@ func close_dialog() -> void:
 #  交互
 # ══════════════════════════════════════════════════════════════════
 
+func _input(event: InputEvent) -> void:
+	# 根窗口上的反馈框优先，其输入框需要在 GUI 阶段收到按键。
+	if not is_visible_in_tree() or get_node_or_null("/root/BugFeedbackDialog") != null:
+		return
+	var dismiss: bool = event.is_action_pressed("ui_cancel") or (event is InputEventKey
+			and event.pressed and not event.echo and event.keycode == KEY_ESCAPE)
+	if dismiss:
+		get_viewport().set_input_as_handled()
+		cancel()
+	elif event is InputEventKey:
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus == null or not is_ancestor_of(focus):
+			get_viewport().set_input_as_handled()
+		elif not (focus is LineEdit or focus is TextEdit):
+			var k := event as InputEventKey
+			var nav := (event.is_action("ui_accept") or event.is_action("ui_select")
+					or event.is_action("ui_focus_next") or event.is_action("ui_focus_prev")
+					or k.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_TAB, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN])
+			if not nav:
+				get_viewport().set_input_as_handled()
+
+
+func _shortcut_input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or get_node_or_null("/root/BugFeedbackDialog") != null:
+		return
+	if event is InputEventKey:
+		get_viewport().set_input_as_handled()
+
+
 func _on_ok_pressed() -> void:
-	EveUiAudio.play("ui.confirm")
+	get_node("/root/EveUiAudio").play("ui.confirm")
 	close_dialog()
 	confirmed.emit()
 
 
 func _on_cancel_pressed() -> void:
-	EveUiAudio.play("ui.cancel")
+	get_node("/root/EveUiAudio").play("ui.cancel")
 	close_dialog()
 	cancelled.emit()
 
 
 func _on_close_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed \
-			and event.button_index == MOUSE_BUTTON_LEFT:
+	if not is_open():
+		return
+	if (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT) \
+			or (event is InputEventScreenTouch and event.pressed):
+		accept_event()
 		_on_cancel_pressed()
-		accept_event()          # ⛔ 别让点击继续往下传（同 EveWindow 的关闭钮）
 
 
 func _on_root_input(event: InputEvent) -> void:

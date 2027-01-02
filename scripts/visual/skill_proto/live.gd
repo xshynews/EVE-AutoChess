@@ -12,6 +12,7 @@ var visuals: Dictionary
 var source: EveShipVisual
 var ids: Array
 var shots := {}
+var _salvo_offset := 0.
 var movement := {}
 var burns := {}
 var ignited := false
@@ -20,6 +21,7 @@ var links := []
 var ended := INF
 var age := 0.
 var length: float
+var extra_fire_time := 0.
 var unit := 1.
 var _last := {}
 var _parts := {}
@@ -67,7 +69,9 @@ func setup(field, e: Dictionary, nodes: Dictionary, camera: Camera3D, index: int
 	_last[e.target_id] = e.to / METRES
 	match key:
 		"myrmidon": ids.erase(e.source_id)
-		"algos": ids.append(_nearest(false, e.to / METRES))
+		"algos":
+			# Lv.40 can supply multiple repair recipients. Reserve the last slot for fire.
+			ids.append(_nearest(false, e.to / METRES))
 		"moa": ids.append(_nearest(true, e.to / METRES))
 		"burst": ids.push_front(_lowest_shield())
 		"abaddon", "incursus": _path_targets()
@@ -82,7 +86,7 @@ func setup(field, e: Dictionary, nodes: Dictionary, camera: Camera3D, index: int
 	field.build_live(camera)
 	share_geometry(field)
 	field.select_skill(index)
-	if key in ["typhoon","raven","dominix","augoror","omen","osprey","scorpion","talwar","myrmidon","maller","hurricane","slasher"]:
+	if key in ["typhoon","raven","dominix","augoror","omen","osprey","scorpion","talwar","myrmidon","maller","hurricane","slasher","exequror"]:
 		field.enemies.resize(ids.size())
 	_points.clear()
 	_block_min.clear()
@@ -106,8 +110,9 @@ static func share_geometry(field: Node3D) -> void:
 
 func _nearest(friendly: bool, point: Vector3) -> int:
 	var best := INF
-	var choice: int = first.target_id
+	var choice: int = first.target_id if friendly else -1
 	for node: EveShipVisual in visuals.values():
+		if not is_instance_valid(node) or not node.is_inside_tree() or not node.ship: continue
 		if not node.ship.alive or (node.ship.team == source.ship.team) != friendly:
 			continue
 		var dist := node.fx_center_world().distance_squared_to(point)
@@ -154,6 +159,7 @@ func accept(e: Dictionary) -> void:
 			if links.is_empty() or links[0].time != e.time: links.clear()
 			links.append(e)
 			ids = links.map(func(item): return item.target_id)
+			if key == "exequror": stage.enemies.resize(ids.size())
 		"repair":
 			match key:
 				"burst", "bantam": ids[0] = e.target_id
@@ -161,12 +167,23 @@ func accept(e: Dictionary) -> void:
 		"block":
 			if key == "tristan": ids[0] = e.target_id
 		"shot":
+			if key == "maelstrom":
+				# Reuse one volley of slots. The simulator's events are read-only.
+				var slot := posmod(e.index, maxi(1, first.count))
+				if e.index == 0: ids.clear()
+				while slot >= ids.size(): ids.append(e.target_id)
+				ids[slot] = e.target_id
+				var strike := e.duplicate()
+				strike.index = slot
+				strike.elapsed -= _salvo_offset
+				shots[slot] = strike
+				return
 			shots[e.index] = e
 			match key:
 				"vexor": ids[e.drone] = e.target_id
-				"algos": ids[1] = e.target_id
+				"algos": ids[ids.size() - 1] = e.target_id
 				"thorax", "inquisitor", "punisher": ids[0] = e.target_id
-				"maelstrom", "ferox":
+				"ferox":
 					if e.index == 0: ids.clear()
 					ids.append(e.target_id)
 
@@ -192,7 +209,7 @@ func target(i := 0) -> Vector3:
 
 func is_active(id: int) -> bool:
 	var node: EveShipVisual = visuals.get(id)
-	return is_instance_valid(node) and node.ship.alive and node.is_inside_tree()
+	return is_instance_valid(node) and node.is_inside_tree() and node.ship != null and node.ship.alive
 
 
 func _id(i: int) -> int:
@@ -227,7 +244,7 @@ func receiver(slot: int) -> int:
 
 func facing(id: int) -> Basis:
 	var node: EveShipVisual = visuals.get(id)
-	if not is_instance_valid(node): return Basis.IDENTITY
+	if not is_instance_valid(node) or not node.is_inside_tree() or not is_instance_valid(stage) or not stage.is_inside_tree(): return Basis.IDENTITY
 	return stage.global_basis.orthonormalized().inverse()*node.fx_basis_world()
 
 
@@ -235,7 +252,7 @@ func radii(id: int) -> Vector3:
 	if _frame_radii.has(id):
 		return _frame_radii[id]
 	var node: EveShipVisual = visuals.get(id)
-	if not is_instance_valid(node): return Vector3.ONE
+	if not is_instance_valid(node) or not node.is_inside_tree(): return Vector3.ONE
 	var basis := node.fx_basis_world()
 	var size := Vector3(node.fx_transverse_extent(basis.x),node.fx_transverse_extent(basis.y),
 			node.fx_transverse_extent(basis.z))/unit + Vector3(.42,.61,.47)
@@ -285,9 +302,14 @@ func _sync() -> void:
 		if layer.mat in armor_materials:
 			layer.mat.set_shader_parameter("center",point(id))
 		for pair in layer.parts:
+			if not is_instance_valid(pair[0]) or not pair[0].is_inside_tree():
+				layer.id = -1
+				continue
 			var mesh: MeshInstance3D = pair[0]
-			if not is_instance_valid(pair[1]):
-				if mesh.visible: mesh.hide()
+			if not valid_part(pair[1]):
+				mesh.hide()
+				_parts.erase(id)
+				layer.id = -1
 				continue
 			var part: MeshInstance3D = pair[1]
 			var shown := part.is_visible_in_tree()
@@ -342,9 +364,19 @@ func _grade_fx(node: Node) -> void:
 		_grade_fx(node.get_child(i))
 
 
+# The start event gives the first volley duration even for permanent casts.
+# Repeat only the steady section, then resume the authored decay on "end".
+func _channel_sample(start: float, finish: float) -> float:
+	if age < finish or ended <= finish: return age
+	if is_inf(ended) or age < ended:
+		return start + fposmod(age - finish, finish - start)
+	return finish + (age - ended)
+
+
 func draw_at(now: float) -> bool:
 	age = maxf(0.,now-first.time)
-	if not is_instance_valid(source) or not source.ship.alive or not source.is_inside_tree():
+	if not is_instance_valid(stage) or not stage.is_inside_tree(): return false
+	if not is_instance_valid(source) or not source.is_inside_tree() or not source.ship or not source.ship.alive:
 		return false
 	if age >= ended and (ended < first.duration-.06 or key in ["inquisitor","raven","tristan","stabber"]):
 		return false
@@ -354,17 +386,39 @@ func draw_at(now: float) -> bool:
 	# original sustain and decay against the duration of this activation.
 	match key:
 		"maelstrom":
-			length = first.duration+1.54
+			var volley: float = first.duration
+			length = volley + 1.54
 			stop = length
+			sample = _channel_sample(1., volley) if volley > 1. else age
+			# The renderer subtracts shot times from the looped clock. Move both
+			# together so shells in flight keep their exact impact time.
+			var offset := age - sample
+			if not is_equal_approx(offset, _salvo_offset):
+				for strike: Dictionary in shots.values():
+					strike.elapsed += _salvo_offset - offset
+				_salvo_offset = offset
+		"talwar":
+			sample = _channel_sample(1.21, 3.37) # Six wall pulses.
+		"tempest":
+			sample = _channel_sample(.4, 2.6) # One 2.2 s salvo.
 		"raven":
 			if ignited: stop = ended
+		"thorax":
+			# Repeat a steady portion of the authored five-second burst (16 Hz).
+			# Keep the original warmup and impact tail even after multiple kills.
+			if age >= 5.0 and extra_fire_time > 0.:
+				if age < 5.0 + extra_fire_time:
+					sample = 3.0 + fposmod(age - 5.0, 2.0)
+				else:
+					sample = age - extra_fire_time
 		"rokh":
 			stop = first.duration+.6
 		"exequror", "augoror", "hyperion", "rupture":
 			var sustain := 5. if key == "exequror" else float(first.duration)
 			if key == "exequror" and not burns.is_empty(): stop += first.duration-sustain
-			if age > 1.:
-				sample = 1.+(minf(age,sustain)-1.)*(length-2.)/(sustain-1.)+maxf(0.,age-sustain)
+			if age > 1. and sustain > 1.:
+				var channel_age := _channel_sample(lerpf(1., sustain, .7), sustain) if key == "augoror" else age
+				sample = 1.+(minf(channel_age,sustain)-1.)*(length-2.)/(sustain-1.)+maxf(0.,channel_age-sustain)
 		"inquisitor":
 			if is_inf(ended) and age >= 6.: sample = 3.+fposmod(age-3.,3.)
 		"punisher":
@@ -423,10 +477,16 @@ func parts(marker: Node3D, victim := -1) -> Array:
 	return _meshes(first.source_id if slot < 0 else _id(slot))
 
 
+static func valid_part(part: Variant) -> bool:
+	return is_instance_valid(part) and part is MeshInstance3D and part.is_inside_tree() and part.mesh != null
+
+
 func _meshes(id: int) -> Array:
-	if not is_active(id): return []
+	if not is_active(id):
+		_parts.erase(id)
+		return []
 	if not _parts.has(id):
-		_parts[id] = _model_parts(visuals.get(id))
+		_parts[id] = _model_parts(visuals.get(id)).filter(valid_part)
 	return _parts[id]
 
 
@@ -487,9 +547,11 @@ func _vertices(id: int) -> PackedVector3Array:
 	if not _points.has(id):
 		var points := PackedVector3Array()
 		var inverse: Transform3D = stage.global_transform.affine_inverse()
-		for part: MeshInstance3D in _meshes(id):
-			if not is_instance_valid(part) or not part.mesh: continue
-			var tr := inverse*part.global_transform
+		for part in _meshes(id):
+			if not valid_part(part):
+				_parts.erase(id)
+				continue
+			var tr: Transform3D = inverse*part.global_transform
 			var local := _mesh_vertices(part.mesh)
 			var corners: PackedVector3Array = tr*_local_corners[part.mesh.get_instance_id()]
 			for start in range(0,corners.size(),8):
@@ -532,7 +594,8 @@ func hardpoint(relative: Vector3) -> Vector3:
 func contact(slot: int, relative := Vector3.ZERO) -> Vector3:
 	var id := _id(slot)
 	var node: EveShipVisual = visuals.get(id)
-	if not is_instance_valid(node): return point(id)
+	if not is_instance_valid(stage) or not stage.is_inside_tree(): return Vector3.ZERO
+	if not is_instance_valid(node) or not node.is_inside_tree() or not is_instance_valid(source) or not source.is_inside_tree(): return point(id)
 	if not _contacts.has(id): _contacts[id] = {}
 	var sites: Dictionary = _contacts[id]
 	if not sites.has(relative):
@@ -570,10 +633,14 @@ func armor(slot: int, mat: ShaderMaterial) -> void:
 
 
 func _fill_layer(layer: Dictionary, id: int) -> void:
-	for pair in layer.parts: pair[0].queue_free()
+	for pair in layer.parts:
+		if is_instance_valid(pair[0]): pair[0].queue_free()
 	layer.parts.clear()
 	layer.id = id
-	for part: MeshInstance3D in _meshes(id):
+	for part in _meshes(id):
+		if not valid_part(part):
+			_parts.erase(id)
+			continue
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = part.mesh
 		mesh.material_override = layer.mat

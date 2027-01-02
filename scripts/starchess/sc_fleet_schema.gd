@@ -5,13 +5,12 @@ extends RefCounted
 ## [WHY] 不写 class_name / autoload（热更 pck 改不了全局注册表），调用方 preload 本路径。
 ## [SRC] 口径见 `星舰万象棋_舰队构成规划_20261231.md` 2.1 / 3.9 / 七。
 ## [NOTE] 所有表 id 校验都直接读现有真源表：舰船 eve_ship_table、支援牌 sc_support_table、
-##        效应牌 sc_effect_card_table、装备 sc_equip_table、指挥官 sc_commanders + sc_commander_kits。
+##        效应牌 sc_effect_card_table、装备 sc_equip_table、指挥官 sc_commander_kits.NAMED。
 
 const ShipTable := preload("res://scripts/data/eve_ship_table.gd")
 const SupportTable := preload("res://scripts/data/sc_support_table.gd")
 const EffectTable := preload("res://scripts/data/sc_effect_card_table.gd")
 const EquipTable := preload("res://scripts/data/sc_equip_table.gd")
-const Commanders := preload("res://scripts/starchess/sc_commanders.gd")
 const CommanderKits := preload("res://scripts/starchess/sc_commander_kits.gd")
 
 const SLOT_LIMIT_PER_COMMANDER := 10
@@ -31,6 +30,7 @@ const BOARD_COL_MAX := 10
 const PHASE_KEYS := ["early", "mid", "late"]
 const PHASE_LABELS := {"early": "前期", "mid": "中期", "late": "后期"}
 const DEFAULT_PHASE_BOUNDS := [3, 11]
+const MAX_PHASE_BOUND := 50
 
 const SOURCES := ["official", "share", "mine"]
 const MINE_KINDS := ["mine_new", "mine_import", "copy_official", "copy_share"]
@@ -63,7 +63,7 @@ static func char_len(value: Variant) -> int:
 static func _as_int(value: Variant, fallback: int = -999999) -> int:
 	if typeof(value) == TYPE_INT:
 		return int(value)
-	if typeof(value) == TYPE_FLOAT:
+	if typeof(value) == TYPE_FLOAT and is_finite(value) and value == floorf(value):
 		return int(value)
 	return fallback
 
@@ -84,9 +84,6 @@ static func ship_tier(ship_id: String) -> int:
 static func is_valid_commander_id(commander_id: String) -> bool:
 	if commander_id.is_empty():
 		return false
-	for row in Commanders.ROWS:
-		if str((row as Dictionary).get("id", "")) == commander_id:
-			return true
 	for row in CommanderKits.NAMED:
 		if str((row as Dictionary).get("id", "")) == commander_id:
 			return true
@@ -152,14 +149,23 @@ static func validate_phase_bounds(bounds: Variant) -> PackedStringArray:
 	var b2 := _as_int(arr[1], -1)
 	if b1 < 1:
 		problems.append("phase_bounds 第一个边界必须 ≥ 1")
+	if b2 > MAX_PHASE_BOUND:
+		problems.append("phase_bounds 第二个边界不能超过 50")
 	if b2 <= b1:
 		problems.append("phase_bounds 第二个边界必须大于第一个")
 	return problems
 
 
-static func phase_rounds_text(bounds: Array, phase_key: String) -> String:
-	var b1 := int(bounds[0]) if bounds.size() > 0 else int(DEFAULT_PHASE_BOUNDS[0])
-	var b2 := int(bounds[1]) if bounds.size() > 1 else int(DEFAULT_PHASE_BOUNDS[1])
+static func safe_phase_bounds(bounds: Variant) -> Array:
+	if not validate_phase_bounds(bounds).is_empty():
+		return DEFAULT_PHASE_BOUNDS.duplicate()
+	return [int(bounds[0]), int(bounds[1])]
+
+
+static func phase_rounds_text(bounds: Variant, phase_key: String) -> String:
+	var safe := safe_phase_bounds(bounds)
+	var b1 := int(safe[0])
+	var b2 := int(safe[1])
 	match phase_key:
 		"early": return "1-%d 回合" % b1
 		"mid": return "%d-%d 回合" % [b1 + 1, b2]
@@ -203,7 +209,7 @@ static func validate_plan(plan: Dictionary, opts: Dictionary = {}) -> PackedStri
 		problems.append("phases 必须是 3 段（前期/中期/后期）")
 	else:
 		var phases: Array = phases_v
-		var bounds: Array = plan.get("phase_bounds", DEFAULT_PHASE_BOUNDS)
+		var bounds: Variant = plan.get("phase_bounds", DEFAULT_PHASE_BOUNDS)
 		if validate_phase_bounds(bounds).is_empty():
 			for i in 3:
 				var ph_v: Variant = phases[i]
@@ -362,12 +368,17 @@ static func _validate_phase_bench(ph: Dictionary, phase_idx: int) -> PackedStrin
 	if bench.size() > MAX_BENCH:
 		problems.append("phases[%d] 备选超过 %d 艘" % [phase_idx, MAX_BENCH])
 	var seen := {}
+	var board: Variant = ph.get("board", [])
+	if board is Array:
+		for item in board:
+			if item is Dictionary:
+				seen[str(item.get("ship", ""))] = true
 	for raw in bench:
 		var sid := str(raw).strip_edges()
 		if not is_valid_ship_id(sid):
 			problems.append("phases[%d] 备选舰船不存在：%s" % [phase_idx, sid])
 		elif seen.has(sid):
-			problems.append("phases[%d] 备选舰船重复：%s" % [phase_idx, sid])
+			problems.append("phases[%d] 上阵或备选舰船重复：%s" % [phase_idx, sid])
 		seen[sid] = true
 	return problems
 
@@ -380,10 +391,7 @@ static func normalize_plan(plan: Dictionary) -> Dictionary:
 		out["source"] = "mine"
 	out["summary"] = str(out.get("summary", ""))
 	out["commander_id"] = str(out.get("commander_id", ""))
-	var bounds: Array = DEFAULT_PHASE_BOUNDS.duplicate()
-	if out.has("phase_bounds") and validate_phase_bounds(out.get("phase_bounds", [])).is_empty():
-		var raw_b: Array = out.get("phase_bounds", [])
-		bounds = [_as_int(raw_b[0]), _as_int(raw_b[1])]
+	var bounds := safe_phase_bounds(out.get("phase_bounds"))
 	out["phase_bounds"] = bounds
 
 	var th: Dictionary = out.get("thoughts", {}) if typeof(out.get("thoughts", {})) == TYPE_DICTIONARY else {}

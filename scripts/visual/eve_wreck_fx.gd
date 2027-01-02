@@ -28,6 +28,8 @@ func configure(visual: EveShipVisual, drift: Vector3, seed_value: int) -> void:
 	# collision, team ring or references to the original visual survive here.
 	for surface in visual._fx_surfaces:
 		var source: MeshInstance3D = surface.node
+		if not is_instance_valid(source) or not source.is_inside_tree() or source.mesh == null:
+			continue
 		var part := MeshInstance3D.new()
 		part.mesh = source.mesh
 		part.transform = inverse * source.global_transform

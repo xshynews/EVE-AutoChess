@@ -40,7 +40,7 @@ GD = os.path.join(ROOT, "scripts", "data", "eve_ship_table.gd")
 COLS = [
     ("船ID", "s"), ("中文名", "s"), ("势力", "s"), ("武器", "s"), ("防御", "s"),
     ("费用", "i"), ("定位", "s"), ("护盾", "i"), ("装甲/结构", "i"), ("攻击", "i"),
-    ("射程", "i"), ("移速", "f"), ("攻击间隔", "i"), ("后勤", "b"),
+    ("射程", "i"), ("移速", "f"), ("攻击间隔", "f"), ("后勤", "b"),
 ]
 
 ## 吨位（= 费用档）中文名 —— 与 `eve_ship_table.gd` 的 `CLASS_NAMES_BY_COST` 同口径
@@ -122,7 +122,8 @@ def _split_gd_row(line):
 
 def parse_gd_rows():
     """解析 .gd 里 `const ROWS` 的数据行（以 `[` 开头的行）。"""
-    txt = io.open(GD, encoding="utf-8").read()
+    with open(GD, encoding="utf-8") as f:
+        txt = f.read()
     i = txt.index(MARK_HEAD)
     j = txt.index(MARK_END, i)
     body = txt[i + len(MARK_HEAD):j]
@@ -136,21 +137,41 @@ def _row_line(r):
         pad('"%s"' % r[3], 9), pad('"%s"' % r[4], 7), r[5],
         pad('"%s"' % r[6], 9),
         pad("%d" % r[7], 4), pad("%d" % r[8], 4), pad("%d" % r[9], 4),
-        pad("%d" % r[10], 3), pad("%.2f" % r[11], 5), pad("%d" % r[12], 3),
+        pad("%d" % r[10], 3), pad("%.2f" % r[11], 5), pad("%.2f" % r[12], 5),
         "true" if r[13] else "false"))
 
 
 def diff_rows(csv_rows, gd_rows):
-    """逐行逐列比（类型感知）。返回差异描述列表。"""
+    """按船 ID 逐列比，允许生成器按费用重排行。"""
     out = []
+
+    def by_id(rows, source):
+        indexed = {}
+        for k, row in enumerate(rows, 1):
+            ship_id = row[0].strip() if row else ""
+            if not ship_id:
+                out.append("%s 第 %d 行缺少船 ID" % (source, k))
+            elif ship_id in indexed:
+                out.append("%s 第 %d 行船 ID 重复：%s" % (source, k, ship_id))
+            else:
+                indexed[ship_id] = row
+        return indexed
+
     if len(csv_rows) != len(gd_rows):
         out.append("行数不同：CSV %d / .gd %d" % (len(csv_rows), len(gd_rows)))
-    for k, (a, b) in enumerate(zip(csv_rows, gd_rows)):
-        ta = to_typed(a)
-        if len(b) != len(COLS):
-            out.append("第 %d 行 %s：.gd 有 %d 列，应为 %d 列" % (k + 1, ta[0], len(b), len(COLS)))
+    csv_by_id = by_id(csv_rows, "CSV")
+    gd_by_id = by_id(gd_rows, ".gd")
+    for ship_id in sorted(gd_by_id.keys() - csv_by_id.keys()):
+        out.append("CSV 缺少船 ID：%s" % ship_id)
+    for ship_id, a in csv_by_id.items():
+        if ship_id not in gd_by_id:
+            out.append(".gd 缺少船 ID：%s" % ship_id)
             continue
-        for idx, (v0, v1) in enumerate(zip(ta, b)):
+        b = gd_by_id[ship_id]
+        if len(b) != len(COLS):
+            out.append("%s：.gd 有 %d 列，应为 %d 列" % (ship_id, len(b), len(COLS)))
+            continue
+        for idx, (v0, v1) in enumerate(zip(to_typed(a), b)):
             # .gd 侧统一转成与 CSV 同类型再比
             name, t = COLS[idx]
             try:
@@ -160,8 +181,7 @@ def diff_rows(csv_rows, gd_rows):
             except ValueError:
                 cv = v1
             if cv != v0:
-                out.append("第 %d 行 %s 的「%s」：CSV=%r / .gd=%r"
-                           % (k + 1, ta[0], name, v0, cv))
+                out.append("%s 的「%s」：CSV=%r / .gd=%r" % (ship_id, name, v0, cv))
     return out
 
 
@@ -205,7 +225,8 @@ def main():
         print("  ⛔ 直接重写会丢掉它们。确认要覆盖就再加 --force。")
         return 2
     new = txt[:i] + MARK_HEAD + "\n" + build_block([to_typed(r) for r in csv_rows]) + txt[j:]
-    io.open(GD, "w", encoding="utf-8", newline="\n").write(new)
+    with open(GD, "w", encoding="utf-8", newline="\n") as f:
+        f.write(new)
     print("✓ 已按设计表重写 %s（%d 艘）" % (os.path.basename(GD), len(csv_rows)))
     return 0
 

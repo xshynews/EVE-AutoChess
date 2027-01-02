@@ -20,7 +20,11 @@ class_name EveShipVisual
 ##   - 新增 _build_hull_model()：按 max_dim_m 归一化缩放 + 长轴对齐到 +Z
 ##   - 新增常量 HULL_REF_LENGTH / MODEL_YAW_FIX
 
-var ship: EveShip = null
+var ship: EveShip = null:
+	set(value):
+		if ship != value:
+			_reset_formation_fx()
+		ship = value
 var hull_root: Node3D = null
 var label_root: Node3D = null
 var team_ring: MeshInstance3D
@@ -91,6 +95,14 @@ var _has_align := false
 var board_mode := false
 var _rest_rotation := Quaternion.IDENTITY
 var _engine: MeshInstance3D
+var _formation_tween: Tween
+var _gravity_offsets := {}
+var _formation_pos := Vector3.ZERO
+var _formation_rot := Quaternion.IDENTITY
+var _ring_pos := Vector3.ZERO
+var _ring_rot := Quaternion.IDENTITY
+var _formation_light := 0.73
+var _ring_attention := 0.
 var _stern := Vector3.ZERO
 var _breath := 0.
 var _lift := 0.
@@ -275,15 +287,24 @@ func setup(p_ship: EveShip) -> void:
 ## 幂等：重复设同值不会重复乘（这里每次都是**按基准重算**，不是累乘）。
 func set_board_mode(on: bool, length_limit := INF, launch := false) -> void:
 	if board_mode == on:
+		if on and is_instance_valid(_engine): _engine.show()
 		return
+	_reset_formation_fx()
 	var before := hull_root.transform if launch else Transform3D.IDENTITY
 	var radius := ring_radius
 	board_mode = on
 	_apply_scale(length_limit)
 	if team_ring and ship.has_meta(LEVEL.META):
-		if on and not _engine:
-			_stage_engine()
-		elif not on and _engine:
+		if on:
+			if not is_instance_valid(_engine):
+				_stage_engine()
+			else:
+				hull_root.position = Vector3.ZERO
+				hull_root.quaternion = _rest_rotation
+				team_ring.material_override.set_shader_parameter("expansion", 1.)
+				_engine.show()
+				_sync_engine(.65)
+		elif _engine:
 			_leave_formation(before, radius, launch)
 	# 进入布阵时重置预览锚点。实战标签由屏幕空间 HUD 排版。
 	if on:
@@ -348,12 +369,82 @@ func advance_formation(delta: float, cell: float, picked: bool, focused: bool) -
 	altitude += .52 * sin(PI * glide)
 	var pitch := .009 * cos(_breath) + .094 * (_lift + _drop_height * 4. * descent) + .72 * cushion
 	var local_right := basis.inverse() * ship.body.aim_dir.cross(Vector3.UP)
-	hull_root.position = basis.inverse() * (Vector3.UP * altitude + _travel * glide) * cell
-	hull_root.quaternion = Quaternion(local_right.normalized(), pitch) * _rest_rotation
-	_sync_engine(.73 + .21 * sin(_breath) + .48 * _lift)
+	_formation_pos = basis.inverse() * (Vector3.UP * altitude + _travel * glide) * cell
+	_formation_rot = Quaternion(local_right.normalized(), pitch) * _rest_rotation
+	_formation_light = .73 + .21 * sin(_breath) + .48 * _lift
 	_attention = move_toward(_attention, float(focused or picked), delta * 7.)
 	var pulse := exp(-pow((_landing_age - .36) / .14, 2.))
-	team_ring.material_override.set_shader_parameter("attention", maxf(pulse, _attention))
+	_ring_attention = maxf(pulse, _attention)
+	if _gravity_offsets.is_empty():
+		hull_root.position = _formation_pos
+		hull_root.quaternion = _formation_rot
+		_sync_engine(_formation_light)
+		team_ring.material_override.set_shader_parameter("attention", _ring_attention)
+	else:
+		_apply_gravity_offsets()
+
+
+# One channel per level effect. Always compose from the current formation pose,
+# never from another effect's already tilted hull or team ring.
+func set_gravity_offset(owner_id: int, offset: Vector3, tilt: Quaternion, crest: float) -> void:
+	if not board_mode: return
+	if _gravity_offsets.is_empty():
+		_formation_pos = hull_root.position
+		_formation_rot = hull_root.quaternion
+		if is_instance_valid(team_ring):
+			_ring_pos = team_ring.position
+			_ring_rot = team_ring.quaternion
+	_gravity_offsets[owner_id] = {"offset":offset, "tilt":tilt, "crest":crest}
+	_apply_gravity_offsets()
+
+
+func clear_gravity_offset(owner_id: int) -> void:
+	if _gravity_offsets.erase(owner_id):
+		_apply_gravity_offsets()
+
+
+func _apply_gravity_offsets() -> void:
+	if not is_instance_valid(hull_root): return
+	var offset := Vector3.ZERO
+	var tilt := Quaternion.IDENTITY
+	var crest := 0.
+	for channel in _gravity_offsets.values():
+		offset += channel.offset
+		tilt = (channel.tilt * tilt).normalized()
+		crest = maxf(crest, channel.crest)
+	hull_root.position = _formation_pos + offset
+	hull_root.quaternion = tilt * _formation_rot
+	if is_instance_valid(team_ring):
+		team_ring.position = _ring_pos + offset
+		team_ring.quaternion = tilt * _ring_rot
+		if team_ring.material_override is ShaderMaterial:
+			team_ring.material_override.set_shader_parameter("attention", maxf(_ring_attention, minf(.88, crest * .85)))
+	if is_instance_valid(_engine):
+		_sync_engine(_formation_light + .62 * crest)
+
+
+func _reset_formation_fx() -> void:
+	if _formation_tween != null:
+		_formation_tween.kill()
+		_formation_tween = null
+	_landing_age = 1.0
+	_drop_height = 0.0
+	_travel = Vector3.ZERO
+	_travel_time = 0.0
+	_lift = 0.0
+	_formation_pos = Vector3.ZERO
+	_formation_rot = _rest_rotation
+	_ring_pos = Vector3.ZERO
+	_ring_rot = Quaternion.IDENTITY
+	_ring_attention = 0.0
+	_formation_light = 0.73
+	if not _gravity_offsets.is_empty():
+		_gravity_offsets.clear()
+		_apply_gravity_offsets()
+
+
+func _exit_tree() -> void:
+	_reset_formation_fx()
 
 
 func _leave_formation(before: Transform3D, radius: float, launch: bool) -> void:
@@ -372,9 +463,9 @@ func _leave_formation(before: Transform3D, radius: float, launch: bool) -> void:
 		_sync_engine(energy * (1. - t))
 	if launch:
 		blend.call(0.)
-		var flight := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		flight.tween_method(blend, 0., 1., .68)
-		flight.tween_callback(_engine.hide)
+		_formation_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_formation_tween.tween_method(blend, 0., 1., .68)
+		_formation_tween.tween_callback(_engine.hide)
 	else:
 		blend.call(1.)
 		_engine.hide()
@@ -1725,21 +1816,32 @@ var _fx_damage_sites: Array[Vector3] = []
 var _fx_active_mount := -1
 
 
+static func _locator_numbers(values: Variant, required: int) -> bool:
+	if not values is Array or values.size() < required: return false
+	for i in required:
+		if not (values[i] is int or values[i] is float) or not is_finite(float(values[i])):
+			return false
+	return true
+
+
 func _prepare_authored_fx_sites() -> void:
 	if _authored_fx_data.is_empty():
 		var text := FileAccess.get_file_as_string("res://assets/vfx/combat/hull_locators.json")
-		_authored_fx_data = JSON.parse_string(text).get("ships", {})
-	var data: Dictionary = _authored_fx_data.get(String(ship.ship_key), {})
-	if data.is_empty() or _fx_surfaces.is_empty():
+		var parsed: Variant = JSON.parse_string(text)
+		if not parsed is Dictionary or not parsed.get("ships") is Dictionary: return
+		_authored_fx_data = parsed.ships
+	var data: Variant = _authored_fx_data.get(String(ship.ship_key))
+	if not data is Dictionary or _fx_surfaces.is_empty():
 		return
 	# SOF uses native hull axes. GLB vertex data is (x,-y,-z), before
 	# its live MeshInstance transform (which includes the baked root rotation).
 	# These are hull turret BASES, not the muzzle bones of a fitted turret.
 	var mi: MeshInstance3D = _fx_surfaces[0].node
-	for item in data.turrets:
+	for item in (data.turrets if data.get("turrets") is Array else []):
+		if not item is Dictionary or not _locator_numbers(item.get("transform"), 16): continue
 		# A name-only locator defaults to identity in the native constructor and
 		# needs an animation bone by name. This static GLB cannot supply that pose.
-		if not item.authored_transform and not item.has("bind_bone"):
+		if not is_same(item.get("authored_transform"), true) and not item.has("bind_bone"):
 			continue
 		var m: Array = item.transform
 		var point := Vector3(m[12], -m[13], -m[14])
@@ -1747,7 +1849,8 @@ func _prepare_authored_fx_sites() -> void:
 		var site := _project_authored_site(mi, point, normal)
 		if not site.is_empty():
 			_fx_mount_sites.append(site)
-	for item in data.damage:
+	for item in (data.damage if data.get("damage") is Array else []):
+		if not item is Dictionary or not _locator_numbers(item.get("bind_position"), 3) or not _locator_numbers(item.get("bind_normal"), 3): continue
 		var p: Array = item.bind_position
 		var n: Array = item.bind_normal
 		var native_normal := Vector3(n[0],n[1],n[2])
@@ -1775,6 +1878,8 @@ func fx_destruction_sites() -> Array[Vector3]:
 		points.append(hull_root.to_global(point))
 	if points.is_empty():
 		for entry in _fx_surfaces:
+			if not is_instance_valid(entry.node) or not entry.node.is_inside_tree() or entry.node.mesh == null:
+				continue
 			for point in entry.data.samples:
 				points.append(entry.node.to_global(point))
 	return points
@@ -1848,8 +1953,10 @@ func _fx_ray_surface(from_world: Vector3, aim_world: Vector3) -> Dictionary:
 	var direction := (aim_world - from_world).normalized()
 	var end := aim_world + direction * maxf(_fx_hull_bounds().size.length() * hull_root.global_basis.get_scale().length(), 0.1)
 	for entry in _fx_surfaces:
+		if not is_instance_valid(entry.node) or not entry.node.is_inside_tree() or entry.node.mesh == null:
+			continue
 		var mi: MeshInstance3D = entry.node
-		if not is_instance_valid(mi) or not mi.visible:
+		if not mi.visible:
 			continue
 		var triangles: TriangleMesh = entry.data.triangles
 		var local_hit := triangles.intersect_segment(mi.to_local(from_world), mi.to_local(end))
@@ -2041,8 +2148,10 @@ func fx_contact_world(from_world: Vector3, shield: bool = false, patch: Vector2 
 	var surface_aim := center
 	var nearest := INF
 	for entry in _fx_surfaces:
+		if not is_instance_valid(entry.node) or not entry.node.is_inside_tree() or entry.node.mesh == null:
+			continue
 		var mi: MeshInstance3D = entry.node
-		if not is_instance_valid(mi) or not mi.visible:
+		if not mi.visible:
 			continue
 		for sample in entry.data.samples:
 			var point: Vector3 = mi.to_global(sample)
@@ -2059,7 +2168,7 @@ var _shield_fx: Node3D = null
 
 func _all_meshes(root: Node) -> Array[MeshInstance3D]:
 	var out: Array[MeshInstance3D] = []
-	if root is MeshInstance3D:
+	if root is MeshInstance3D and root.mesh != null:
 		out.append(root)
 	for c in root.get_children():
 		out.append_array(_all_meshes(c))
@@ -2126,6 +2235,8 @@ func _prepare_hud_points() -> void:
 	var samples := PackedVector3Array()
 	var inv := hull_root.global_transform.affine_inverse()
 	for entry in _fx_surfaces:
+		if not is_instance_valid(entry.node) or not entry.node.is_inside_tree() or entry.node.mesh == null:
+			continue
 		var mesh: MeshInstance3D = entry.node
 		if is_instance_valid(model_root) and mesh != model_root and not model_root.is_ancestor_of(mesh):
 			continue

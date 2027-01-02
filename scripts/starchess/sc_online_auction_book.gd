@@ -6,6 +6,7 @@ extends "res://scripts/core/eve_auction_system.gd"
 ##   - bid() 先在本地乐观落价再通过 bid_requested 发出 /match/bid，以服务器下一拍为准；
 ##   - tick() 只做本地倒计时平滑，绝不自动结算（结算只等服务器 receipts）。
 
+signal state_synced
 signal bid_requested(index: int, price: int)
 
 var is_remote := true
@@ -41,7 +42,10 @@ func sync_view(view: Dictionary, hydrator: Callable) -> void:
 		for k in (view_seats as Dictionary):
 			var sv: Variant = (view_seats as Dictionary)[k]
 			if typeof(sv) == TYPE_DICTIONARY:
-				next_seats[int(str(k))] = (sv as Dictionary).duplicate(true)
+				var slot := int(str(k))
+				next_seats[slot] = (sv as Dictionary).duplicate(true)
+				if seats.has(slot) and seats[slot].has("commander"):
+					next_seats[slot].commander = seats[slot].commander
 	seats = next_seats
 	var lots_v: Array = (view.get("lots", []) as Array) if typeof(view.get("lots", [])) == TYPE_ARRAY else []
 	if not _initialized or lots.size() != lots_v.size():
@@ -73,24 +77,18 @@ func sync_view(view: Dictionary, hydrator: Callable) -> void:
 		for i in lots_v.size():
 			var desc2: Dictionary = lots_v[i] as Dictionary if typeof(lots_v[i]) == TYPE_DICTIONARY else {}
 			var lot2: Dictionary = lots[i]
-			var new_price := int(desc2.get("price", lot2.get("price", 0)))
-			var new_leader := int(desc2.get("leader", lot2.get("leader", -1)))
-			lot2["previous_leader"] = int(desc2.get("previous_leader", lot2.get("previous_leader", -1)))
-			lot2["previous_price"] = int(desc2.get("previous_price", lot2.get("previous_price", 0)))
+			var prev_leader := _srv_leaders[i]
+			var prev_price := _srv_prices[i]
+			var new_price := int(desc2.get("price", prev_price))
+			var new_leader := int(desc2.get("leader", prev_leader))
+			lot2["previous_leader"] = int(desc2.get("previous_leader", -1))
+			lot2["previous_price"] = int(desc2.get("previous_price", 0))
 			lot2["price"] = new_price
 			lot2["leader"] = new_leader
-			if i < _srv_leaders.size():
-				var changed: bool = new_leader != _srv_leaders[i] or new_price != _srv_prices[i]
-				var prev_leader: int = _srv_leaders[i]
-				# 只有服务器把价顶高（正常加价）才补发一次出价事件；服务器回退乐观出价则静默纠正
-				if changed and new_price > _srv_prices[i] and new_leader >= 0:
-					var ext := maxf(0.0, rem_sec - old_remaining)
-					_srv_leaders[i] = new_leader
-					_srv_prices[i] = new_price
-					bid_accepted.emit(i, new_leader, prev_leader, ext)
-				else:
-					_srv_leaders[i] = new_leader
-					_srv_prices[i] = new_price
+			if new_leader != prev_leader or new_price != prev_price:
+				_srv_leaders[i] = new_leader
+				_srv_prices[i] = new_price
+				bid_accepted.emit(i, new_leader, prev_leader, maxf(0.0, rem_sec - old_remaining))
 	remaining = rem_sec
 	var receipts_v: Variant = view.get("receipts", null)
 	if typeof(receipts_v) == TYPE_DICTIONARY and not (receipts_v as Dictionary).is_empty():
@@ -104,6 +102,7 @@ func sync_view(view: Dictionary, hydrator: Callable) -> void:
 		if not _settled_emitted:
 			_settled_emitted = true
 			settled.emit()
+	state_synced.emit()
 
 
 func bid(id: int, index: int, increment := 1) -> bool:
@@ -122,9 +121,6 @@ func bid(id: int, index: int, increment := 1) -> bool:
 	lot["leader"] = id
 	lot["price"] = int(lot.get("price", 0)) + increment
 	pool += increment
-	if index < _srv_leaders.size():
-		_srv_leaders[index] = id
-		_srv_prices[index] = int(lot["price"])
 	var ext := 0.0
 	if remaining < GRACE:
 		ext = GRACE - remaining

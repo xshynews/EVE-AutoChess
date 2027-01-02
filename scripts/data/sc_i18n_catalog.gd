@@ -198,6 +198,11 @@ const EQUIP_NAMES_EN: Dictionary[String, String] = {
 	"eq_mxy60shoydmu": "Bastion Armor Core",  # 堡垒装甲核心
 	"eq_mxy636vdc38j": "Fusion Amplifier Core",  # 聚变增幅核心
 	"eq_mxy5yi6tb1dy": "Charge Router",  # 电荷导流器
+	"eq_amarr_royal_armor": "Garrison Armor",  # 卫戍装甲
+	"eq_amarr_royal_gun": "Judgment Fire Control",  # 裁决火控
+	"eq_amarr_royal_emblem": "Exemption Emblem",  # 豁免徽章
+	"eq_amarr_royal_shield": "Alloy Shield",  # 合金护盾
+	"eq_amarr_royal_moon": "Royal Might",  # 皇室之力
 }
 
 const TACTIC_NAMES_EN: Dictionary[String, String] = {

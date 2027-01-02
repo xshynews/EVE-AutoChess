@@ -1,6 +1,7 @@
 extends "res://scripts/starchess/sc_surface.gd"
 
 const SURFACE := preload("res://scripts/starchess/sc_surface.gd")
+const HUD := preload("res://scripts/starchess/sc_instruments.gd")
 const META := preload("res://scripts/starchess/sc_card_meta_view.gd")
 const CARD := preload("res://scripts/starchess/sc_shop_card.gd")
 const RAIL := preload("res://scripts/starchess/sc_tactical_rail_ui.gd")
@@ -11,7 +12,7 @@ const STATUS_LABELS: Dictionary[String, String] = {
 	"stun": "瘫痪", "jam": "干扰", "suppression": "压制", "dry": "缺电", "drain": "抽电",
 	"shred": "盾抗降低", "recovery_down": "恢复降低", "layer_recovery_down": "维修降低",
 	"shield_down": "回盾降低", "crit_down": "要害削弱", "crit_rate_down": "要害率降低", "untargetable": "不可选中",
-	"immune": "免疫", "ew_immune": "电战免疫", "barrier": "屏障", "guard": "守护",
+	"immune": "免疫", "ew_immune": "电战免疫", "barrier": "屏障", "guard": "守护", "invulnerable": "无敌",
 	"repair": "维修", "charge": "充能", "link": "链接", "armor_boost": "对甲增伤",
 	"power": "增伤", "speed": "攻速", "drone": "无人机", "field": "力场",
 	"evolution": "进化", "extra": "追加",
@@ -48,6 +49,7 @@ var preview_delta: Dictionary:
 var _ship: EveShip
 var _pinned: Dossier
 var _hand_ref: Dictionary = {}
+var _combat_pressed_card: CARD
 var _scrim := ColorRect.new()
 var _aux := SURFACE.new()
 var _aux_text := Label.new()
@@ -2248,8 +2250,12 @@ func get_occluder_rects() -> Array[Rect2]:
 func _with_expansions() -> Array[Rect2]:
 	# The battle already masks each core. Add just the revealed extensions
 	# so health bars in the unused corner of the L stay visible.
-	var areas: Array[Rect2] = _prior_occluders.call()
+	var areas: Array[Rect2] = []
+	if _prior_occluders.is_valid():
+		areas.assign(_prior_occluders.call())
 	for page: Dossier in [_pinned, dossier, _outgoing]:
+		if not is_instance_valid(page) or not is_instance_valid(page._wing) or not is_instance_valid(page._drawer):
+			continue
 		if page.is_visible_in_tree() and (page._wing.visible or page._drawer.visible):
 			for rect: Rect2 in page.get_occluder_rects().slice(1):
 				areas.append(rect.grow(4.))
@@ -2442,8 +2448,10 @@ func _armed_target() -> int:
 		if key != "Unit%d" % i:
 			if point_id < 0:
 				continue
+			if not is_instance_valid(field) or not field.get("allies") is Array:
+				continue
 			var allies: Array = field.get("allies")
-			if idx >= allies.size() or allies[idx].id != point_id:
+			if idx >= allies.size() or not is_instance_valid(allies[idx]) or allies[idx].id != point_id:
 				continue
 		return idx if _rail._blocked(i).is_empty() else -1
 	return -1
@@ -2581,8 +2589,15 @@ func _focused_page() -> bool:
 
 func _combat_hand_input(event: InputEvent, card: CARD) -> void:
 	# Read-only combat cards never emit card_pressed.
-	if _game.fighting and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT \
-			and not event.pressed and card._has_point(event.position):
+	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var began_here := _combat_pressed_card == card
+	_combat_pressed_card = null
+	if not _game.fighting or not card._has_point(event.position) or HUD.modal_blocks_input(_game, self):
+		return
+	if event.pressed:
+		_combat_pressed_card = card
+	elif began_here and not event.canceled:
 		_hand_clicked(card.index, card)
 
 
@@ -2678,6 +2693,13 @@ func _unmount_slot(slot: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# A new press anywhere invalidates a card press whose release was lost.
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_combat_pressed_card = null
+	if not (event is InputEventKey or event.is_action_pressed("ui_cancel")):
+		return
+	if HUD.modal_blocks_input(_game, self):
+		return
 	if _focused_page():
 		if event.is_action_pressed("ui_cancel"):
 			dismiss()

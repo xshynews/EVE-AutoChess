@@ -55,6 +55,7 @@ var pool := {}
 var _cards := {}
 var _by_tier := {}
 var _playable := {1:[], 2:[], 3:[]}
+var _faction_previews := {}
 var _gear := {1:[], 2:[], 3:[], 5:[]}
 
 
@@ -272,10 +273,17 @@ func _roll_ship_offer(tier_level: int, rng: RandomNumberGenerator, commander_flo
 	if not card.is_empty():
 		return card
 	var any_options: Array = []
+	var odds: Array = ODDS[clampi(tier_level, 1, 6) - 1]
 	for t in _by_tier:
+		if odds[t - 1] <= 0: continue
 		for c in _by_tier[t]:
 			if int(pool.get(c.id, 0)) > 0 and c.id not in excluded_ids:
 				any_options.append(c)
+	if any_options.is_empty():
+		for t in _by_tier:
+			for c in _by_tier[t]:
+				if int(pool.get(c.id, 0)) > 0 and c.id not in excluded_ids:
+					any_options.append(c)
 	return _draw(any_options, rng, commander_flow, false)
 
 
@@ -289,9 +297,9 @@ func roll_offer_slot(tier_level: int, rng: RandomNumberGenerator, commander_flow
 		var fx_opts: Array = effect_pool.filter(func(d: Dictionary):
 			return int(d.tier) == fx_tier and str(d.id) not in excluded_fx_ids)
 		if fx_opts.is_empty():
-			fx_opts = effect_pool.filter(func(d: Dictionary): return str(d.id) not in excluded_fx_ids)
+			fx_opts = effect_pool.filter(func(d: Dictionary): return int(d.tier) == fx_tier)
 		if fx_opts.is_empty():
-			fx_opts = effect_pool.duplicate()
+			return _roll_ship_offer(tier_level, rng, commander_flow, excluded_ship_ids)
 		var fx_def: Dictionary = fx_opts[rng.randi_range(0, fx_opts.size() - 1)]
 		return EFFECT_CARDS.make_offer(fx_def)
 	return _roll_ship_offer(tier_level, rng, commander_flow, excluded_ship_ids)
@@ -321,18 +329,20 @@ func on_shop_refresh(s: Dictionary, offers: Array, rng: RandomNumberGenerator, a
 
 
 func refresh_shop(s: Dictionary, slots: int, rng: RandomNumberGenerator, automatic := false) -> Array[Dictionary]:
-	var offers := roll_shop(s.level,slots,rng,_flow(s))
+	var offers := roll_shop(s.level,slots,rng,_flow(s),[],EFFECT_TABLE.shop_pool())
 	on_shop_refresh(s,offers,rng,automatic)
 	return offers
 
 
 func reroll_shop(s: Dictionary, slots: int, rng: RandomNumberGenerator) -> bool:
 	if s.get("shop_locked",false) or slots<=0: return false
-	s.free_refresh = s.get("free_rerolls",0)>0
-	if s.free_refresh:
+	var free_track := bool(s.get("free_track_active", false))
+	s.free_refresh = free_track or s.get("free_rerolls",0)>0
+	if not s.free_refresh:
+		if not spend(s,1): return false
+	elif not free_track:
 		s.free_rerolls -= 1
 		s.free_rerolls_expiring = maxi(0, int(s.get("free_rerolls_expiring",0)) - 1)
-	elif not spend(s,1): return false
 	refresh_shop(s,slots,rng)
 	return true
 
@@ -396,8 +406,7 @@ func buy_ship(s: Dictionary, idx: int, rng: RandomNumberGenerator, receipt: Vari
 	s.get_or_add("hand",[]).append(purchased)
 	if receipt is Dictionary:
 		receipt.card = purchased
-	shop[idx] = {}
-	SUPPORT_FX.on_ship_bought(self,s.seat,purchased,cost,{"seat":s,"rng":rng})
+	_complete_purchase(s, idx, purchased, cost, rng)
 	var kit: Dictionary = s.get("kit", {})
 	if kit.get("id") == "cm_my4m99mtb0oh" and (kit.awakened or s.level >= 6) and kit.remote_round != s.round:
 		kit.remote_round = s.round
@@ -421,8 +430,13 @@ func buy_effect_card(s: Dictionary, idx: int, rng: RandomNumberGenerator, receip
 	if receipt is Dictionary:
 		receipt.card = tok
 		receipt.is_effect_card = true
-	shop[idx] = {}
+	_complete_purchase(s, idx, tok, cost, rng)
 	return true
+
+
+func _complete_purchase(s: Dictionary, idx: int, card: Dictionary, cost: int, rng: RandomNumberGenerator) -> void:
+	s.offers[idx] = {}
+	SUPPORT_FX.on_ship_bought(self, s.seat, card, cost, {"seat":s, "rng":rng, "slot":idx})
 
 
 func _fresh(id: String) -> Dictionary:
@@ -679,7 +693,7 @@ func _sum_mods(data: Dictionary, p: Dictionary, keys: Array) -> void:
 ## The live simulator applies equipment itself. Never reapply this preview.
 func compute_unit_equip_bonuses(unit: Dictionary, all_units: Array) -> Dictionary:
 	var mods := {"hp_pct":0., "armor_flat":0., "shield_flat":0., "atk_speed":0.,
-		"shield_dmg_flat":0., "armor_dmg_flat":0., "cap_regen":0., "cap_delta":0.,
+		"shield_dmg_flat":0., "shield_dmg_pct":0., "armor_dmg_flat":0., "cap_regen":0., "cap_delta":0.,
 		"damage":0., "aura_guard":0., "start_shield":0., "temp_level":0}
 	var level := Adapter.effective_level(unit)
 	var allies := all_units.filter(func(a): return a.get("team",0)==unit.get("team",0))
@@ -725,7 +739,7 @@ func compute_unit_equip_bonuses(unit: Dictionary, all_units: Array) -> Dictionar
 		if p.has("opening_shield_flat"):
 			var power := float(unit.get("dmg_shield", unit.get("atk", 0))) * (1. + .05 * (level-1))
 			power += mods.shield_dmg_flat + unit.get("perm_shield_dmg",0) + unit.get("temp_shield_dmg",0)
-			mods.start_shield += p.opening_shield_flat + p.opening_shield_ratio * power * (1. + mods.shield_dmg_pct)
+			mods.start_shield += p.opening_shield_flat + p.opening_shield_ratio * power * (1. + float(mods.get("shield_dmg_pct", 0.)))
 	mods.start_shield *= 1.+float(mods.get("recovery",0.))
 	return mods
 
@@ -769,6 +783,12 @@ func build_ui_snapshot(s: Dictionary) -> Dictionary:
 
 # Only the level transition creates drafts. Reserve queued IDs as well as
 # owned IDs, so a refresh cannot collide with a later pick of the same colour.
+# A treasure chest can fill a slot before the last level-up. Reserve slots
+# for drafts already shown so they can always be resolved.
+func has_support_slot(s: Dictionary) -> bool:
+	return s.get("supports", []).size() + s.get("pending_support_drafts", []).size() < SUPPORT_FX.SUPPORT_CAP
+
+
 func _offers(s: Dictionary, quality: int, rng: RandomNumberGenerator) -> Array:
 	var unavailable := {}
 	for c in s.get("supports",[]): unavailable[c.id] = true
@@ -788,8 +808,9 @@ func on_level_up(s: Dictionary, new_level: int, rng: RandomNumberGenerator) -> i
 		s.level = level
 		s.drafted_through = level
 		var quality: int = SUPPORT_QUALITY[level]
-		var choices := _offers(s,quality,rng)
-		queue.append({"level":level,"quality":quality,"offers":choices})
+		if has_support_slot(s):
+			var choices := _offers(s,quality,rng)
+			queue.append({"level":level,"quality":quality,"offers":choices})
 		var before: int = s.tactics.size()
 		SUPPORT_FX.on_tier_upgraded(self,s.seat,level,{"seat":s,"rng":rng})
 		for effect: Dictionary in _effects(s,"commander_level"):
@@ -867,6 +888,10 @@ func _vouchers(s: Dictionary, count: int, tiers: Array) -> void:
 	var label := str(tiers.front()) if tiers.size() == 1 else "%d–%d" % [tiers.front(),tiers.back()]
 	for i in count:
 		_token(s,"voucher",{"name":label+"阶兑换券","tiers":tiers,"desc":"获得一艘随机%s阶舰船。" % label})
+
+
+func _grant_effect(s: Dictionary, rng: RandomNumberGenerator, tier: int) -> bool:
+	return EFFECT_CARDS.grant_high(self, s, rng, tier, tier) == 1
 
 
 func _strategy(s: Dictionary, rng: RandomNumberGenerator, advanced: bool, tier: int = 0) -> void:
@@ -1012,11 +1037,16 @@ func _deploy_reward(s: Dictionary, e: Dictionary, rng: RandomNumberGenerator) ->
 
 ## Use shop stock first. When a reward exceeds stock, track the extra
 ## copies through merges so selling them cannot refill another seat's prints.
+func _draw_copy(id: String) -> Dictionary:
+	var card := _fresh(id)
+	if not take_from_pool(id): card.extra_copies = 1
+	return card
+
+
 func _give_copy(s: Dictionary, id: String, mirror_copy := false) -> bool:
 	if not _cards.has(id): return false
-	var card := _fresh(id)
+	var card := _draw_copy(id)
 	if mirror_copy: card._mirror_copy = true
-	if not take_from_pool(id): card.extra_copies = 1
 	s.get_or_add("hand",[]).append(card)
 	return true
 
@@ -1096,7 +1126,13 @@ func _choice_options(token: Dictionary, rng: RandomNumberGenerator) -> Array:
 func tactic_choices(s: Dictionary, tactic_idx: int, rng: RandomNumberGenerator) -> Array:
 	_support_event(s,"sync",{},rng)
 	if not _valid(s.get("tactics",[]),tactic_idx): return []
-	return _choice_options(s.tactics[tactic_idx],rng).duplicate(true)
+	var token: Dictionary = s.tactics[tactic_idx]
+	if token.get("spec", {}).get("kind") == "faction_offers_target":
+		var preview: Dictionary = _faction_previews.get(s.seat, {})
+		if is_same(preview.get("token"), token) and preview.round == s.round:
+			return preview.options.duplicate(true)
+		return []
+	return _choice_options(token,rng).duplicate(true)
 
 
 func use_tactic(s: Dictionary, tactic_idx: int, unit_idx: int, rng: RandomNumberGenerator,
@@ -1123,7 +1159,7 @@ func use_tactic(s: Dictionary, tactic_idx: int, unit_idx: int, rng: RandomNumber
 		if unit_idx != -1 and u.is_empty(): return _result(false,"请选择舰船")
 	elif token.target_mode != "ally_ship":
 		u = {}
-	elif u.is_empty() and not token.get("pending_offer_choice", false):
+	elif u.is_empty():
 		return _result(false,"请选择舰船")
 	if token.id in ["discover","auction_replay","treasure_box","headhunter","reign","protocol","ship_select_adv"]:
 		var previous: Array = token.get("offers",[])
@@ -1135,7 +1171,7 @@ func use_tactic(s: Dictionary, tactic_idx: int, unit_idx: int, rng: RandomNumber
 		if choice_idx == -1 or changed:
 			return {"ok":false,"reason":"请选择奖励","needs_choice":true,"choices":choices.duplicate(true)}
 		if not _valid(choices,choice_idx): return _result(false,"选项不存在")
-	elif choice_idx == -1:
+	elif choice_idx == -1 and token.get("spec", {}).get("kind") != "faction_offers_target":
 		choice_idx = 0
 	if token.id == "cash_out" and is_motherhive(u): return _result(false, HIVE_SALE_REASON)
 	var e: Dictionary = token.get("effect",{})
@@ -1145,6 +1181,9 @@ func use_tactic(s: Dictionary, tactic_idx: int, unit_idx: int, rng: RandomNumber
 	if not u.is_empty():
 		s["_last_target_pre_faction"] = _faction(u)
 	var outcome := _apply_tactic_effect(s,token,u,rng,choice_idx,target_cell)
+	if outcome.get("defer_consume", false):
+		s.erase("_last_target_pre_faction")
+		return outcome
 	var strategy := false
 	var played := 0
 	if outcome.ok:
@@ -1156,12 +1195,10 @@ func use_tactic(s: Dictionary, tactic_idx: int, unit_idx: int, rng: RandomNumber
 	if not outcome.ok: return outcome
 	# 复现 may have already published this cast. A later discover selection
 	# must not count as a second strategy play.
-	if s.get("tactics_this_round",0) == played and (strategy or token.id in ["accel_upgrade","clone_time","equip_box","five_ships"]):
+	if s.get("tactics_this_round",0) == played and (strategy or token.get("is_effect_card", false) or token.id in ["accel_upgrade","clone_time","equip_box","five_ships"]):
 		Keywords._ensure(s)
 		s.tactics_this_round += 1
 		Keywords._resonate(s,"谐波",{"target":unit_idx if not u.is_empty() else -1,"strategy":strategy,"core":false})
-	if outcome.get("defer_consume", false):
-		return outcome
 	if token.get("uses",1) <= 1: tactics.remove_at(tactic_idx)
 	else: token.uses -= 1
 	return outcome
@@ -1235,12 +1272,23 @@ func _apply_tactic_effect(s: Dictionary, token: Dictionary, u: Dictionary, rng: 
 				u.split = true
 			"exchange":
 				if u.id != token.unit_id or u.get("energy",0) < 3: return _result(false,"能量不足")
-				u.energy -= 3
 				var tier := clampi(token.get("tier",s.level),1,5)
-				_strategy(s,rng,tier>=4,tier)
+				if not _grant_effect(s,rng,tier): return _result(false,"暂无可用效应牌")
+				u.energy -= 3
 			_: ok = false
 	if not ok: return _result(false,"当前目标或资源不满足条件")
 	return _result(true)
+
+
+func _set_promotion_metadata(u: Dictionary) -> void:
+	u.tech_progress = 3
+	var design := SkillMeta.design(u.id)
+	u.tech_upgraded = true
+	u.break_type = design.get("break_type","T2")
+	u.t2_name = str(design.get("t2_name","")).strip_edges()
+	u.t2 = u.break_type != "REFIT"
+	u.elite = u.t2
+	u.kw_effects = design.get("t2_kw" if u.t2 else "kw_effects",{})
 
 
 func _progress(s: Dictionary, u: Dictionary, amount := 1, defer_return := false,
@@ -1250,13 +1298,7 @@ func _progress(s: Dictionary, u: Dictionary, amount := 1, defer_return := false,
 	# 科技升级需要 3 次合流进度（同名 4 艘；若已有支援/定时进度则至少要有 3 艘同名）；
 	# 已升 T2 卡的继承突破除外，两艘合流或额外进度不触发回手。
 	if u.tech_progress < 3 or (not inherited_upgrade and _copies(u) < 3): return
-	var design := SkillMeta.design(u.id)
-	u.tech_upgraded = true
-	u.break_type = design.get("break_type","T2")
-	u.t2_name = str(design.get("t2_name","")).strip_edges()
-	u.t2 = u.break_type != "REFIT"
-	u.elite = u.t2
-	u.kw_effects = design.get("t2_kw" if u.t2 else "kw_effects",{})
+	_set_promotion_metadata(u)
 	# A promoted source already includes the REFIT bonus in its level.
 	if not u.t2 and not inherited_upgrade:
 		u.level += 40
@@ -1353,14 +1395,25 @@ func _transfer_permanent_bonuses(dst: Dictionary, src: Dictionary) -> void:
 	# Consume the source fields so the subsequent commander hook cannot add them again.
 	for key: String in ["perm_cap_delta","perm_armor_dmg","perm_shield_dmg","perm_armor",
 			"perm_atk_speed","perm_lifesteal","perm_guard","perm_shield_defense",
-			"perm_armor_defense","salvage_armor","entry_count"]:
+			"perm_armor_defense","salvage_armor","entry_count","growth_per_round","energy"]:
 		if src.has(key):
 			dst[key] = dst.get(key,0) + src[key]
 			src.erase(key)
-	for key: String in ["bloom_seed","coil","maturity_paid"]:
+	for key: String in ["bloom_seed","coil","maturity_paid","blink","seize","bare_hull"]:
 		if src.get(key,false):
 			dst[key] = true
 			src.erase(key)
+	if src.has("received_cores"):
+		# Preserve flags, but keep the full numeric count used by #157 for extra casts.
+		var previous: Variant = dst.get("received_cores",false)
+		if previous is bool and src.received_cores is bool:
+			dst.received_cores = previous or src.received_cores
+		else:
+			dst.received_cores = int(previous) + int(src.received_cores)
+		src.erase("received_cores")
+	if src.has("energy_exchange"):
+		dst.get_or_add("energy_exchange",src.energy_exchange)
+		src.erase("energy_exchange")
 	if src.has("delayed_levels"):
 		dst.get_or_add("delayed_levels",[]).append_array(src.delayed_levels)
 		src.erase("delayed_levels")
@@ -1389,6 +1442,10 @@ func merge_units(s: Dictionary, dst: Dictionary, src: Dictionary, rng: RandomNum
 		src.erase("extra_copies")
 	src.copies = 0
 	_transfer_permanent_bonuses(dst,src)
+	if dst.get("bare_hull",false):
+		dst.no_equipment = true
+		s.get_or_add("armory",[]).append_array(dst.get("equips",[]))
+		dst.equips = []
 	merge_unit_equips(s,dst,src)
 	_gain_level(s,dst,gain,rng)
 	_support_event(s,"merge",{"u":dst,"src":src},rng)
@@ -1603,7 +1660,17 @@ func _stamp_cores(s: Dictionary) -> void:
 
 
 func on_round_start(s: Dictionary, round_no: int, rng: RandomNumberGenerator) -> void:
+	_faction_previews.erase(s.seat)
 	if round_no <= s.get("started_round",0): return
+	if s.get("combat_prepared", false):
+		EFFECT_CARDS.on_combat_end_cleanup(self, s)
+		s.erase("combat_cards")
+		s.erase("combat_prepared")
+		s.commander_damage_penalty = 0
+		for u_leak in _board(s) + s.get("hand", []):
+			for key in ["round_kills", "temp_cap_delta", "temp_armor", "temp_armor_dmg", "temp_shield_dmg"]:
+				u_leak.erase(key)
+			u_leak.temp_level = 0
 	s.last_win = s.get("settled_round",-1) == round_no - 1 and s.get("last_win",false)
 	_stamp_cores(s)
 	s.started_round = round_no
@@ -1706,16 +1773,29 @@ func on_round_end(s: Dictionary, won: bool, rng: RandomNumberGenerator, draw := 
 
 # Combat prep owns all once-per-round grants. Temporary gear belongs only to
 # the returned combat cards, so no ephemeral item can enter the armory.
-func prepare_combat(s: Dictionary, rng: RandomNumberGenerator) -> Array:
+func prepare_combat(s: Dictionary, rng: RandomNumberGenerator, econ_rng: RandomNumberGenerator = null, online_remote := false) -> Array:
 	if s.get("combat_prepared",false): return s.combat_cards
-	auto_resolve_pending_drafts(s,rng)
-	_support_event(s,"sync",{},rng)
+	var local_rng: RandomNumberGenerator = null if online_remote else (econ_rng if econ_rng != null else rng)
+	if not online_remote:
+		auto_resolve_pending_drafts(s,local_rng)
+		_support_event(s,"sync",{},local_rng)
+	else:
+		if not s.get("supports",[]).is_empty():
+			_support_event(s,"milestone",{"levels":0,"combat_only":true},rng)
+		var kit_d: Variant = s.get("kit", null)
+		if kit_d is Dictionary:
+			var kseat: int = int((kit_d as Dictionary).get("seat", s.seat))
+			var kid: Variant = (kit_d as Dictionary).get("id", null)
+			for u: Dictionary in s.units:
+				var d_v: Variant = u.get("directive", null)
+				if d_v is Dictionary and (kid == null or (d_v as Dictionary).get("id") == kid):
+					(d_v as Dictionary)["seat"] = kseat
 	for i in range(s.tactics.size()-1,-1,-1):
 		var token: Dictionary = s.tactics[i]
 		if token.id in CORE_IDS and token.get("expires",s.round+1) <= s.round:
 			s.tactics.remove_at(i)
 	s.combat_prepared = true
-	return SUPPORT_FX.on_combat_start(self,s.seat,_board(s),[],{"seat":s,"rng":rng}).cards
+	return SUPPORT_FX.on_combat_start(self,s.seat,_board(s),[],{"seat":s,"rng":rng,"econ_rng":local_rng,"online_remote":online_remote}).cards
 
 func _distribute_royalty(s: Dictionary, units: Array) -> void:
 	_support_event(s,"distribute",{"units":units})
@@ -1761,14 +1841,14 @@ class MatchSkills extends "res://scripts/core/eve_combat_skills.gd":
 	func before_tick(dt: float) -> void:
 		# 开局爆燃：前 15 秒持续回满技能电容量，实现无视电容量释放技能。
 		for bs: EveShip in sim.ships:
-			var burst_left: float = float(burst_timers.get(int(bs.id), -1.0))
-			if bs.has_meta(&"sc_burst_cap"):
-				burst_left = float(burst_timers.get(int(bs.id), float(bs.get_meta(&"sc_burst_cap")))) - dt
-			if burst_left > 0.0:
-				burst_timers[int(bs.id)] = burst_left
-				bs.skill_cap = bs.skill_cap_max
-			elif burst_timers.has(int(bs.id)):
-				burst_timers.erase(int(bs.id))
+			if not bs.has_meta(&"sc_burst_cap"): continue
+			var burst_left := float(burst_timers.get(bs.id, bs.get_meta(&"sc_burst_cap"))) - dt
+			if not bs.alive or burst_left <= 0.0:
+				burst_timers.erase(bs.id)
+				bs.remove_meta(&"sc_burst_cap")
+				continue
+			burst_timers[bs.id] = burst_left
+			bs.skill_cap = bs.skill_cap_max
 		# Resolve the extra contact outside the original hit so kills are
 		# published exactly once and secondary hits cannot spawn more drains.
 		for drain in drains:
@@ -1785,7 +1865,11 @@ class MatchSkills extends "res://scripts/core/eve_combat_skills.gd":
 			m.bypass = before
 			if applied>0.: _heal_total(_proc(source),source,applied)
 		drains.clear()
+		var opening := _opening
 		super.before_tick(dt)
+		# Both fleets must finish Gear.open and the first aura/link refresh before cloaking.
+		if opening:
+			for team in 2: _notify(team,"post_open",{})
 		systems.on_combat_tick(self,dt)
 
 	func _notify(team: int, event: String, ctx: Dictionary) -> Dictionary:
@@ -1813,7 +1897,10 @@ class MatchSkills extends "res://scripts/core/eve_combat_skills.gd":
 		return true
 
 	func on_attack(s: EveShip) -> bool:
-		if originals.has(s.id) and _notify(s.team,"attack",{"ship":s}).get("replace",false): return true
+		if originals.has(s.id) and _notify(s.team,"attack",{"ship":s}).get("replace",false):
+			if s.has_meta(&"sc_v21") and s.skill_cap_max > 0. and not s.skill_effects.has("cap_lock"):
+				_change_cap(s,5.)
+			return true
 		var previous_start: int = _attack_spawn_start
 		_attack_spawn_start = sim.ships.size()
 		var replaced: bool = super.on_attack(s)
@@ -1853,6 +1940,10 @@ class MatchSkills extends "res://scripts/core/eve_combat_skills.gd":
 		var source: EveShip = c.source
 		if originals.has(source.id) and _notify(source.team,"before_cast",{"ship":source,"cast":c}).get("replace",false):
 			c.events.clear()
+			c.until = 0.
+			var m := source.skill_memory
+			if m.get("equipment",[]).size() or m.has("ecm"): Gear.cast(self,source)
+			m.erase("echoing")
 		else: super._activate(c)
 		if originals.has(source.id): systems.on_skill_cast(self,seats[source.team],source)
 
@@ -1865,7 +1956,7 @@ class MatchSkills extends "res://scripts/core/eve_combat_skills.gd":
 		raw = systems.modify_incoming_damage(self,s,victim,contact.raw)
 		return super.modify_damage(s,victim,raw,quality,basic)
 
-	func on_damage(s: EveShip, victim: EveShip, applied := 0., basic := false) -> void:
+	func _check_lethal_rescue(s: EveShip, victim: EveShip, applied: float, basic: bool, notify_damaged: bool) -> void:
 		if victim.total_hp()<=0. and victim.skill_memory.get("perfect_revive",false):
 			victim.skill_memory.erase("perfect_revive")
 			victim.hp = victim.max_hp.duplicate()
@@ -1876,9 +1967,17 @@ class MatchSkills extends "res://scripts/core/eve_combat_skills.gd":
 				and originals.get(victim.id,{}).get("revives",0) > 0:
 			if Keywords.on_unit_killed(sim,s,victim,seats[victim.team],seats[s.team]):
 				on_revive(victim)
-		if applied>0.:
+		if notify_damaged and (applied>0. or victim.total_hp()<=0.):
 			_notify(victim.team,"damaged",{"ship":s,"victim":victim,"amount":applied,"basic":basic})
+
+	func on_damage(s: EveShip, victim: EveShip, applied := 0., basic := false) -> void:
+		var was_alive := victim.total_hp() > 0.
+		_check_lethal_rescue(s, victim, applied, basic, applied > 0.)
 		super.on_damage(s,victim,applied,basic)
+		# Equipment like 脱壳穿甲弹 (armor_flat_reduce) inside super.on_damage -> Gear.hit
+		# can strip the last sliver of armor to 0. Re-check lethal rescues before death.
+		if was_alive and victim.total_hp() <= 0.:
+			_check_lethal_rescue(s, victim, applied, basic, true)
 		var m := victim.skill_memory
 		if m.has("shock_barrier") and m.shock_barrier.left<=0.:
 			m.erase("shock_barrier")
@@ -1916,6 +2015,15 @@ static func build_board_fleet(cards: Array, team: int) -> Array[EveShip]:
 		ship.set_meta(&"sc_card_ref",card)
 		if not nest: continue
 		_set_hive_body(ship)
+	var used_ids := {}
+	for i in ships.size():
+		var ship := ships[i]
+		if used_ids.has(ship.id):
+			var candidate := 2000 + team * 100 + i
+			while used_ids.has(candidate):
+				candidate += 1
+			ship.id = candidate
+		used_ids[ship.id] = true
 	return ships
 
 
@@ -1964,9 +2072,13 @@ func _sync_staged_ship(ship: EveShip, card: Dictionary) -> void:
 		ship.set(key,source.get(key))
 	ship.weapon_timer = phase*ship.weapon_cycle
 	ship.body.max_speed = source.body.max_speed
-	for key in [&"starchess_level",&"sc_perm_level",&"sc_temp_level",&"sc_t2",&"sc_card_ref",
+	for key in [&"starchess_level",&"sc_perm_level",&"sc_temp_level",&"sc_t2",&"sc_promoted",&"sc_card_ref",
 			&"sc_v21",&"sc_cap_max_delta",&"sc_mods",&"sc_equipment"]:
 		ship.set_meta(key,source.get_meta(key))
+	if source.has_meta(&"sc_burst_cap"):
+		ship.set_meta(&"sc_burst_cap",source.get_meta(&"sc_burst_cap"))
+	else:
+		ship.remove_meta(&"sc_burst_cap")
 
 
 func _apply_support_hp(ship: EveShip, mods: Dictionary) -> void:
@@ -2075,7 +2187,7 @@ func refresh_tuning_cards() -> void:
 func modify_incoming_damage(k: MatchSkills, attacker: EveShip, victim: EveShip, raw: float) -> float:
 	if victim.skill_effects.has("untargetable"): return 0.
 	var unit: Dictionary = k.originals.get(victim.id,{})
-	if unit.get("split",false):
+	if unit.get("split",false) and not victim.skill_memory.has("_devour_direct"):
 		for ally in k.sim.ships:
 			if ally.alive and ally.team == victim.team and is_motherhive(k.originals.get(ally.id,{})):
 				k.Gear._queue(k,attacker,ally,raw*.3)

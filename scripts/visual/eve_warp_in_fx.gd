@@ -18,7 +18,8 @@ var _transparency := {}
 static func play(parent_node: Node, ship_visual: EveShipVisual, team: int) -> EveWarpInFx:
 	if not is_instance_valid(parent_node) or not parent_node.is_inside_tree() \
 			or not is_instance_valid(ship_visual) or ship_visual.is_queued_for_deletion() \
-			or not ship_visual.is_inside_tree() or ship_visual.hull_root == null:
+			or not ship_visual.is_inside_tree() or not is_instance_valid(ship_visual.hull_root) \
+			or not ship_visual.hull_root.is_inside_tree():
 		return null
 	if ship_visual.has_meta(ACTIVE):
 		return ship_visual.get_meta(ACTIVE)
@@ -33,7 +34,9 @@ static func play(parent_node: Node, ship_visual: EveShipVisual, team: int) -> Ev
 	# Only the render instances fade. Leave fit, picking, hit overlays, shield
 	# patches, team markers and the simulator's position completely untouched.
 	for surface in ship_visual._fx_surfaces:
-		var mesh: MeshInstance3D = surface.node
+		var mesh = surface.node
+		if not is_instance_valid(mesh) or not mesh.is_inside_tree() or mesh.mesh == null:
+			continue
 		fx._transparency[mesh] = mesh.transparency
 	fx._process(0.0)
 	return fx

@@ -888,4 +888,5 @@ func _erase(groups: Dictionary, key: Variant) -> void:
 
 func _free_group(group: Dictionary) -> void:
 	if is_instance_valid(group.node):
-		group.node.free()
+		group.node.hide()
+		if not group.node.is_queued_for_deletion(): group.node.queue_free()

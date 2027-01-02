@@ -70,8 +70,8 @@ void vertex() {
 }
 
 vec2 dir_to_eq(vec3 d) {
-	vec3 n = normalize(d);
-	return vec2(atan(n.x, n.z) * 0.15915494 + 0.5, 0.5 - asin(clamp(n.y, -1.0, 1.0)) * 0.31830989);
+	vec3 n = d / max(length(d), 1e-6);
+	return vec2(atan(n.x, abs(n.x) + abs(n.z) < 1e-6 ? 1e-6 : n.z) * 0.15915494 + 0.5, 0.5 - asin(clamp(n.y, -1.0, 1.0)) * 0.31830989);
 }
 
 void fragment() {
@@ -160,9 +160,10 @@ void light() {
 		wrap_d = max(wrap_d, vec3(nol_sat));
 	}
 
-	vec3 H = normalize(VIEW + LIGHT);
-	float noh = clamp(dot(NORMAL, H), 0.0, 1.0);
-	float gloss_a = clamp(ROUGHNESS, 0.0, 1.0);
+	vec3 H = VIEW + LIGHT;
+	H /= max(length(H), 1e-6);
+	float noh = clamp(dot(NORMAL, H), 1e-6, 1.0);
+	float gloss_a = clamp(ROUGHNESS, 1e-6, 1.0);
 	vec2 exp_xy = mix(vec2(spec_curve.w + 1.0), max(spec_curve.xy, vec2(1.0)), pow(gloss_a, spec_factors.z + 1.0));
 	float lobe = (spec_curve.z * pow(noh, exp_xy.x) + pow(noh, exp_xy.y)) * nol_sat;
 	vec3 spec_f = mix(vec3(brdf.r), BACKLIGHT, clamp(brdf.g, 0.0, 1.0)) + BACKLIGHT * 0.35;

@@ -905,7 +905,10 @@ func button(id: String, rect: Rect2, description: String, action: Callable,
 		b.add_theme_color_override("font_outline_color", Color(ETCH_INK, .76))
 		b.add_theme_constant_override("outline_size", 1)
 	b.draw.connect(_symbol.bind(b, ink))
-	b.pressed.connect(action)
+	# Touch overlays can forward a press after a phase change.
+	b.pressed.connect(func() -> void:
+		if not b.disabled and action.is_valid():
+			action.call())
 	mount(b, rect)
 	# 手机端给小于 64×44 的原生按钮补一层透明触控热区（不改视觉与坐标，PC 端 no-op）
 	if rect.size.x < 64.0 or rect.size.y < 44.0:

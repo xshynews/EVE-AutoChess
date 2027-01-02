@@ -50,6 +50,16 @@ const START_ENERGY := 6
 const REROLL_COST := 1
 const MERGE_BONUS := ADAPTER.MERGE_BONUS
 const BOARD_CAP := MATCH_SYSTEMS.BASE_BOARD_CAP
+const ONLINE_DAMAGE_SURVIVORS := 12  # match_core.MAX_DAMAGE_SURVIVORS
+const ONLINE_SEAT_KEYS := [
+	"units", "hand", "offers", "armory", "shop_discounts", "supports", "totems", "tactics",
+	"pending_support_drafts", "kit", "commander", "level", "round", "hp", "coins",
+	"shop_locked", "free_rerolls", "free_rerolls_expiring", "xp", "support_refresh_left",
+	"capacity_bonus", "amarr_royalty", "deploy_locked", "drafted_through", "started_round",
+	"wins", "streak", "settled_round", "last_win", "no_royalty_distribution",
+	"free_track_active", "commander_damage_penalty", "auction_offers", "auction_reward_round",
+	"rebate_progress", "played", "next_energy", "prediction", "desperation_count",
+]
 # 准备时间按《王者万象棋》S2 备战表（秒）：R1-3 30 / R4 45 / R5 50 / R6-7 55 /
 # R8-11 70 / R12 85 / R13 80 / R14-17 75 / R18+ 65。
 const PREP_TIME := 30.0
@@ -78,6 +88,13 @@ var _tuning_ui_t := 0.0
 class BattleMatch extends MATCH_SYSTEMS:
 	signal lethal_ai_pick(s: Dictionary)
 
+	func _apply_tactic_effect(s: Dictionary, token: Dictionary, u: Dictionary, rng: RandomNumberGenerator,
+			choice_idx: int, target_cell: Vector2i) -> Dictionary:
+		var outcome := super._apply_tactic_effect(s, token, u, rng, choice_idx, target_cell)
+		if outcome.ok and token.get("spec", {}).get("kind") == "desperation":
+			s.desperation_count = int(s.get("desperation_count", 0)) + 1
+		return outcome
+
 	func _affordable(s: Dictionary, cost: int) -> bool:
 		if cost > 0 and s.get("seat", 0) > 0 and s.get("ai_round", 0) == s.round:
 			var kit: Dictionary = s.get("kit", {})
@@ -86,6 +103,12 @@ class BattleMatch extends MATCH_SYSTEMS:
 			if kit.get("id") == CMDS_KITS.EMPRESS and kit.round < s.round and kit.cast_round < s.round:
 				return s.coins >= cost + CMDS_KITS.active_cost(kit)
 		return super._affordable(s, cost)
+
+	func _commander_copy(s: Dictionary, id: String, rng: RandomNumberGenerator, target: Dictionary = {}) -> bool:
+		var required := CMDS_KITS.MIMIC if id == "copy_ship" else CMDS_KITS.MERCHANT
+		if s.get("kit", {}).get("id", "") != required:
+			return false
+		return super._commander_copy(s, id, rng, target)
 
 	func pick_support_offer(s: Dictionary, offer_idx: int, rng: RandomNumberGenerator) -> Dictionary:
 		var picked: Dictionary = super.pick_support_offer(s, offer_idx, rng)
@@ -239,6 +262,7 @@ var _warning_icons: Array = []
 var _desk: DESK
 var _last_auction := 0
 var _auction_income_for_round := -1
+var _ai_auction_income_for_round := -1
 var _in_standalone_auction := false
 var _auction_stage := 1
 var _auction_prize_ship := false
@@ -263,6 +287,8 @@ var opponent := 1:
 		if value >= 0 and value < _seats.size():
 			enemies = _seats[value].units
 var _sim: EveBattleSimulator
+var _combat_seats: Array[Dictionary] = []
+var _local_team := 0
 var _result_left := 0.0
 var _result_age := 0.
 var _combat_intro := 0.0
@@ -272,6 +298,7 @@ var speed: float:
 	get:
 		return 1.0
 var combat_time := 0.0
+var _overtime_accum := 0.0
 var in_overtime := false
 var overtime_left := 0.0
 var result := ""
@@ -293,18 +320,17 @@ var _online_state: Dictionary = {}
 var _online_phase := "QUEUE"        # 服务器下发的本人阶段：QUEUE/PREP/BATTLE/AUCTION_WAIT/AUCTION/ELIMINATED/END
 var _online_table_id := ""
 var _online_battle_table := ""
+var _online_empty_lock_units: Array = []
 var _online_reported_table := ""
 var _online_acked_table := ""
 var _online_table_seed := 0
 var _online_table_round := 0
-var _online_opp_server_slot := 0
 var _online_opp_is_mirror := false
 var _online_prep_sync_accum := 0.0
 var _online_last_fleet_sig := ""
 var _online_prep_timeout_sent := false
 var _online_out: Dictionary = {}      # 本场战斗结果摘要（上报用）
 var _online_raw_loss := 0
-var _online_round_hp_before := 0
 var _online_wait_label: Label
 var _online_elim_layer: CanvasLayer
 var _online_elim_panel: Panel
@@ -313,6 +339,15 @@ var _online_elim_sub: Label
 var _online_elim_body: Label
 var _online_elim_dismissed := false
 var _online_exiting := false
+var _online_dissolving := false
+var _online_finished_tables: Dictionary = {}
+var _online_battle_context: Dictionary = {}
+var _online_pending_state: Dictionary = {}
+var _online_verdict: Dictionary = {}
+var _online_settling_sim: EveBattleSimulator
+var _online_claimed_stage := 0
+var _online_toast_id := 0
+var _r1_commander_locked := false
 var _online_auction_book: EveAuctionSystem
 var _online_wallet_sent_round := 0
 var _online_started_once := false
@@ -350,20 +385,28 @@ func _enter_tree() -> void:
 	SURFACE.FONT.load_from_settings()
 
 
+func _seat_seed() -> int:
+	return hash([CONTEXT.seed_value, _online_my_slot]) if _online_active else CONTEXT.seed_value
+
+
 func _ready() -> void:
 	var settings := EveSettingsStore.load_all()
 	_online_active = bool(CONTEXT.online_mode)
 	TUNING.set_online_lock(_online_active)
+	_match.refresh_tuning_cards()
 	if _online_active:
 		_online_role = str(CONTEXT.online_role)
 		_online_my_slot = int(CONTEXT.online_slot)
-		_online_human_count = mini(CONTEXT.online_members.size(), 6)
+		_online_human_count = clampi(maxi(CONTEXT.online_human_count, CONTEXT.online_members.size()), 1, 6)
 	_canvas.setup_tips()
 	_field.draw.connect(_draw_warning_icons)
 	_field._warning.timeout.connect(func(): _field.accessibility_description = "")
 	# The shared Skip skin draws a caption. Use its custom-symbol path instead.
 	_field.skip.name = &"PickSkip"
 	_field.skip.draw.connect(_draw_skip)
+	if _online_active:
+		# Field control animations also set visibility while sliding in.
+		_field.skip.visibility_changed.connect(_field.skip.hide)
 	add_child(_audio_director)
 	# The arena HUD already handles both "start" and "begin" on skill_event.
 	# Share its clock and emitter so a cast produces just one aperture.
@@ -430,6 +473,7 @@ func _ready() -> void:
 		_settings.exit_intercept = Callable(self, "_on_online_settings_back")
 	_settings_button = _canvas.button("Settings", SETTINGS_RECT, "设置  [Esc] · 返回主菜单", _settings.toggle)
 	_settings_button.set_meta(&"hover_label", "设置")
+	_settings_button.process_mode = Node.PROCESS_MODE_ALWAYS
 	_settings_button.draw.connect(_draw_settings_gear)
 	# 调试暂停：F10 或右上角暂停键（位于回合日志与设置之间的空白处，不遮挡任何界面）。
 	_pause_controller = PAUSE_CONTROLLER.new()
@@ -454,31 +498,33 @@ func _ready() -> void:
 	_pause_button.mouse_exited.connect(_pause_button.queue_redraw)
 	_pause_button.set_meta(&"hover_label", "暂停 (F10)")
 	_canvas.add_child(_pause_button)
+	_pause_button.visible = not _online_active
+	if _online_active:
+		_deck.start.disabled = true
 	# The lobby supplies a lineup but leaves the reset seed in place.
 	# Share one fresh seed across the match, preserving scripted seeds.
-	if not CONTEXT.player_picks.is_empty() and CONTEXT.seed_value == DEFAULT_MATCH_SEED:
+	if not _online_active and not CONTEXT.player_picks.is_empty() and CONTEXT.seed_value == DEFAULT_MATCH_SEED:
 		_rng.randomize()
 		CONTEXT.seed_value = _rng.seed
 	else:
-		_rng.seed = CONTEXT.seed_value
-	_match.support_rng.seed = CONTEXT.seed_value
+		_rng.seed = _seat_seed()
+	_match.support_rng.seed = _seat_seed()
 	_match.lethal_ai_pick.connect(_eliminate_ai)
 	var roster := CMDS_KITS.playable_commanders()
 	for i in _life.size():
 		var pick := CMDS_KITS.pick_index(CONTEXT.commander_index if i == 0 else i)
 		if i < CONTEXT.player_picks.size():
 			pick = CMDS_KITS.pick_index(CONTEXT.player_picks[i], pick)
-		if _online_active and i == 0 and _online_role == "guest":
-			pick = CMDS_KITS.pick_index(int(CONTEXT.online_slot))
+		if _online_active and i == 0:
+			pick = CMDS_KITS.pick_index(CONTEXT.commander_index)
+		elif _online_active:
+			pick = CMDS_KITS.pick_index(ONLINE_MATCH.local_to_host(i, _online_my_slot))
 		commanders.append(roster[pick])
 		var seat := _match.new_seat(i, commanders[i])
 		seat.commander_index = pick
-		var kit_seat := int(CONTEXT.online_slot) if _online_active and i == 0 and _online_role == "guest" else i
-		seat.kit = CMDS_KITS.new_state(commanders[i].id, kit_seat, CONTEXT.seed_value)
+		seat.kit = CMDS_KITS.new_state(commanders[i].id, i, _seat_seed())
 		seat.events = []
 		_seats.append(seat)
-	if _online_active:
-		_online_setup_network()
 	_setup_crash_trace()
 	time_left = _prep_time_limit()
 	if not _start_prep():
@@ -499,11 +545,14 @@ func _ready() -> void:
 		_build_tuning_bar()
 		if not _online_active: TUNING.start_fetch(self, false, Callable(self, "_on_tuning_refreshed"))
 	if _online_active:
+		_online_setup_network()
 		_setup_online_room_controls()
 	_write_crash_trace("battle_ready")
 
 
 func _exit_tree() -> void:
+	if is_instance_valid(_online_client):
+		_online_client.stop()
 	TUNING.set_online_lock(false)
 	if _sim:
 		_keywords.unbind_combat_hooks(_sim)
@@ -541,7 +590,7 @@ func _write_crash_trace(event: String) -> void:
 		phase = "online_" + String(_online_phase).to_lower()
 	var visuals := -1
 	var pooled := -1
-	if is_instance_valid(_field):
+	if is_instance_valid(_field) and is_instance_valid(_field.arena):
 		var nodes: Dictionary = _field.arena.fx_ship_nodes()
 		visuals = nodes.size()
 		var vp: Variant = _field.get("_visual_pool")
@@ -562,8 +611,8 @@ func _write_crash_trace(event: String) -> void:
 	f.store_line("in_overtime=%s" % str(in_overtime))
 	f.store_line("combat_time=%.1f" % combat_time)
 	f.store_line("sim_ships=%d" % sim_ships)
-	f.store_line("allies=%d" % _field.allies.size())
-	f.store_line("hostiles=%d" % _field.hostiles.size())
+	f.store_line("allies=%d" % (_field.allies.size() if is_instance_valid(_field) else 0))
+	f.store_line("hostiles=%d" % (_field.hostiles.size() if is_instance_valid(_field) else 0))
 	f.store_line("units=%d" % _units.size())
 	f.store_line("hand=%d" % _hand.size())
 	f.store_line("online=%s" % str(_online_active))
@@ -618,13 +667,28 @@ func _draw_skip() -> void:
 	SC_ICONS.draw_t2(button, Rect2(face.get_center() - Vector2(16, 16), Vector2(32, 32)), &"skip", ink)
 
 
+func is_modal_blocking_input() -> bool:
+	if _online_exiting or (_settings != null and _settings.visible) or _picker != null or _fleet_panel_open \
+			or (_online_cmdr_layer != null and _online_cmdr_layer.visible) or SEAT_PROFILE_PANEL.is_open() \
+			or (is_instance_valid(_fleet_hud) and bool(_fleet_hud.get("_detail_open"))) \
+			or get_node_or_null("/root/BugFeedbackDialog") != null:
+		return true
+	var focus := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	return focus is LineEdit or focus is TextEdit
+
+
 func _sync_settings_input() -> void:
 	# Block surface shortcuts (including S) while the settings layer and audio stay live.
-	_canvas.process_mode = PROCESS_MODE_DISABLED if _settings.visible or _picker else PROCESS_MODE_INHERIT
+	# Online banners and combat effects must keep advancing behind modal panels.
+	var disable := _online_exiting or (not _online_active and (_settings.visible or _picker != null))
+	_canvas.process_mode = PROCESS_MODE_DISABLED if disable else PROCESS_MODE_INHERIT
 	_sync_upgrade_prompt()
 
 
 func _input(event: InputEvent) -> void:
+	if _online_exiting:
+		get_viewport().set_input_as_handled()
+		return
 	if SEAT_PROFILE_PANEL.is_open():
 		return
 	# 局内舰队构成页（P4）打开时：页面自己处理 Esc/点击，对局输入整体让路
@@ -638,7 +702,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if _armed_hand_ref.get("id") in CELL_TACTICS and event is InputEventMouseButton \
 			and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
-			and get_viewport().gui_get_hovered_control() == _field and not _settings.visible:
+			and get_viewport().gui_get_hovered_control() == _field and not is_modal_blocking_input():
 		var cell := arena.screen_to_cell(event.position)
 		if cell.x >= 0:
 			get_viewport().set_input_as_handled()
@@ -664,6 +728,9 @@ func _input(event: InputEvent) -> void:
 
 
 func _cancel_before_settings() -> bool:
+	if is_instance_valid(_online_cmdr_layer) and _online_cmdr_layer.visible:
+		_online_cmdr_layer.hide()
+		return true
 	# A tactic dragged back over the hand has neither a field preview nor a sale zone.
 	for card in _deck.hand:
 		if card._press.is_finite():
@@ -715,8 +782,13 @@ func fleet_commander_id() -> String:
 
 
 func _process(delta: float) -> void:
+	if _online_exiting:
+		return
 	_sync_royalty_monument()
 	_update_online_room_controls(delta)
+	if _online_active:
+		var locked := not fighting and not can_edit_prep()
+		_field.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if locked else Control.MOUSE_BEHAVIOR_INHERITED
 	if _tuning_bar != null and is_instance_valid(_tuning_bar):
 		_tuning_bar.visible = TUNING.dev_enabled() and not _online_active and not _match_ended
 		_tuning_ui_t += delta
@@ -734,9 +806,7 @@ func _process(delta: float) -> void:
 		if _tuning_poll >= 5.0:
 			_tuning_poll = 0.0
 			TUNING.start_fetch(self, false, Callable(self, "_on_tuning_refreshed"))
-	if _match_ended or _desk or _settings.visible or _picker or _fleet_panel_open:
-		return
-	if _online_active and _online_tick(delta):
+	if _match_ended or _desk or (not _online_active and (_settings.visible or _picker or _fleet_panel_open)):
 		return
 	if fighting:
 		_combat_panel_contrast()
@@ -750,7 +820,7 @@ func _process(delta: float) -> void:
 			# The director can extend the hold without moving the impact.
 			var after_contact := _result_age - FIELD.CONTACT
 			if after_contact >= -BANNER.RESULT_LEAD:
-				_banner.resolve_round(_result_title(), _sim.winner_team, after_contact, _result_left)
+				_banner.resolve_round(_result_title(), _local_winner(), after_contact, _result_left)
 			if prior_left > BANNER.RESULT_EXIT and _result_left <= BANNER.RESULT_EXIT:
 				_hud.depart()
 				_deck.slide(false, Vector2.ZERO, 0., .42)
@@ -758,6 +828,8 @@ func _process(delta: float) -> void:
 				_advance_round()
 		else:
 			_advance_combat(delta)
+		return
+	if _online_active and _online_tick(delta):
 		return
 	arena.advance_hit_feedback(delta)
 	var prior := time_left
@@ -836,16 +908,11 @@ func _overtime_speed() -> float:
 			EveBattleSimulator.OVERTIME_SPEED_END, progress)
 
 
-func _overtime_sim_seconds() -> float:
-	var avg := (EveBattleSimulator.OVERTIME_SPEED_START
-			+ EveBattleSimulator.OVERTIME_SPEED_END) * 0.5
-	return EveBattleSimulator.OVERTIME_SECONDS * avg * TUNING.battle_speed()
-
-
 func _begin_overtime() -> void:
 	if in_overtime:
 		return
 	in_overtime = true
+	_overtime_accum = 0.0
 	overtime_left = EveBattleSimulator.OVERTIME_SECONDS
 	if _sim:
 		_sim.set_overtime(true)
@@ -872,12 +939,16 @@ func _build_tuning_bar() -> void:
 	b_open.pressed.connect(func(): OS.shell_open(TUNING.PAGE_URL))
 	panel.add_child(b_open)
 	var b_sync := Button.new()
+	_tuning_sync_btn = b_sync
 	b_sync.text = "重载本地"
 	b_sync.tooltip_text = "本地文件模式：立即重读本机调参文件；非本地模式：拉取线上参数"
 	b_sync.position = Vector2(106, 5)
 	b_sync.size = Vector2(64, 25)
 	b_sync.add_theme_font_size_override("font_size", 13)
 	b_sync.pressed.connect(func():
+		if TUNING.local_file_active:
+			_on_tuning_refreshed(TUNING.force_reload_local_file())
+			return
 		_tuning_label.text = "正在拉取线上调参…"
 		TUNING.start_fetch(self, true, Callable(self, "_on_tuning_refreshed"))
 	)
@@ -920,12 +991,31 @@ func _on_tuning_refreshed(changed: bool) -> void:
 	if is_instance_valid(_tuning_label): _tuning_label.text = TUNING.summary_text()
 
 
+func _prep_unavailable() -> bool:
+	return _match_ended or _online_exiting or _life[0] <= 0 or fighting or _desk != null
+
+
+func can_edit_prep() -> bool:
+	if _prep_unavailable():
+		return false
+	return not _online_active or (_online_started_once and _online_phase == "PREP" and not _online_prep_timeout_sent and time_left > 0.0)
+
+
 func _prep_blocked() -> bool:
-	return _match_ended or _life[0] <= 0 or fighting or _desk != null
+	return not can_edit_prep()
+
+
+func _lock_r1_commander() -> void:
+	if _online_active and _round == 1:
+		_r1_commander_locked = true
+		_update_online_room_controls(0.0)
 
 
 func _sync_seat0_out() -> bool:
 	var s := _seats[0]
+	# Shared deployment and merge callbacks can record a ship on any kit.
+	if _online_active and s.kit.id != CMDS_KITS.MIMIC:
+		s.kit.last_ship = ""
 	var previous_level := _level
 	_energy = s.coins
 	s.energy = _energy
@@ -935,6 +1025,9 @@ func _sync_seat0_out() -> bool:
 	# HP trades settle synchronously. Stop the caller before it stages more UI
 	# or starts another action on the salvaged fleet.
 	if _life[0] <= 0:
+		if _online_active and not fighting:
+			_online_push_fleet(true)
+			return false
 		_advance_round()
 		return false
 	# Publish paid and effect-driven promotions once, before the next rail snapshot.
@@ -963,7 +1056,7 @@ func _commander_promoted(cap_delta: int) -> void:
 
 
 func _start_prep() -> bool:
-	if _prep_blocked():
+	if _prep_unavailable():
 		return false
 	cancel_card_target()
 	var s := _sync_seat0_in()
@@ -971,6 +1064,14 @@ func _start_prep() -> bool:
 	if s.hp > 0:
 		_begin_commander_round(s)
 	return _sync_seat0_out()
+
+
+func seat_display_name(i: int) -> String:
+	if _online_active and i >= 0 and i < _seats.size():
+		var display := str(_seats[i].get("display_name", ""))
+		if not display.is_empty():
+			return display
+	return CONTEXT.seat_name(i)
 
 
 func commander_portrait(seat: int) -> int:
@@ -1070,6 +1171,7 @@ func _play_commander_card(s: Dictionary, token: Dictionary, screen: Vector2, bra
 			return
 		if not CMDS_KITS.cast_active(kit, _units):
 			return
+	_lock_r1_commander()
 	s.tactics.remove_at(_ref_index(s.tactics, token))
 	_publish_commander_card(s, token)
 	_match.deliver_commander_rewards(s)
@@ -1104,7 +1206,7 @@ func _on_support_draft_opened(quality: int) -> void:
 
 
 func _refresh_shop(automatic := true) -> bool:
-	if _prep_blocked():
+	if _prep_unavailable():
 		return false
 	var s := _sync_seat0_in()
 	_offers.assign(_match.roll_shop(_level, SHOP_SLOTS, _rng, commanders[0].flow, [], EFFECT_TABLE.shop_pool()))
@@ -1123,7 +1225,7 @@ func _play_events(s: Dictionary, fleet: Array) -> void:
 		if tag == "普攻":
 			continue
 		var idx := int(event.get("unit_index", -1))
-		var empire: String = s.commander.empire
+		var empire := str(s.get("commander", {}).get("empire", ""))
 		if idx >= 0 and idx < s.units.size():
 			empire = s.units[idx].get("faction_cn", empire)
 		match event.get("kind", "keyword"):
@@ -1186,7 +1288,8 @@ func _spawn_royalty_meteors(s: Dictionary, fleet: Array, royalty_events: Array) 
 		var held := 1
 		var has_level := false
 		if ship != null and is_instance_valid(ship):
-			target_id = int(ship.get("id", -1))
+			var sid_v: Variant = ship.get("id")
+			target_id = int(sid_v) if sid_v != null else -1
 			has_level = int(ship.get_meta(&"starchess_level", 0)) > 0
 			held = maxi(1, int(ship.get_meta(&"starchess_level", 1)) - amount)
 		items.append({"visual": visual, "world": world_pos, "amount": amount,
@@ -1249,7 +1352,7 @@ func _collect_ui_occluders(journal: TELEMETRY = null, omit_inspector := false, o
 				_deck.lock_shop, _deck.fleet, _deck.previous, _deck.next, _deck.hand_button, _deck.sale_zone, _deck.shop_box, _deck.prob_box]:
 			if is_instance_valid(ctl) and ctl.is_visible_in_tree():
 				out.append(ctl.get_global_rect().grow(4.))
-	var panels := [_field.skip, _field._survivors]
+	var panels := [_field.skip, _field._survivors, _online_cmdr_btn, _online_dissolve_btn, _online_cmdr_panel]
 	if not omit_inspector:
 		panels.append_array([_inspector, _inspector.dossier, _inspector._outgoing])
 	for panel in panels:
@@ -1292,6 +1395,7 @@ func _sync_rail(publish := true) -> void:
 	snapshot.support_minimized = _support_minimized or fighting
 	for i in _units.size():
 		snapshot.deployed_units[i].range = _units[i].get("range", 1)
+		snapshot.deployed_units[i].no_equipment = _units[i].get("no_equipment", false)
 	_tactical_rail.set_combat_locked(fighting)
 	if not _pending_forge.is_empty() and not _forge_valid():
 		cancel_card_target()
@@ -1498,6 +1602,9 @@ func _on_buy(idx: int) -> void:
 	if not _match.buy_ship(s, idx, _rng, receipt):
 		_reject("能量不足", Vector2i(-1, -1), "shop.insufficient")
 		return
+	_lock_r1_commander()
+	if idx < s.shop_discounts.size():
+		s.shop_discounts[idx] = 0
 	if not _sync_seat0_out():
 		return
 	if is_fx:
@@ -1565,6 +1672,7 @@ func _on_reroll() -> void:
 		elif not _match.spend(s, REROLL_COST):
 			_reject("能量不足", Vector2i(-1, -1), "shop.insufficient")
 			return
+	_lock_r1_commander()
 	if not _sync_seat0_out() or not _refresh_shop(false):
 		return
 	_deck.rerolled()
@@ -1582,6 +1690,7 @@ func _on_upgrade() -> void:
 	if not _match.upgrade_commander(_sync_seat0_in(), _rng):
 		_reject("能量不足", Vector2i(-1, -1), "shop.insufficient")
 		return
+	_lock_r1_commander()
 	# The same promotion hook reopens a minimized draft for purchases and card effects.
 	if not _sync_seat0_out():
 		return
@@ -1598,6 +1707,7 @@ func _pick_support(idx: int) -> void:
 	var picked := _match.pick_support_offer(s, idx, _rng)
 	if picked.is_empty():
 		return
+	_lock_r1_commander()
 	if not _sync_seat0_out():
 		return
 	_support_minimized = false
@@ -1647,6 +1757,7 @@ func _refresh_support() -> void:
 	if _prep_blocked() or not _match.refresh_support_draft(_sync_seat0_in(), _rng):
 		return
 	_audio_director.play_event("support_refresh")
+	_lock_r1_commander()
 	_refresh_all()
 
 
@@ -1779,6 +1890,7 @@ func _forge_bound(idx: int, branch: String, target: int) -> void:
 	if not outcome.ok:
 		_reject(outcome.reason)
 		return
+	_lock_r1_commander()
 	_audio_director.on_equipment_forged(outcome.item.quality)
 	_telemetry_ui.record_forge(branch, _round)
 	_finish_mount(target, pending.core, pending.screen)
@@ -1948,11 +2060,15 @@ func _play_tactic(idx: int, target: int, release_screen := Vector2.INF, branch :
 			next_picker_options = outcome.open_options
 		if _units.size() > count:
 			target = count
-			if not _units[target].get("_entry_settled", false):
-				_keywords.on_deploy(s, target, _rng)
+			for spawned in _units.slice(count):
+				var deployed_idx := _ref_index(_units, spawned)
+				if deployed_idx >= 0 and not spawned.get("_entry_settled", false):
+					_keywords.on_deploy(s, deployed_idx, _rng)
+					spawned["_entry_settled"] = true
 	elif not _keywords.play_tactical_card(s, idx, target, _rng):
 		_reject("当前目标或资源不满足条件")
 		return
+	_lock_r1_commander()
 	if not _sync_seat0_out():
 		return
 	if is_instance_valid(_commander_hud):
@@ -1983,6 +2099,7 @@ func _forge(idx: int, target_id: String) -> void:
 	if idx >= 0 and idx < _seats[0].armory.size() and prev_seq > 0:
 		_seats[0].armory[idx]["_hand_seq"] = prev_seq
 		_seats[0].armory[idx]["card_kind"] = "equip"
+	_lock_r1_commander()
 	_audio_director.on_equipment_forged(outcome.item.quality)
 	_refresh_all(false, outcome.item)
 
@@ -1998,6 +2115,7 @@ func _mount(idx: int, target: int, screen := Vector2.INF) -> void:
 
 
 func _finish_mount(target: int, item: Dictionary, screen: Vector2) -> void:
+	_lock_r1_commander()
 	var origin := _deck.play_effect(item, item.duplicate(true), screen)
 	_audio_director.on_equipment_mounted(_units[target].equips.size() - 1)
 	if is_instance_valid(_commander_hud):
@@ -2063,7 +2181,9 @@ func _on_deploy(idx: int, cell := Vector2i(-1, -1)) -> void:
 		var previous: int = unit.get("level", 1)
 		var visual_idx := _ref_index(hand_cards(), card)
 		_hand.remove_at(idx)
-		MATCH_SYSTEMS.Tokens.remember_ship(s.kit, card, false)
+		_lock_r1_commander()
+		if s.kit.id == CMDS_KITS.MIMIC:
+			MATCH_SYSTEMS.Tokens.remember_ship(s.kit, card, false)
 		_merge(s, i, card, _rng)
 		# Resolve indexed merge cues against the old fleet before its slots shift.
 		if _match.finish_t2_return(s):
@@ -2092,7 +2212,9 @@ func _on_deploy(idx: int, cell := Vector2i(-1, -1)) -> void:
 		_field.assign_cell(card, _units)
 	_units.append(card)
 	_hand.remove_at(idx)
-	MATCH_SYSTEMS.Tokens.remember_ship(s.kit, card, false)
+	_lock_r1_commander()
+	if s.kit.id == CMDS_KITS.MIMIC:
+		MATCH_SYSTEMS.Tokens.remember_ship(s.kit, card, false)
 	EveUiAudio.play("fleet.deploy")
 	_field.stage()
 	_field.surge(card, card.level)
@@ -2122,6 +2244,7 @@ func _on_deploy(idx: int, cell := Vector2i(-1, -1)) -> void:
 func recall(idx: int) -> void:
 	if _prep_blocked() or idx < 0 or idx >= _units.size():
 		return
+	_field.cancel_drag()
 	EveUiAudio.play("fleet.reserve")
 	_field.recall_flash(idx)
 	var card: Dictionary = _units.pop_at(idx)
@@ -2149,6 +2272,8 @@ func salvage_block_reason(card: Dictionary) -> String:
 func salvage(idx: int, from_hand: bool) -> void:
 	if _prep_blocked():
 		return
+	if not from_hand:
+		_field.cancel_drag()
 	var ship_idx := idx
 	if from_hand:
 		var cards := hand_cards()
@@ -2160,6 +2285,7 @@ func salvage(idx: int, from_hand: bool) -> void:
 			if not _match.sell_tactic(seat, _ref_index(seat.tactics, item), _rng):
 				_deck.discard_staged_salvage()
 				return
+			_lock_r1_commander()
 			cancel_card_target()
 			if not _sync_seat0_out():
 				return
@@ -2183,6 +2309,7 @@ func salvage(idx: int, from_hand: bool) -> void:
 	if _match.salvage(s, ship_idx, from_hand, _rng) <= 0:
 		_deck.discard_staged_salvage()
 		return
+	_lock_r1_commander()
 	if not from_hand:
 		_keywords.on_board_salvage(s, card, _rng)
 		if _inspector.selected == _field.allies[ship_idx].id:
@@ -2248,7 +2375,7 @@ func _ensure_live_opponent(resolve_drafts: bool = false) -> bool:
 	return false
 
 
-func _prepare_enemies() -> void:
+func _prepare_enemies(stage_preview := true) -> void:
 	# Keep each AI's actual cards between rounds. Rebuilding a preview must
 	# never buy more prints, grant a second draft, or replay a merge.
 	var ai_from := 1
@@ -2258,7 +2385,8 @@ func _prepare_enemies() -> void:
 	if seats.is_empty():
 		if _online_active:
 			_prepared_round = _round
-			_field.prepare_round(hash([CONTEXT.seed_value, _round]))
+			if stage_preview:
+				_field.prepare_round(hash([CONTEXT.seed_value, _round]))
 			return
 		_advance_round()
 		return
@@ -2274,7 +2402,7 @@ func _prepare_enemies() -> void:
 		s.hp = _life[seat]
 		s.coins = _opponent_energy[seat]
 		# Auction wallets already include income. Ordinary income precedes the debt check.
-		if _round > 1 and _last_auction != _round and _auction_income_for_round != _round and s.get("ai_round", 0) < _round \
+		if _round > 1 and _ai_auction_income_for_round != _round and s.get("ai_round", 0) < _round \
 				and s.get("auction_reward_round", 0) != _round and not s.get("eliminated", false):
 			s.coins += energy_income(_round)
 		_begin_seat_round(s, rng)
@@ -2309,16 +2437,18 @@ func _prepare_enemies() -> void:
 	if not _online_active:
 		if not _ensure_live_opponent():
 			return
-	_field.prepare_round(hash([CONTEXT.seed_value, _round]))
+	if stage_preview:
+		_field.prepare_round(hash([CONTEXT.seed_value, _round]))
 
 
 func _combat_cards(s: Dictionary) -> Array:
 	# prepare_combat normally auto-picks. Keep the player's queue separate
 	# for the duration of the synchronous preparation, including refresh state.
 	var pending: Array = s.pending_support_drafts
-	if s.seat == 0:
+	if s.seat == 0 or _online_active:
 		s.pending_support_drafts = []
-	var cards := _match.prepare_combat(s, _rng)
+	var remote: bool = _online_active and int(s.get("seat", 0)) != 0
+	var cards := _match.prepare_combat(s, _sim.rng if _online_active else _rng, null if remote else _rng, remote)
 	s.pending_support_drafts = pending
 	for card in cards:
 		# Numeric preview only. Adapter and MatchSkills apply the live gear.
@@ -2326,10 +2456,14 @@ func _combat_cards(s: Dictionary) -> Array:
 	return cards
 
 
-func _on_battle() -> void:
-	if _prep_blocked() or not _ensure_live_opponent(true):
+func _on_battle(server_start := false) -> void:
+	if _prep_unavailable() or (_online_active and not server_start):
+		return
+	if not _online_active and not _ensure_live_opponent(true):
 		return
 	_close_picker()
+	if is_instance_valid(_fleet_hud) and bool(_fleet_hud.get("_detail_open")):
+		_fleet_hud._close_detail()
 	cancel_card_target()
 	_deck.settle_card_fx()
 	fighting = true
@@ -2350,28 +2484,51 @@ func _on_battle() -> void:
 	other.level = shop_tier(opponent)
 	own.rank = 1 + _life.filter(func(h): return h > own.hp).size()
 	other.rank = 1 + _life.filter(func(h): return h > other.hp).size()
+	if _online_active:
+		var frozen_ranks: Variant = _online_battle_context.get("ranks", null)
+		if frozen_ranks is Dictionary and not (frozen_ranks as Dictionary).is_empty():
+			var rm: Dictionary = frozen_ranks
+			var own_r: Variant = rm.get(str(_online_my_slot), rm.get(_online_my_slot, null))
+			var opp_slot_h := int(_online_battle_context.get("opp_slot", -1))
+			var opp_r: Variant = rm.get(str(opp_slot_h), rm.get(opp_slot_h, null))
+			if own_r != null:
+				own.rank = maxi(1, int(own_r))
+			if opp_r != null:
+				other.rank = maxi(1, int(opp_r))
 	var prep_temps := _units.map(func(u): return int(u.get("temp_level", 0)))
-	var own_cards := _combat_cards(own)
+	_sim = EveBattleSimulator.new()
+	_sim.set_seed(hash([_online_table_seed, _round]) if _online_active else hash([CONTEXT.seed_value, _round, opponent]))
+	# Stage in server order. build_board_fleet derives ship IDs (and hence opening
+	# firing offsets) from the staged team. Never re-key a ship after visual binding.
+	var enemy_first := _online_active and _online_my_slot != int(_online_battle_context.get("team0_slot", _online_my_slot))
+	_local_team = int(enemy_first)
+	_combat_seats.assign([other, own] if enemy_first else [own, other])
+	var first := _combat_seats[0]
+	var second := _combat_seats[1]
+	var first_cards := _combat_cards(first)
+	var second_cards := _combat_cards(second)
 	if not _sync_seat0_out():
 		return
-	_field.stage(own_cards, _combat_cards(other))
-	_sim = EveBattleSimulator.new()
-	if _online_active and _online_table_seed != 0:
-		_sim.set_seed(hash([_online_table_seed, _round, _online_opp_server_slot]))
-	else:
-		_sim.set_seed(hash([CONTEXT.seed_value, _round, opponent]))
+	_field.stage(first_cards, second_cards)
 	_sim.setup(_field.allies, _field.hostiles)
 	_sim.set_time_limit(_battle_time_limit())
 	# 星舰万象棋超时不再按 3× 时限强行比血量：正赛结束后 15s 加时，
 	# 加时打满仍未分胜负由 _advance_combat 强制平局（双方各扣 3）。
 	_sim.set_no_timeout(true)
-	_match.on_combat_start(_sim, own, other, _rng)
-	CMDS_KITS.attach_combat(_sim, own.kit, other.kit)
+	_match.on_combat_start(_sim, first, second, _sim.rng if _online_active else _rng)
+	CMDS_KITS.attach_combat(_sim, first.kit, second.kit)
+	_keywords.bind_combat_hooks(_sim, {0:first, 1:second})
+	if enemy_first:
+		# Only the presentation changes sides. Physics, IDs and hooks stay canonical.
+		var local_fleet := _field.hostiles
+		_field.hostiles = _field.allies
+		_field.allies = local_fleet
+		var orbit := arena.orion_cam
+		orbit.drive_pose(orbit.yaw + PI, orbit.pitch, orbit.zoom, orbit.get_focus())
 	_sync_summons()
-	_keywords.bind_combat_hooks(_sim, {0:own, 1:other})
 	if not _sync_seat0_out():
 		return
-	arena.bind_combat(_sim, _score, true)
+	arena.bind_combat(_sim, _score, true, _local_team)
 	_sim.skill_event.connect(_on_skill_event)
 	_sim.unit_destroyed.connect(_destroyed)
 	_play_events(own, _field.allies)
@@ -2379,6 +2536,9 @@ func _on_battle() -> void:
 	_score.enter_combat(_round >= 11)
 	EveUiAudio.play("round.battle")
 	_field.enter_combat()
+	if _online_active:
+		_field.skip.hide()
+		_field.skip.disabled = true
 	_deck.collapse(true)
 	_tactical_rail._show_mode(TACTICAL_RAIL.Mode.IDLE)
 	_support_minimized = true
@@ -2414,6 +2574,11 @@ func _sync_summons() -> void:
 		if not ship.has_meta(&"sc_summon") or arena.get_ship_visual(ship.id):
 			continue
 		_field.register_summon(ship)
+		if _local_team == 1:
+			# register_summon appends by simulation team, the field indexes by viewer.
+			var local := _field.allies if ship.team == _local_team else _field.hostiles
+			var remote := _field.hostiles if ship.team == _local_team else _field.allies
+			local.append(remote.pop_back())
 
 
 func _destroyed(ship: EveShip) -> void:
@@ -2441,18 +2606,7 @@ func _advance_combat(delta: float) -> void:
 		return
 	_field.clear_enemy_reveal()
 	var count := _sim.ships.size()
-	var real_dt := maxf(0.0, delta)
-	var sim_scale := TUNING.battle_speed()
-	if in_overtime:
-		overtime_left = maxf(0.0, overtime_left - real_dt)
-		combat_time += real_dt
-		sim_scale *= _overtime_speed()
-	else:
-		time_left = maxf(0.0, time_left - real_dt)
-		combat_time += real_dt
-		if time_left <= 0.0:
-			_begin_overtime()
-	if not _step_simulation(real_dt * sim_scale):
+	if not _advance_combat_clock(maxf(0.0, delta)):
 		return
 	if _sim.ships.size() != count:
 		_sync_summons()
@@ -2462,10 +2616,40 @@ func _advance_combat(delta: float) -> void:
 	_play_events(_seats[0], _field.allies)
 	_play_events(_seats[opponent], _field.hostiles)
 	_update_meter()
-	if in_overtime and overtime_left <= 0.0 and not _sim.finished:
-		_sim.force_draw()
 	if _sim.finished:
 		_resolve()
+
+
+func _advance_combat_clock(seconds: float, skip := false) -> bool:
+	var scale := TUNING.battle_speed()
+	if not skip:
+		var max_real := (EveBattleSimulator.FIXED_STEP * EveBattleSimulator.MAX_TICKS_PER_STEP) / maxf(0.01, scale)
+		seconds = minf(seconds, max_real)
+	if not in_overtime:
+		var normal := minf(seconds, time_left)
+		time_left -= normal
+		combat_time += normal
+		seconds -= normal
+		if not _step_simulation(normal * scale, skip):
+			return false
+		if _sim.finished or time_left > 0.0:
+			return true
+		_begin_overtime()
+	# Sample the speed ramp on the same real-time grid during playback and skip.
+	const STEP := EveBattleSimulator.FIXED_STEP
+	_overtime_accum += seconds
+	while overtime_left > 0.0 and not _sim.finished:
+		var dt := minf(STEP, overtime_left)
+		if _overtime_accum + 0.0000001 < dt:
+			break
+		_overtime_accum -= dt
+		overtime_left -= dt
+		combat_time += dt
+		if not _step_simulation(dt * scale * _overtime_speed(), skip):
+			return false
+	if overtime_left <= 0.0 and not _sim.finished:
+		_sim.force_draw()
+	return true
 
 
 func _step_simulation(dt: float, skip := false) -> bool:
@@ -2473,14 +2657,16 @@ func _step_simulation(dt: float, skip := false) -> bool:
 	# A fractional frame must not advance immunity or summon timers.
 	const STEP := EveBattleSimulator.FIXED_STEP
 	_sync_seat0_in()
-	var left := dt if skip else minf(dt, STEP * EveBattleSimulator.MAX_TICKS_PER_STEP)
+	var cap_dt := maxf(STEP * EveBattleSimulator.MAX_TICKS_PER_STEP,
+			STEP * TUNING.battle_speed() * (_overtime_speed() if in_overtime else 1.0) + 0.00001)
+	var left := dt if skip else minf(dt, cap_dt)
 	while left > 0.0000001 and not _sim.finished and _seats[0].hp > 0:
 		var before := _sim.tick
 		_sim.step(minf(STEP, left))
 		left -= STEP
 		if _sim.tick != before and not _sim.finished:
-			_keywords.on_combat_tick(_sim, STEP, _seats[0])
-			_keywords.on_combat_tick(_sim, STEP, _seats[opponent])
+			for seat in _combat_seats:
+				_keywords.on_combat_tick(_sim, STEP, seat)
 	return _sync_seat0_out()
 
 
@@ -2490,7 +2676,7 @@ func _update_meter() -> void:
 			_tactical_rail.update_support_telemetry(card.id, _match.get_card_live_telemetry(0, card.id))
 	# Fast-forward skips visual spawns. The simulator retains dead bodies too.
 	for s: EveShip in _sim.ships:
-		if s.team != 0:
+		if s.team != _local_team:
 			continue
 		var portrait_key: StringName = &"drone_nest" if s.get_meta(&"sc_motherhive", false) else s.ship_key
 		var key := portrait_key
@@ -2509,6 +2695,12 @@ func _update_meter() -> void:
 func finish_battle() -> void:
 	if not fighting:
 		return
+	if _online_active and _online_verdict.is_empty():
+		_online_verdict = _online_table_result(_online_pending_state)
+		if _online_verdict.is_empty():
+			_online_verdict = _online_table_result(_online_state)
+		if _online_verdict.is_empty():
+			return
 	_combat_intro = 0.0
 	EveUiAudio.play("battle.skip")
 	_crossfade_skip()
@@ -2524,13 +2716,9 @@ func finish_battle() -> void:
 			for link in channel.get_connections():
 				if link.callable.get_object() in viewers:
 					channel.disconnect(link.callable)
-		var max_total := _battle_time_limit() + _overtime_sim_seconds()
-		var skip_left := maxf(0.0, max_total - _sim.elapsed + 0.25)
-		if not _step_simulation(skip_left, true):
+		var remaining := overtime_left if in_overtime else time_left + EveBattleSimulator.OVERTIME_SECONDS
+		if not _advance_combat_clock(remaining, true):
 			return
-		if not _sim.finished:
-			_sim.set_overtime(true)
-			_sim.force_draw()
 		_update_meter()
 		_resolve(true)
 	_advance_round(skipped)
@@ -2556,17 +2744,21 @@ func _crossfade_skip() -> void:
 	fade.tween_callback(still.queue_free)
 
 
+func _local_winner() -> int:
+	return -1 if _sim.winner_team < 0 else int(_sim.winner_team != _local_team)
+
+
 func _result_title() -> String:
 	# Preview a lethal volley without committing HP before contact.
 	var lethal: bool = _loser >= 0 and _life[_loser] == _loss
-	if _sim.winner_team == 0:
+	if _local_winner() == 0:
 		if not lethal and _life[opponent] > 0:
 			return "本轮胜利"
 		for seat in range(1, _life.size()):
 			if seat != opponent and _life[seat] > 0:
 				return "对手出局"
 		return "最终胜利"
-	if _sim.winner_team == 1:
+	if _local_winner() == 1:
 		return "我方出局" if lethal or _life[0] <= 0 else "本轮战败"
 	return "战局平分"
 
@@ -2576,20 +2768,22 @@ func _result_music(winner: int) -> void:
 
 
 func _resolve(skipped := false) -> void:
-	var winner := _sim.winner_team
+	var winner := _local_winner()
 	CONTEXT.record_result(self)
 	# battle_finished unbinds and runs on_combat_end for both teams.
 	_keywords.unbind_combat_hooks(_sim)
 	_sync_seat0_in()
 	for team in 2:
-		var s := _seats[0 if team == 0 else opponent]
-		_match.on_round_end(s, winner == team, _rng, winner < 0)
+		var s := _combat_seats[team]
+		if not _online_active:
+			_match.on_round_end(s, winner == team, _rng, winner < 0)
 		s.events.clear()
 	if not _sync_seat0_out():
 		return
 	_life[opponent] = _seats[opponent].hp
 	_opponent_energy[opponent] = _seats[opponent].coins
-	var survivors := _sim.ships.filter(func(s): return s.alive and s.team == winner)
+	var survivors := _sim.ships.filter(func(s): return s.alive and s.team == _sim.winner_team)
+	var damage_count := mini(survivors.size(), ONLINE_DAMAGE_SURVIVORS) if _online_active else survivors.size()
 	_field.leave_combat()
 	_hud.select(false)
 	if not skipped:
@@ -2599,8 +2793,9 @@ func _resolve(skipped := false) -> void:
 	result = "平局"
 	if winner >= 0:
 		_loser = opponent if winner == 0 else 0
-		var incoming: int = _match.defeat_damage(_round, survivors.size())
-		_loss = mini(_life[_loser], _match.commander_damage(_seats[_loser], incoming))
+		var incoming: int = _match.defeat_damage(_round, damage_count)
+		var taken := _match.commander_damage(_seats[_loser], incoming)
+		_loss = mini(_life[_loser], taken)
 		if not skipped:
 			EveUiAudio.play("round.win" if winner == 0 else "round.lose")
 		result = "胜利" if winner == 0 else "战败"
@@ -2611,7 +2806,7 @@ func _resolve(skipped := false) -> void:
 	else:
 		_apply_draw_loss(skipped)
 	if _online_active:
-		_online_capture_outcome(winner, survivors.size())
+		_online_capture_outcome(winner, damage_count)
 	_result_age = 0.
 	_result_left = RESULT_TIME
 	if is_instance_valid(_telemetry_ui):
@@ -2633,8 +2828,9 @@ func _apply_loss(animate: bool) -> void:
 		return
 	_life[struck_seat] -= loss_amt
 	_seats[struck_seat].hp = _life[struck_seat]
-	_banner.commander_damage(CONTEXT.seat_name(struck_seat), loss_amt, _life[struck_seat])
-	result += "     %s  −%d" % [CONTEXT.seat_name(struck_seat), loss_amt]
+	var struck_name := seat_display_name(struck_seat)
+	_banner.commander_damage(struck_name, loss_amt, _life[struck_seat])
+	result += "     %s  −%d" % [struck_name, loss_amt]
 	if struck_seat == 0 and animate:
 		EveUiAudio.play("round.damage")
 	_field.impact_probe(struck_seat, loss_amt)
@@ -2695,11 +2891,25 @@ func _advance_round(skipped := false) -> void:
 	_inspector.dismiss()
 	fighting = false
 	_trigger_fx.clear()
+	if is_instance_valid(_royalty_meteor_fx):
+		if _royalty_meteor_fx.has_method("clear"):
+			_royalty_meteor_fx.clear()
+		else:
+			_royalty_meteor_fx._meteors.clear()
+			_royalty_meteor_fx.queue_redraw()
 	arena.fx_clear()
 	arena.battle_fx.set_timing(false, 1.)
 	_score.stop_all(true)
 	if _sim and not _sim.finished:
 		_keywords.unbind_combat_hooks(_sim)
+	if _local_team == 1:
+		var orbit := arena.orion_cam
+		orbit.drive_pose(orbit.yaw - PI, orbit.pitch, orbit.zoom, orbit.get_focus())
+	_local_team = 0
+	_combat_seats.clear()
+	if _online_active:
+		# MatchSystems holds a weak battle_ref for round-end equipment and rewards.
+		_online_settling_sim = _sim
 	_sim = null
 	in_overtime = false
 	overtime_left = 0.0
@@ -2735,6 +2945,7 @@ func _round_to_auction_stage(round_num: int) -> int:
 
 
 func _enter_next_round_prep(skipped := false) -> void:
+	_support_minimized = false
 	_round += 1
 	_write_crash_trace("next_round_prep")
 	time_left = _prep_time_limit()
@@ -2750,7 +2961,10 @@ func _enter_next_round_prep(skipped := false) -> void:
 	shop_locked = false
 	if not _kept_offers and not _refresh_shop():
 		return
-	_prepare_enemies()
+	if _online_active and _online_human_count < _seats.size():
+		_online_ensure_ai_ready(_online_human_count)
+	else:
+		_prepare_enemies()
 	_refresh_all()
 	_resume()
 
@@ -2769,6 +2983,7 @@ func _auction(stage := 1) -> void:
 	var next_round_no := _round + 1
 	var auction_income := energy_income(next_round_no)
 	_auction_income_for_round = next_round_no
+	_ai_auction_income_for_round = next_round_no
 	_energy += auction_income
 	_seats[0].coins = _energy
 	_seats[0].energy = _energy
@@ -2798,6 +3013,8 @@ func _auction(stage := 1) -> void:
 		_auction_stage, _match._by_tier, EFFECT_TABLE.auction_pool(), level_map)
 	model.reserve_ship = _match.take_from_pool
 	_desk = DESK.new()
+	if is_instance_valid(_fleet_hud) and bool(_fleet_hud.get("_detail_open")):
+		_fleet_hud._close_detail()
 	_settings_button.hide()
 	_desk.phase_clock = true
 	_canvas.add_child(_desk)
@@ -2839,8 +3056,7 @@ func _clear_auction() -> void:
 					"name": str(edef.name), "tier": int(edef.tier), "desc": str(edef.get("text", "")),
 					"card_kind": "tactic", "category": "effect"})
 		else:
-			lot_views.append({"id": str(lot.ship.ship_key), "name": str(lot.ship.get("name", "")),
-					"tier": int(lot.ship.get("tier", lot.ship.get("cost", 1)))})
+			lot_views.append(_match._fresh(str(lot.ship.ship_key)))
 
 	for id: int in _desk.book.receipts:
 		var receipt: Dictionary = _desk.book.receipts[id]
@@ -2884,6 +3100,10 @@ func _clear_auction() -> void:
 
 
 func _resume() -> void:
+	_support_minimized = false
+	if _online_active and _desk:
+		_online_on_auction_closed()
+		return
 	if _match_ended:
 		return
 	var from_auction := _in_standalone_auction
@@ -2928,6 +3148,7 @@ func _online_setup_network() -> void:
 	_online_client.name = "ScOnlineClient"
 	add_child(_online_client)
 	_online_client.state_received.connect(_online_on_state)
+	_online_client.report_confirmed.connect(_online_on_report_confirmed)
 	_online_client.request_failed.connect(_online_on_request_failed)
 	_online_client.start(str(CONTEXT.online_room_code))
 	_online_phase = "QUEUE"
@@ -2937,6 +3158,15 @@ func _online_setup_network() -> void:
 
 func _online_on_request_failed(kind: String, msg: String) -> void:
 	if _match_ended:
+		return
+	if kind == "gone" and _online_dissolving:
+		_online_complete_exit(false)
+		return
+	if _online_exiting:
+		return
+	if kind == "auth":
+		ONLINE_CLIENT.ACCOUNT.clear_session()
+		_online_force_return_to_lobby("登录已失效，请重新登录")
 		return
 	if kind == "gone":
 		_online_force_return_to_lobby("房间已解散，正在返回大厅…")
@@ -2964,7 +3194,7 @@ func _online_capture_outcome(winner: int, survivor_count: int) -> void:
 	else:
 		var loser_seat := opponent if winner == 0 else 0
 		var incoming: int = _match.defeat_damage(_round, survivor_count)
-		_online_raw_loss = maxi(0, _match.commander_damage(_seats[loser_seat], incoming))
+		_online_raw_loss = maxi(1, _match.commander_damage(_seats[loser_seat], incoming))
 		if loser_seat == 0:
 			out["self_dmg"] = _online_raw_loss
 		else:
@@ -2972,29 +3202,12 @@ func _online_capture_outcome(winner: int, survivor_count: int) -> void:
 	_online_out = out
 
 
-func _online_fleet_from_seat(seat_idx: int, round_no: int) -> Dictionary:
-	if seat_idx < 0 or seat_idx >= _seats.size():
-		return {"units": [], "supports": [], "tactics": [], "kit": {}, "pending_support_drafts": [], "level": 1, "round": round_no, "hp": 0, "commander": {}}
-	var s: Dictionary = _seats[seat_idx]
-	var cmd: Dictionary = commanders[seat_idx] if seat_idx < commanders.size() else {}
-	var kit_d: Dictionary = s.get("kit", {}) as Dictionary if typeof(s.get("kit", {})) == TYPE_DICTIONARY else {}
-	return {
-		"units": s.get("units", []).duplicate(true),
-		"supports": s.get("supports", []).duplicate(true),
-		"tactics": s.get("tactics", []).duplicate(true),
-		"kit": kit_d.duplicate(true),
-		"pending_support_drafts": s.get("pending_support_drafts", []).duplicate(true),
-		"level": int(s.get("level", 1)),
-		"round": round_no,
-		"hp": int(_life[seat_idx]),
-		"commander": cmd.duplicate(true),
-	}
 
 
 func _online_push_fleet(force: bool) -> void:
-	if _online_client == null or _online_phase != "PREP":
+	if not _online_started_once or _online_exiting or _online_client == null or _online_phase != "PREP":
 		return
-	var snap := _online_fleet_snapshot()
+	var snap: Dictionary = _online_wire(_online_fleet_snapshot())
 	var sig := str(hash(JSON.stringify(snap)))
 	if not force and sig == _online_last_fleet_sig:
 		return
@@ -3009,6 +3222,7 @@ func _online_prep_timer_end() -> void:
 	if _online_phase != "PREP" or _online_prep_timeout_sent:
 		return
 	_online_prep_timeout_sent = true
+	_cancel_online_interaction()
 	_online_push_fleet(true)
 	_online_show_wait("阵容已锁定，等待开战…")
 
@@ -3038,6 +3252,7 @@ func _make_online_bar_button(label_text: String, rect: Rect2, cb: Callable) -> B
 		sb.set_border_width_all(1)
 		sb.set_corner_radius_all(6)
 		b.add_theme_stylebox_override(state_name, sb)
+	EveTouchUI.min_button(b)
 	b.pressed.connect(cb)
 	return b
 
@@ -3046,13 +3261,13 @@ func _setup_online_room_controls() -> void:
 	if not _online_active:
 		return
 	if _online_cmdr_btn == null:
-		_online_cmdr_btn = _make_online_bar_button("重选指挥官", Rect2(28, 112, 152, 34), _on_online_reselect_pressed)
+		_online_cmdr_btn = _make_online_bar_button("重选指挥官", Rect2(1180, 16, 152, 44), _on_online_reselect_pressed)
 		_online_cmdr_btn.name = "OnlineReselectCommander"
 		_online_cmdr_btn.accessibility_name = "重选指挥官"
-		_online_cmdr_btn.tooltip_text = "首回合倒计时结束前可以重新选择指挥官（倒计时不会暂停）"
+		_online_cmdr_btn.tooltip_text = "首回合首次操作前可以重新选择指挥官（倒计时不会暂停）"
 		_canvas.add_child(_online_cmdr_btn)
 	if _online_dissolve_btn == null:
-		_online_dissolve_btn = _make_online_bar_button("解散房间", Rect2(188, 112, 116, 34), _on_online_dissolve_pressed)
+		_online_dissolve_btn = _make_online_bar_button("解散房间", Rect2(1340, 16, 128, 44), _on_online_dissolve_pressed)
 		_online_dissolve_btn.name = "OnlineDissolveRoom"
 		_online_dissolve_btn.accessibility_name = "解散房间"
 		_online_dissolve_btn.tooltip_text = "房主解散房间，所有成员回到大厅后可以重新开房"
@@ -3062,6 +3277,7 @@ func _setup_online_room_controls() -> void:
 
 func _online_can_reselect_commander() -> bool:
 	return _online_active and not _match_ended and not _online_exiting \
+			and not _r1_commander_locked and not _fleet_panel_open and not _settings.visible and not _picker and not _desk \
 			and not fighting and _sim == null and _round == 1 \
 			and _online_phase == "PREP" and not _online_prep_timeout_sent \
 			and time_left > 0.01
@@ -3077,7 +3293,9 @@ func _update_online_room_controls(_delta: float) -> void:
 		if _online_cmdr_layer.visible and not _online_can_reselect_commander():
 			_online_cmdr_layer.visible = false
 	if _online_dissolve_btn != null and is_instance_valid(_online_dissolve_btn):
-		_online_dissolve_btn.visible = _online_role == "host" and not _match_ended
+		_online_dissolve_btn.visible = _online_role == "host" and CONTEXT.online_room_mode != "ranked" \
+				and _online_human_count <= 1 \
+				and not _match_ended and not _fleet_panel_open and not _desk and not _settings.visible and not _picker
 		_online_dissolve_btn.disabled = _online_exiting
 		_online_dissolve_btn.text = "确认解散" if int(Time.get_ticks_msec()) < _online_dissolve_armed_until else "解散房间"
 
@@ -3085,6 +3303,7 @@ func _update_online_room_controls(_delta: float) -> void:
 func _on_online_reselect_pressed() -> void:
 	if not _online_can_reselect_commander():
 		return
+	_cancel_online_interaction()
 	_ensure_online_cmdr_panel()
 	if _online_cmdr_layer != null:
 		_online_cmdr_layer.visible = true
@@ -3133,7 +3352,7 @@ func _ensure_online_cmdr_panel() -> void:
 	title.add_theme_color_override("font_color", Color("eef5fa"))
 	box.add_child(title)
 	var hint := Label.new()
-	hint.text = "倒计时会继续走，不会暂停；首回合倒计时结束或进入战斗后锁定。"
+	hint.text = "首回合首次操作或倒计时结束后锁定指挥官。选择期间倒计时继续。"
 	hint.add_theme_font_override("font", ONLINE_CMDR_FONT)
 	hint.add_theme_font_size_override("font_size", 16)
 	hint.add_theme_color_override("font_color", Color("9fb3c4"))
@@ -3177,6 +3396,26 @@ func _drop_hive_cards_for_commander_change(old_id: String, new_id: String) -> vo
 		_field.stage()
 
 
+func _cancel_online_interaction() -> void:
+	if is_instance_valid(_online_cmdr_layer):
+		_online_cmdr_layer.hide()
+	_close_picker()
+	cancel_card_target()
+	_tactical_rail.cancel_rack_drag()
+	_field.cancel_drag()
+	_commander_hud.set_selector_open(false)
+	_inspector.dismiss()
+	_inspector.clear_preview()
+
+
+func _sync_online_commander() -> void:
+	if is_instance_valid(_field._probes):
+		_field._probes.sync_round(true)
+	if is_instance_valid(_fleet_hud):
+		_fleet_hud._commander_id = fleet_commander_id()
+		_fleet_hud._reload_active_plan()
+
+
 func _on_online_pick_commander(idx: int) -> void:
 	if _online_cmdr_layer != null and is_instance_valid(_online_cmdr_layer):
 		_online_cmdr_layer.visible = false
@@ -3191,35 +3430,23 @@ func _on_online_pick_commander(idx: int) -> void:
 	var old_id := str(old_cmd.get("id", ""))
 	var new_cmd: Dictionary = roster[idx].duplicate(true)
 	var new_id := str(new_cmd.get("id", ""))
+	_cancel_online_interaction()
 	_drop_hive_cards_for_commander_change(old_id, new_id)
 	var s := _sync_seat0_in()
 	# Remove old commander cards from tactics; new kit's sync_hand rebuilds its own cards.
 	for i in range(s.tactics.size() - 1, -1, -1):
-		if typeof(s.tactics[i]) == TYPE_DICTIONARY and (s.tactics[i] as Dictionary).has("commander_id"):
+		var card: Dictionary = s.tactics[i]
+		if card.has("commander_id") or card.get("commander_tag") == "专属" or card.id in ["copy_ship", "small_invest", "invest_genius"]:
 			s.tactics.remove_at(i)
 	commanders[0] = new_cmd
 	_seats[0]["commander"] = new_cmd
 	_seats[0]["commander_index"] = idx
 	CONTEXT.commander_index = idx
-	var kit_seat := int(CONTEXT.online_slot) if _online_active and _online_role == "guest" else 0
-	var new_kit: Dictionary = CMDS_KITS.new_state(new_id, kit_seat, CONTEXT.seed_value)
-	_seats[0]["kit"] = new_kit
-	s["kit"] = new_kit
-	s = _sync_seat0_in()
-	s["kit"] = new_kit
+	var new_kit: Dictionary = CMDS_KITS.new_state(new_id, 0, _seat_seed())
+	s.kit = new_kit
 	if new_id == CMDS_KITS.MOTHERHIVE:
-		var has_hive := false
-		for u in _hand:
-			if typeof(u) == TYPE_DICTIONARY and MATCH_SYSTEMS.is_motherhive(u as Dictionary):
-				has_hive = true
-				break
-		if not has_hive:
-			for u in _units:
-				if typeof(u) == TYPE_DICTIONARY and MATCH_SYSTEMS.is_motherhive(u as Dictionary):
-					has_hive = true
-					break
-		if not has_hive:
-			_hand.append(MATCH_SYSTEMS.new_motherhive())
+		_hand.append(new_kit.hive)
+	_sync_online_commander()
 	_begin_commander_round(s)
 	_sync_seat0_out()
 	_refresh_all()
@@ -3231,42 +3458,47 @@ func _on_online_pick_commander(idx: int) -> void:
 
 
 func _on_online_dissolve_pressed() -> void:
-	if _online_role != "host" or _online_exiting:
+	if _online_role != "host" or _online_exiting or CONTEXT.online_room_mode == "ranked" or _desk or _fleet_panel_open:
 		return
 	var now := int(Time.get_ticks_msec())
 	if now >= _online_dissolve_armed_until:
 		_online_dissolve_armed_until = now + 3000
 		if _online_dissolve_btn != null:
 			_online_dissolve_btn.text = "确认解散"
-		_online_show_wait("再点一次「确认解散」解散房间")
+		_online_toast("再点一次「确认解散」解散房间")
 		return
 	_online_dissolve_armed_until = 0
 	_online_dissolve_now.call_deferred()
 
 
 func _online_dissolve_now() -> void:
-	if _online_exiting:
+	if _online_exiting or _match_ended or CONTEXT.online_room_mode == "ranked":
 		return
-	_online_exiting = true
-	_online_show_wait("正在解散房间…")
-	if _online_dissolve_btn != null:
-		_online_dissolve_btn.disabled = true
-	var res: Dictionary = {}
-	if _online_client != null:
-		res = await _online_client.dissolve_room_now(3.0)
-	if not bool(res.get("ok", false)):
-		_online_exiting = false
-		if _online_dissolve_btn != null:
-			_online_dissolve_btn.disabled = false
-		_online_show_wait("解散失败：" + str(res.get("error", "网络异常")))
+	_online_dissolving = true
+	_begin_online_exit("正在解散房间…")
+	var res: Dictionary = await _online_client.dissolve_room_now(3.0)
+	if not is_inside_tree() or not _online_dissolving:
 		return
-	if not is_inside_tree():
-		return
-	CONTEXT.reset()
-	CONTEXT.transition(self, "res://scenes/starchess/sc_lobby.tscn", 0.2)
+	var status := int(res.get("code", 0))
+	if status == 401:
+		ONLINE_CLIENT.ACCOUNT.clear_session()
+		_online_complete_exit(false)
+	elif res.get("ok", false) or status == 404:
+		_online_complete_exit(false)
+	else:
+		_online_exit_failed("解散失败", res)
+
+
+func _online_toast(text: String) -> void:
+	_online_show_wait(text)
+	var toast_id := _online_toast_id
+	await get_tree().create_timer(3.0).timeout
+	if is_inside_tree() and toast_id == _online_toast_id:
+		_hide_online_wait()
 
 
 func _online_show_wait(text: String) -> void:
+	_online_toast_id += 1
 	if _online_wait_label == null or not is_instance_valid(_online_wait_label):
 		_online_wait_label = Label.new()
 		_online_wait_label.name = "OnlineWait"
@@ -3306,7 +3538,7 @@ func _ensure_online_elim_panel() -> void:
 	# 独立高层 CanvasLayer：确保名次面板盖在商店/手牌等局内 HUD 之上，不被卡牌反压
 	_online_elim_layer = CanvasLayer.new()
 	_online_elim_layer.name = "OnlineElimLayer"
-	_online_elim_layer.layer = 90
+	_online_elim_layer.layer = 70
 	add_child(_online_elim_layer)
 	_online_elim_layer.add_child(p)
 	_online_elim_panel = p
@@ -3405,54 +3637,86 @@ func _online_elim_dismiss() -> void:
 	_online_show_wait("观战中 · 等待终局结算…")
 
 
-func _online_exit_to_lobby() -> void:
-	if _online_exiting:
-		return
+func _begin_online_exit(text: String) -> void:
 	_online_exiting = true
-	if _online_client != null:
-		await _online_client.leave_now(1.5)
-	if not is_inside_tree():
-		return
+	if _desk:
+		_online_clear_exchange()
+	_score.stop_all()
+	_canvas.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	_sync_settings_input()
+	_online_show_wait(text)
+	_online_wait_label.move_to_front()
+	_online_wait_label.z_index = 100
+
+
+func _online_complete_exit(to_menu: bool) -> void:
+	_online_dissolving = false
+	_online_exiting = true
+	if is_instance_valid(_online_client):
+		_online_client.stop()
+	_score.stop_all()
 	CONTEXT.reset()
-	CONTEXT.transition(self, "res://scenes/starchess/sc_lobby.tscn", 0.25)
+	CONTEXT.transition(self, "res://scenes/main_menu.tscn" if to_menu else "res://scenes/starchess/sc_lobby.tscn", 0.2)
 
 
-## 服务端已解散房间/对局不存在：停轮询并自动回星舰大厅，而不是永远停在“对局已失效”。
+func _online_exit_failed(prefix: String, res: Dictionary) -> void:
+	_online_dissolving = false
+	_online_exiting = false
+	_canvas.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
+	_sync_settings_input()
+	_online_client.start(CONTEXT.online_room_code)
+	_online_last_fleet_sig = ""
+	_online_reported_table = ""
+	_online_acked_table = ""
+	_online_wallet_sent_round = 0
+	if fighting:
+		_score.enter_combat(_round >= 11)
+	else:
+		_score.play_music("prep")
+	var reason := str(res.get("error", "")).strip_edges()
+	_online_toast(prefix + "：" + ("网络异常，请重试" if reason.is_empty() else reason))
+
+
+func _online_exit_to_lobby() -> void:
+	if not _online_exiting:
+		_leave_online(false)
+
+
+func _leave_online(to_menu: bool) -> void:
+	_begin_online_exit("正在离开房间…")
+	var res: Dictionary = {}
+	for attempt in 2:
+		res = await _online_client.leave_now(2.0)
+		if not is_inside_tree():
+			return
+		var status := int(res.get("code", 0))
+		if res.get("ok", false) or status in [401, 403, 404]:
+			if status == 401:
+				ONLINE_CLIENT.ACCOUNT.clear_session()
+			_online_complete_exit(to_menu and status != 403)
+			return
+		if status > 0 and status < 500 and status != 429:
+			break
+	_online_exit_failed("离开失败", res)
+
+
 func _online_force_return_to_lobby(text: String) -> void:
 	if _online_exiting:
 		return
-	_online_exiting = true
-	if _online_client != null:
-		_online_client.stop()
-	_online_show_wait(text)
+	_begin_online_exit(text)
+	_online_client.stop()
 	await get_tree().create_timer(0.9).timeout
-	if not is_inside_tree():
-		return
-	CONTEXT.reset()
-	CONTEXT.transition(self, "res://scenes/starchess/sc_lobby.tscn", 0.2)
+	if is_inside_tree():
+		_online_complete_exit(false)
 
 
-## 设置菜单“返回主菜单”的联机拦截：先通知服务端离开旧房间，避免重进大厅又被拉回旧对局。
 func _on_online_settings_back() -> bool:
 	if not _online_active or _match_ended:
 		return false
-	if _online_exiting:
-		return true
-	_online_exiting = true
-	_online_settings_back_now.call_deferred()
-	return true
-
-
-func _online_settings_back_now() -> void:
-	if _settings != null and is_instance_valid(_settings):
+	if not _online_exiting:
 		_settings.call("_close")
-	_online_show_wait("正在离开房间…")
-	if _online_client != null:
-		await _online_client.leave_now(2.0)
-	if not is_inside_tree():
-		return
-	CONTEXT.reset()
-	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		_leave_online(true)
+	return true
 
 
 func _online_build_summary(won: bool) -> Dictionary:
@@ -3513,7 +3777,7 @@ func _online_tick(delta: float) -> bool:
 		if _online_prep_timeout_sent:
 			return true
 		_online_prep_sync_accum += delta
-		if _online_prep_sync_accum >= 0.6:
+		if _online_prep_sync_accum >= (0.1 if time_left <= 1.0 else 0.6):
 			_online_prep_sync_accum = 0.0
 			_online_push_fleet(false)
 		return false
@@ -3521,100 +3785,134 @@ func _online_tick(delta: float) -> bool:
 	return true
 
 
+func _online_table_result(st: Dictionary) -> Dictionary:
+	var tb: Variant = st.get("me", {}).get("table")
+	if tb is Dictionary and str(tb.get("id", "")) == _online_battle_table and tb.get("result") is Dictionary:
+		return tb.result
+	return {}
+
+
 ## 服务器状态入口：先同步血量/席位，再按服务器下发的阶段推进本地流程
 func _online_on_state(st: Dictionary) -> void:
-	if _match_ended or not _online_active:
+	if _match_ended or not _online_active or _online_exiting:
 		return
-	_online_state = st
-	_online_started_once = true
-	var me: Dictionary = st.get("me", {}) as Dictionary if typeof(st.get("me", {})) == TYPE_DICTIONARY else {}
-	var seats: Array = st.get("seats", []) as Array if typeof(st.get("seats", [])) == TYPE_ARRAY else []
-	if seats.size() >= 6:
-		var host_lives: Array = []
-		for i in 6:
-			var sd: Dictionary = seats[i] as Dictionary if typeof(seats[i]) == TYPE_DICTIONARY else {}
-			host_lives.append(int(sd.get("hp", 0)))
-		_apply_online_lives(host_lives)
-		for i in 6:
-			var sd2: Dictionary = seats[i] as Dictionary if typeof(seats[i]) == TYPE_DICTIONARY else {}
-			var li := int(ONLINE_MATCH.host_to_local(i, _online_my_slot))
-			if li < 0 or li >= _seats.size():
-				continue
-			_seats[li]["display_name"] = str(sd2.get("display_id", ""))
-			_seats[li]["server_phase"] = str(sd2.get("phase", ""))
-			_seats[li]["rank"] = sd2.get("rank", null)
-			if not bool(sd2.get("alive", true)):
-				_seats[li]["eliminated"] = true
-				_seats[li]["hp"] = 0
+	if int(st.get("v", 0)) < int(_online_state.get("v", 0)):
+		return
 	if fighting:
-		return  # 战斗演出中：结果在 _advance_round._online_after_battle 处理
-	# 拍卖面板还开着时：即使服务器已把本人阶段切回 QUEUE，也要先把 DONE 回执同步给面板
-	var au_now: Dictionary = st.get("auction", {}) as Dictionary if typeof(st.get("auction", {})) == TYPE_DICTIONARY else {}
-	if _desk != null and _online_auction_book != null and not au_now.is_empty():
-		_online_auction_book.sync_view(au_now, Callable(self, "_online_hydrate_auction_lot"))
+		if int(st.get("v", 0)) < int(_online_pending_state.get("v", 0)):
+			return
+		var verdict := _online_table_result(st)
+		if not verdict.is_empty():
+			_online_verdict = verdict
+		_online_pending_state = st
+		return
+	var me: Dictionary = st.get("me", {})
+	var slot := int(me.get("slot", _online_my_slot))
+	if slot < 0 or slot >= _seats.size():
+		return
+	_online_my_slot = slot
+	CONTEXT.online_slot = slot
+	CONTEXT.online_room_mode = str(st.get("mode", CONTEXT.online_room_mode))
 	var ph := str(me.get("phase", "QUEUE"))
 	var my_round := int(me.get("round", _round))
-	var ended := bool(st.get("ended", false)) if st.get("ended", null) != null else false
-	var wslot := int(st.get("winner_slot", -1)) if st.get("winner_slot", null) != null else -1
-	if ended and (ph == "END" or ph == "ELIMINATED") and _online_phase != "BATTLE":
-		_online_phase = "END"
-		_online_finish_from_server(wslot >= 0 and wslot == _online_my_slot)
+	var ended := bool(st.get("ended", false)) or ph == "END"
+	if not ended and my_round < _round:
+		return
+	_online_state = st
+	var au_now: Dictionary = st.auction if st.get("auction") is Dictionary else {}
+	if _desk != null:
+		_online_pending_state = st
+		if _online_auction_book != null and not au_now.is_empty():
+			_online_auction_book.sync_view(au_now, _online_hydrate_auction_lot)
+		if not ended and ph != "ELIMINATED" and not (au_now.get("phase") == "DONE" and ph == "BATTLE"):
+			return
+		_online_clear_exchange()
+		_online_pending_state = {}
+	var tb: Dictionary = me.table if me.get("table") is Dictionary else {}
+	var active_tid := str(tb.get("id", ""))
+	var tb_round := int(tb.get("round", my_round))
+	var entering_battle := ph == "BATTLE" and not active_tid.is_empty() and tb_round >= _round \
+			and not _online_finished_tables.has(active_tid)
+	if entering_battle and not tb.get("result") is Dictionary:
+		# The last accepted fleet is frozen at lock. No income, drafts or shop refresh in BATTLE.
+		var locked: Variant = tb.get("locked_fleet", me.get("locked_fleet", me.get("fleet")))
+		if locked is Dictionary and not locked.is_empty():
+			var ld: Dictionary = locked
+			if not ld.has("hand") and not ld.has("offers"):
+				# Server-synthesized emptyFleet (prep upload timed out): stash purchased units for next prep, fight empty this round.
+				if _online_empty_lock_units.is_empty() and not _units.is_empty():
+					_online_empty_lock_units = _units.duplicate(true)
+				_units.clear()
+				_seats[0].units = []
+				_seats[0].erase("combat_prepared")
+				_seats[0].erase("combat_cards")
+			else:
+				_online_restore_fleet(ld, tb_round, true)
+	elif not _online_started_once and me.get("fleet") is Dictionary and not me.fleet.is_empty():
+		_online_restore_fleet(me.fleet, my_round)
+	# Settle previous round AFTER restoring the pre-battle fleet on reconnect so restored fields never clobber settlement.
+	var lr: Dictionary = me.last_result if me.get("last_result") is Dictionary else {}
+	if not lr.is_empty() and lr.has("winner_slot"):
+		var lr_round := int(lr.get("round", 0))
+		if lr_round > 0 and lr_round >= _round:
+			_online_settle_table(lr_round, lr)
+	if ph == "BATTLE" and not active_tid.is_empty() and tb_round >= _round:
+		_round = tb_round
+		if tb.get("result") is Dictionary:
+			_online_settle_table(tb_round, tb.result)
+	for finished in _online_finished_tables:
+		if finished != active_tid:
+			_online_finished_tables[finished] = {}
+	var seats: Array = st.get("seats", []) as Array if typeof(st.get("seats", [])) == TYPE_ARRAY else []
+	if seats.size() >= 6:
+		_online_apply_seats(seats)
+	_online_started_once = true
+	if au_now.get("phase") == "DONE" and int(au_now.get("stage", 0)) > _online_claimed_stage:
+		_online_present_auction(au_now)
+	if ended:
+		var wslot := int(st.winner_slot) if st.get("winner_slot") != null else -1
+		_online_finish_from_server(wslot == _online_my_slot)
 		return
 	# 断线重连进入拍卖汇合/拍卖时，把本地回合对齐到上一回合（预发收入与回执都按 me.round 走）
 	if (ph == "AUCTION_WAIT" or ph == "AUCTION") and my_round - 1 > _round:
 		_round = my_round - 1
 	if ph == "BATTLE":
-		var tb: Dictionary = me.get("table", {}) as Dictionary if typeof(me.get("table", {})) == TYPE_DICTIONARY else {}
-		if tb.is_empty():
+		if tb_round < _round or active_tid.is_empty():
 			return
-		var tb_round := int(tb.get("round", my_round))
-		if tb_round > _round:
-			_online_enter_round(tb_round)
-		var tid := str(tb.get("id", ""))
-		if typeof(tb.get("result", null)) == TYPE_DICTIONARY:
-			# 结果已出（断线重连/错过演出）：补 ack，等下一拍按新阶段推进
-			if _online_acked_table != tid and _online_client != null:
-				_online_acked_table = tid
-				_online_phase = "TRANSITION"
-				_online_table_id = ""
-				_hide_online_wait()
-				_online_client.ack(tid)
-			return
-		if not tid.is_empty() and tid != _online_battle_table:
+		if tb.get("result") is Dictionary:
+			_online_ack_table(active_tid)
+		elif _online_finished_tables.has(active_tid):
+			_online_send_result(active_tid)
+		elif active_tid != _online_battle_table:
 			_online_start_battle(tb)
 		return
 	match ph:
 		"QUEUE":
-			if _desk != null:
-				# 拍卖已结算但玩家还在看回执：等面板关闭后再进下一回合整备
-				_online_phase = "AUCTION"
-				return
-			if my_round != _round:
-				_online_enter_round(my_round)
+			_round = my_round
 			_online_phase = "QUEUE"
 			_online_table_id = ""
 			time_left = _prep_time_limit()
 			_online_show_wait("匹配对手中…")
 		"PREP":
-			var t: Dictionary = me.get("table", {}) as Dictionary if typeof(me.get("table", {})) == TYPE_DICTIONARY else {}
-			if t.is_empty():
+			if tb.is_empty():
 				return
-			var tid2 := str(t.get("id", ""))
-			var tr := int(t.get("round", my_round))
-			if tr != _round:
-				_online_enter_round(tr)
-			if _online_phase != "PREP" or _online_table_id != tid2:
+			if tb_round < _round or _online_finished_tables.has(active_tid):
+				return
+			if tb_round > _round or int(_seats[0].get("started_round", 0)) < tb_round:
+				_online_enter_round(tb_round)
+			if _online_phase != "PREP" or _online_table_id != active_tid:
 				_online_phase = "PREP"
-				_online_table_id = tid2
+				_online_table_id = active_tid
 				_online_battle_table = ""
 				_online_reported_table = ""
 				_online_acked_table = ""
 				_online_prep_timeout_sent = false
 				_online_prep_sync_accum = 1.0
 				_online_last_fleet_sig = ""
-				_online_table_seed = int(t.get("seed", 0))
+				_online_table_seed = int(tb.get("seed", 0))
+				_refresh_all()
 				_hide_online_wait()
-			time_left = maxf(0.0, float(t.get("prep_remaining_ms", 0)) / 1000.0)
+			time_left = maxf(0.0, float(tb.get("prep_remaining_ms", 0)) / 1000.0)
 			if time_left <= 0.0:
 				_online_prep_timer_end()
 		"AUCTION_WAIT":
@@ -3637,6 +3935,7 @@ func _online_on_state(st: Dictionary) -> void:
 			_online_show_wait("等待其他玩家进入抢头彩（%d / %d）…" % [arrived, alive_n])
 		"AUCTION":
 			_online_phase = "AUCTION"
+			_online_grant_auction_income(my_round)
 			time_left = 0.0
 			if au_now.is_empty():
 				return
@@ -3651,7 +3950,7 @@ func _online_on_state(st: Dictionary) -> void:
 
 
 func _online_enter_round(next_round: int) -> void:
-	if next_round <= _round or _match_ended or int(_life[0]) <= 0:
+	if next_round < _round or next_round <= int(_seats[0].get("started_round", 0)) or _match_ended or int(_life[0]) <= 0:
 		return
 	_online_phase = "QUEUE"
 	_online_table_id = ""
@@ -3662,142 +3961,169 @@ func _online_enter_round(next_round: int) -> void:
 	_online_prep_timeout_sent = false
 	_round = next_round - 1
 	_enter_next_round_prep(true)
-	time_left = _prep_time_limit()  # 匹配中不计时，配对成功后由服务器下发剩余时间
-	_online_show_wait("匹配对手中…")
 
 
 func _online_ensure_ai_ready(ai_local: int) -> void:
 	if ai_local < _online_human_count or ai_local >= _seats.size():
 		return
-	if int(_prepared_round) >= _round:
-		return
-	_prepare_enemies()
+	var target := _round
+	for round_no in range(_prepared_round + 1, target + 1):
+		_round = round_no
+		_prepare_enemies(round_no == target)
+	_round = target
 
 
 func _online_start_battle(t: Dictionary) -> void:
-	if fighting or _match_ended or int(_life[0]) <= 0:
+	if fighting or _match_ended or _online_exiting or _desk or int(_life[0]) <= 0:
 		return
 	var tid := str(t.get("id", ""))
+	if tid.is_empty() or _online_finished_tables.has(tid) or int(t.get("round", -1)) != _round:
+		return
+	var raw_slot: Variant = t.get("opponent_slot")
+	if not (raw_slot is int or raw_slot is float) or int(raw_slot) != raw_slot:
+		return
+	var opp_h := int(raw_slot)
+	if opp_h < 0 or opp_h >= _seats.size() or opp_h == _online_my_slot:
+		return
+	var opp_local := int(ONLINE_MATCH.host_to_local(opp_h, _online_my_slot))
 	_online_table_id = tid
 	_online_battle_table = tid
 	_online_table_seed = int(t.get("seed", 0))
-	_online_table_round = int(t.get("round", _round))
-	_online_opp_is_mirror = bool(t.get("is_mirror", false)) if t.get("is_mirror", null) != null else false
-	var opp_h := int(t.get("opponent_slot", 0)) if t.get("opponent_slot", null) != null else 0
-	_online_opp_server_slot = opp_h
-	var opp_local := int(ONLINE_MATCH.host_to_local(opp_h, _online_my_slot))
-	var fl: Dictionary = {}
-	var of: Variant = t.get("opp_fleet", null)
-	if typeof(of) == TYPE_DICTIONARY and not (of as Dictionary).is_empty():
-		fl = of as Dictionary
-	elif bool(t.get("opponent_is_ai", false)) and not _online_opp_is_mirror:
+	_online_table_round = _round
+	_online_opp_is_mirror = bool(t.get("is_mirror", false))
+	_online_verdict = {}
+	_online_settling_sim = null
+	var raw_ranks: Variant = t.get("ranks", null)
+	_online_battle_context = {"tid": tid, "round": _round, "opp_slot": opp_h, "my_slot": _online_my_slot,
+			"team0_slot": int(t.get("team0_slot", _online_my_slot)),
+			"ranks": (raw_ranks as Dictionary).duplicate(true) if raw_ranks is Dictionary else {},
+			"is_mirror": _online_opp_is_mirror, "seed": _online_table_seed}
+	_online_battle_context.make_read_only()
+	_cancel_online_interaction()
+	if bool(t.get("opponent_is_ai", false)):
 		_online_ensure_ai_ready(opp_local)
-		fl = _online_fleet_from_seat(opp_local, _online_table_round)
-	if fl.is_empty():
-		fl = {"units": [], "supports": [], "tactics": [], "kit": {}, "level": 1, "round": _online_table_round, "commander": {}}
-	_online_apply_fleet_to_seat(opp_local, fl)
+	else:
+		var fleet: Dictionary = _online_wire(t.opp_fleet, true) if t.get("opp_fleet") is Dictionary else {}
+		_online_apply_fleet_to_seat(opp_local, fleet)
 	opponent = opp_local
-	enemies = _online_units_from(fl.get("units", []))
-	_online_round_hp_before = int(_life[0])
+	enemies = _seats[opponent].units
 	_online_out = {}
 	_online_prep_timeout_sent = false
 	_hide_online_wait()
 	_online_phase = "BATTLE"
 	time_left = 0.0
-	_on_battle()
+	_on_battle(true)
 
 
-func _online_build_report(tid: String, t: Dictionary, drawn: bool) -> Dictionary:
-	var winners_team := int(_online_out.get("winner_team", 0))
-	var survivors := int(_online_out.get("survivors", 0))
+func _online_build_report(ctx: Dictionary) -> Dictionary:
+	var drawn := bool(_online_out.get("draw", false))
+	var won := int(_online_out.get("winner_team", 0)) == 0
 	var damages := {}
-	if drawn:
-		damages[_online_my_slot] = int(_online_out.get("self_dmg", 3))
-		if not _online_opp_is_mirror:
-			damages[_online_opp_server_slot] = int(_online_out.get("opp_dmg", 3))
-	else:
-		if winners_team == 0:
-			if not _online_opp_is_mirror:
-				damages[_online_opp_server_slot] = int(_online_out.get("opp_dmg", 0))
-		else:
-			damages[_online_my_slot] = int(_online_out.get("self_dmg", 0))
-	var winner_slot := -1
-	if not drawn:
-		if _online_opp_is_mirror:
-			if winners_team == 0:
-				winner_slot = _online_my_slot
-			else:
-				winner_slot = int(t.get("mirror_target", _online_opp_server_slot)) if t.get("mirror_target", null) != null else _online_opp_server_slot
-		else:
-			winner_slot = _online_my_slot if winners_team == 0 else _online_opp_server_slot
-	return {"table_id": tid, "winner_slot": winner_slot, "draw": drawn, "survivors": survivors, "damages": damages}
+	if drawn or not won:
+		damages[ctx.my_slot] = maxi(0, int(_online_out.get("self_dmg", 0)))
+	if not ctx.is_mirror and (drawn or won):
+		damages[ctx.opp_slot] = maxi(0, int(_online_out.get("opp_dmg", 0)))
+	var winner_slot := -1 if drawn else int(ctx.my_slot if won else ctx.opp_slot)
+	return {"table_id": ctx.tid, "winner_slot": winner_slot, "draw": drawn,
+			"survivors": int(_online_out.get("survivors", 0)), "damages": damages}
 
 
-func _online_apply_pending_opp_hp() -> void:
-	if _online_opp_is_mirror or _online_out.is_empty():
+func _online_send_result(tid: String) -> void:
+	var payload: Dictionary = _online_finished_tables.get(tid, {})
+	if _online_client == null or payload.is_empty() or _online_exiting:
 		return
-	var opp_dmg := int(_online_out.get("opp_dmg", 0))
-	if opp_dmg <= 0:
-		return
-	var li := opponent
-	if li > 0 and li < _life.size():
-		_life[li] = maxi(0, int(_life[li]) - opp_dmg)
-		_seats[li].hp = _life[li]
-		if int(_life[li]) <= 0:
-			_seats[li]["eliminated"] = true
-		_hud.queue_redraw()
-		_field.queue_redraw()
-
-
-## 战斗演出结束（_advance_round 调）：上报 + ack + 立刻按结果推进本地（谁先打完谁先买牌）
-func _online_after_battle(_skipped: bool) -> void:
-	if _match_ended:
-		return
-	var t: Dictionary = {}
-	var me_d: Dictionary = _online_state.get("me", {}) as Dictionary if typeof(_online_state.get("me", {})) == TYPE_DICTIONARY else {}
-	if typeof(me_d.get("table", null)) == TYPE_DICTIONARY:
-		t = me_d.get("table", {}) as Dictionary
-	var tid := str(t.get("id", "")) if not t.is_empty() else ""
-	if tid.is_empty():
-		tid = _online_table_id
-	var drawn: bool = bool(_online_out.get("draw", false))
-	var eliminated_local := int(_life[0]) <= 0
-	if not tid.is_empty() and _online_reported_table != tid and not _online_out.is_empty():
+	if _online_reported_table != tid:
 		_online_reported_table = tid
-		if _online_client != null:
-			_online_client.report_result(_online_build_report(tid, t, drawn))
-	if not tid.is_empty() and _online_acked_table != tid:
-		_online_acked_table = tid
-		if _online_client != null:
-			_online_client.ack(tid)
-	_online_apply_pending_opp_hp()
-	_online_out = {}
+		_online_client.report_result(payload)
+
+
+func _online_on_report_confirmed(tid: String, verdict: Dictionary) -> void:
+	if _online_exiting or _match_ended or tid != _online_table_id or not _online_finished_tables.has(tid):
+		return
+	_online_settle_table(_online_table_round, verdict)
+	if not bool(verdict.get("ended", false)) and not bool(_online_state.get("ended", false)):
+		_online_ack_table(tid)
+
+
+func _online_settle_table(tb_round: int, verdict: Dictionary) -> void:
+	# Polls, report responses and reconnects can all deliver the same verdict.
+	if not verdict.has("winner_slot") or int(_seats[0].get("settled_round", -1)) >= tb_round:
+		return
+	_cancel_online_interaction()
+	if not _online_empty_lock_units.is_empty():
+		_units.assign(_online_empty_lock_units)
+		_seats[0].units = _units
+		_online_empty_lock_units.clear()
+	var winner_slot := int(verdict.winner_slot)
+	var drawn := winner_slot < 0
+	var won := winner_slot == _online_my_slot
+	var own := _sync_seat0_in()
+	own.round = tb_round
+	_match.on_round_end(own, won, _rng, drawn)
+	own.events.clear()
+	if _online_settling_sim != null:
+		var other := _seats[opponent]
+		_match.on_round_end(other, not won and not drawn, _rng, drawn)
+		other.events.clear()
+		_opponent_energy[opponent] = other.coins
+		_online_settling_sim = null
+	# The offline ledger assumes team zero is local. Publish confirmed wins online.
+	var totals: Dictionary = get_meta("match_totals", {"round": 0, "wins": 0, "damage": 0., "ships": {}})
+	totals.get_or_add("damage", 0.)
+	totals.get_or_add("ships", {})
+	totals.wins = int(own.get("wins", 0))
+	totals.round = tb_round
+	set_meta("match_totals", totals)
+	_sync_seat0_out()
+
+
+func _online_ack_table(tid: String) -> void:
+	_online_finished_tables[tid] = {}
+	_online_phase = "TRANSITION"
 	_online_table_id = ""
-	_online_battle_table = ""
-	_online_opp_is_mirror = false
 	_hide_online_wait()
-	if eliminated_local:
-		_online_phase = "TRANSITION"
-		_online_show_wait("已淘汰，正在同步名次…")
+	if _online_acked_table != tid and _online_client != null:
+		_online_acked_table = tid
+		_online_client.ack(tid)
+
+
+func _online_replay_pending() -> void:
+	var pending := _online_pending_state
+	_online_pending_state = {}
+	if not pending.is_empty():
+		_online_on_state(pending)
+
+
+func _online_after_battle(_skipped: bool) -> void:
+	if _match_ended or _online_exiting or _online_battle_context.is_empty():
 		return
-	var finished_round := _round
-	if finished_round in [3, 7, 11]:
-		# 抢头彩汇合点：先进等待大厅，等服务器判定全员到齐；预发下一回合收入并上报可用钱包
-		_online_phase = "AUCTION_WAIT"
-		time_left = 0.0
-		var next_no := finished_round + 1
-		_online_grant_auction_income(next_no)
-		_online_wallet_sent_round = next_no
-		_online_send_wallet()
-		_online_show_wait("等待其他玩家进入抢头彩…")
-		return
-	_online_enter_round(finished_round + 1)
+	var context := _online_battle_context
+	_online_battle_context = {}
+	var tid := str(context.tid)
+	_online_finished_tables[tid] = _online_build_report(context)
+	_online_out = {}
+	_online_phase = "TRANSITION"
+	_online_battle_table = ""
+	time_left = 0.0
+	_online_show_wait("正在同步战斗结果…")
+	if not _online_verdict.is_empty():
+		_online_settle_table(_online_table_round, _online_verdict)
+		if _online_pending_state.is_empty():
+			_online_ack_table(tid)
+		_online_verdict = {}
+	# A poll may already contain a result, elimination, next table or final state.
+	if not _online_pending_state.is_empty():
+		_online_replay_pending()
+	else:
+		_online_send_result(tid)
 
 
 func _online_finish_from_server(won: bool) -> void:
-	if _match_ended or _online_finish_called:
+	if _online_exiting or _match_ended or _online_finish_called:
 		return
 	_online_finish_called = true
+	if _desk:
+		_online_clear_exchange()
 	_match_ended = true
 	_online_phase = "END"
 	if _online_client != null:
@@ -3814,37 +4140,118 @@ func _online_finish_from_server(won: bool) -> void:
 		get_tree().change_scene_to_file("res://scenes/starchess/sc_over.tscn")
 
 
+# JSON has no Vector2i. Only decode coordinate fields, leaving ordinary arrays intact.
+static func _online_wire(value: Variant, decode := false, key := "") -> Variant:
+	# PCG state is a signed 64-bit integer. JSON numbers lose bits in JavaScript.
+	if key == "rng_state":
+		return int(str(value)) if decode else str(value)
+	if value is Vector2i:
+		return value if decode else [value.x, value.y]
+	if decode and value is float and is_finite(value) and value == floor(value) and absf(value) <= 9007199254740991.0:
+		return int(value)
+	if decode and key in ["cell", "target_cell"]:
+		if value is Dictionary and value.has("row") and value.has("col"):
+			return Vector2i(int(value.row), int(value.col))
+		if value is Array and value.size() == 2:
+			return Vector2i(int(value[0]), int(value[1]))
+		if value is String:
+			var parts := str(value).strip_edges().trim_prefix("(").trim_suffix(")").split(",")
+			if parts.size() == 2 and parts[0].strip_edges().is_valid_int() and parts[1].strip_edges().is_valid_int():
+				return Vector2i(int(parts[0]), int(parts[1]))
+	if value is Dictionary:
+		var result := {}
+		for k in value:
+			if str(k) != "_match_ref" and not value[k] is WeakRef and not value[k] is Callable:
+				result[k] = _online_wire(value[k], decode, str(k))
+		return result
+	if value is Array:
+		var items := []
+		for item in value:
+			items.append(_online_wire(item, decode))
+		return items
+	return value
+
+
+func _online_restore_fleet(raw: Dictionary, current_round: int, locked := false) -> void:
+	var fleet: Dictionary = _online_wire(raw, true)
+	var s := _seats[0]
+	_round = current_round if locked else clampi(int(fleet.get("round", current_round)), 1, current_round)
+	# Rebuild AI purchases before restoring the pool, which already reflects those draws.
+	_online_ensure_ai_ready(_online_human_count)
+	_online_apply_fleet_to_seat(0, fleet)
+	for key in ONLINE_SEAT_KEYS:
+		match key:
+			"units", "supports", "totems", "tactics", "pending_support_drafts", "kit", "commander", "level", "round", "hp":
+				continue  # Combat objects are rebound above. HP belongs to the server ledger.
+			"hand", "offers", "armory", "shop_discounts":
+				# Keep the scene aliases and the typed armory bound to grant_equip_fn.
+				s[key].assign(fleet.get(key, []))
+			_:
+				if fleet.has(key):
+					s[key] = fleet[key]
+				elif key in ["prediction", "auction_offers"]:
+					s.erase(key)
+	_units.assign(s.units)
+	_energy = int(s.coins)
+	_level = int(s.level)
+	s.drafted_through = int(fleet.get("drafted_through", _level))
+	_free_rerolls = int(fleet.get("free_rerolls", 0))
+	_hand_serial = int(fleet.get("hand_serial", 0))
+	if fleet.get("pool") is Dictionary:
+		for key in _match.pool:
+			if fleet.pool.has(key):
+				_match.pool[key] = maxi(0, int(fleet.pool[key]))
+	shop_locked = bool(fleet.get("shop_locked", false))
+	_online_claimed_stage = maxi(_online_claimed_stage, int(fleet.get("claimed_stage", 0)))
+	_r1_commander_locked = bool(fleet.get("commander_locked", true))
+	CONTEXT.commander_index = int(s.commander_index)
+	_sync_seat0_in()
+	_sync_online_commander()
+	if not locked:
+		_field.stage()
+		_refresh_all()
+
+
 func _online_fleet_snapshot() -> Dictionary:
 	var s := _sync_seat0_in()
-	var cmd: Dictionary = commanders[0] if not commanders.is_empty() else {}
-	var kit_d: Dictionary = s.get("kit", {}) as Dictionary if typeof(s.get("kit", {})) == TYPE_DICTIONARY else {}
-	return {
-		"units": s.get("units", []).duplicate(true),
-		"supports": s.get("supports", []).duplicate(true),
-		"tactics": s.get("tactics", []).duplicate(true),
-		"kit": kit_d.duplicate(true),
-		"pending_support_drafts": s.get("pending_support_drafts", []).duplicate(true),
-		"level": int(s.get("level", 1)),
-		"round": int(_round),
-		"hp": int(_life[0]),
-		"coins": int(_energy),
-		"commander": cmd.duplicate(true),
+	if not fighting and not s.get("combat_prepared", false) and not s.get("supports", []).is_empty():
+		_match._support_event(s, "sync", {}, _rng)
+		s = _sync_seat0_in()
+	var fleet := {
+		"hand_serial": _hand_serial, "pool": _match.pool,
+		"claimed_stage": _online_claimed_stage, "commander_locked": _r1_commander_locked,
+		"drafted_through": _level, "started_round": _round, "desperation_count": 0,
+		"no_royalty_distribution": false, "commander_damage_penalty": 0,
+		"wins": 0, "streak": 0, "free_rerolls_expiring": 0, "deploy_locked": false,
 	}
+	for key in ONLINE_SEAT_KEYS:
+		if s.has(key):
+			fleet[key] = s[key]
+	return fleet.duplicate(true)
 
 
 func _online_apply_fleet_to_seat(seat_idx: int, fleet: Dictionary) -> void:
 	if seat_idx < 0 or seat_idx >= _seats.size():
 		return
 	var other: Dictionary = _seats[seat_idx]
+	other.amarr_royalty = int(fleet.get("amarr_royalty", 0))
+	other.no_royalty_distribution = bool(fleet.get("no_royalty_distribution", false))
+	other.commander_damage_penalty = int(fleet.get("commander_damage_penalty", 0))
+	other.coins = int(fleet.get("coins", 0))
+	other.energy = other.coins
+	other.desperation_count = int(fleet.get("desperation_count", 0))
+	other.erase("opponent_penalty")
 	other["units"] = _online_units_from(fleet.get("units", []))
 	other["supports"] = (fleet.get("supports", []) as Array).duplicate(true) if typeof(fleet.get("supports", [])) == TYPE_ARRAY else []
+	other["totems"] = (fleet.get("totems", []) as Array).duplicate(true) if typeof(fleet.get("totems", [])) == TYPE_ARRAY else []
 	other["tactics"] = (fleet.get("tactics", []) as Array).duplicate(true) if typeof(fleet.get("tactics", [])) == TYPE_ARRAY else []
 	other["pending_support_drafts"] = (fleet.get("pending_support_drafts", []) as Array).duplicate(true) if typeof(fleet.get("pending_support_drafts", [])) == TYPE_ARRAY else []
-	if typeof(fleet.get("kit", null)) == TYPE_DICTIONARY:
+	if fleet.get("kit") is Dictionary and CMDS_KITS.KITS.has(fleet.kit.get("id", "")):
 		other["kit"] = (fleet.get("kit", {}) as Dictionary).duplicate(true)
 	if typeof(fleet.get("commander", null)) == TYPE_DICTIONARY:
 		var other_cmd: Dictionary = (fleet.get("commander", {}) as Dictionary).duplicate(true)
-		other["commander"] = other_cmd
+		if not other_cmd.is_empty():
+			other["commander"] = other_cmd
 		var other_cid := str(other_cmd.get("id", ""))
 		if not other_cid.is_empty():
 			var roster := CMDS_KITS.playable_commanders()
@@ -3854,7 +4261,19 @@ func _online_apply_fleet_to_seat(seat_idx: int, fleet: Dictionary) -> void:
 					if seat_idx < commanders.size():
 						commanders[seat_idx] = roster[oi].duplicate(true)
 					break
-	other["level"] = int(fleet.get("level", 1))
+	other.kit.seat = seat_idx
+	for u_dir in other["units"]:
+		if u_dir is Dictionary and u_dir.get("directive") is Dictionary and (u_dir.directive as Dictionary).has("seat"):
+			u_dir.directive.seat = seat_idx
+	CMDS_KITS.bind_match(other.kit, _match)
+	if other.kit.id == CMDS_KITS.MOTHERHIVE:
+		var cards: Array = other.units.duplicate()
+		cards.append_array(fleet.get("hand", []))
+		for card in cards:
+			if MATCH_SYSTEMS.is_motherhive(card):
+				other.kit.hive = card
+				break
+	other["level"] = clampi(int(fleet.get("level", 1)), 1, BOARD_CAP.size())
 	other["round"] = int(fleet.get("round", _round))
 	other.erase("combat_prepared")
 	other.erase("combat_cards")
@@ -3862,12 +4281,32 @@ func _online_apply_fleet_to_seat(seat_idx: int, fleet: Dictionary) -> void:
 		_opponent_levels[seat_idx] = clampi(int(fleet.get("level", 1)), 1, BOARD_CAP.size())
 
 
-func _apply_online_lives(host_lives: Array) -> void:
-	var mapped: Array = ONLINE_MATCH.map_host_lives(host_lives, _online_my_slot)
-	for i in _life.size():
-		_life[i] = int(mapped[i]) if i < mapped.size() else 0
-		if i < _seats.size():
-			_seats[i].hp = _life[i]
+func _online_apply_seats(seats: Array) -> void:
+	var eliminated: Array[int] = []
+	var alive_seats: Array[Dictionary] = []
+	for slot in _seats.size():
+		var sd: Dictionary = seats[slot] if seats[slot] is Dictionary else {}
+		var li := ONLINE_MATCH.host_to_local(slot, _online_my_slot)
+		var s := _seats[li]
+		var was_alive := bool(s.get("alive", true))
+		var hp := int(sd.get("hp", 0))
+		var alive := bool(sd.get("alive", true)) and hp > 0
+		s.display_name = str(sd.get("display_id", ""))
+		s.server_phase = str(sd.get("phase", ""))
+		s.rank = sd.get("rank", null)
+		s.alive = alive
+		_life[li] = hp if alive else 0
+		s.hp = _life[li]
+		if alive:
+			s.eliminated = false
+			alive_seats.append(s)
+		elif _online_started_once and was_alive:
+			eliminated.append(li)
+		else:
+			s.eliminated = true
+	# The hook sets eliminated itself. Compute every survivor before firing any rewards.
+	for li in eliminated:
+		_match.on_seat_eliminated(_seats[li], alive_seats)
 	_hud.queue_redraw()
 	_field.queue_redraw()
 
@@ -3886,7 +4325,7 @@ func _online_grant_auction_income(next_no: int) -> void:
 
 
 func _online_send_wallet() -> void:
-	if _online_client == null:
+	if not _online_started_once or _online_client == null:
 		return
 	var climit := 0
 	var credit: Variant = _match._effects(_seats[0], "credit")
@@ -3947,9 +4386,12 @@ func _online_present_auction(au: Dictionary) -> void:
 	_auction_prize_ship = false
 	_auction_lot = {}
 	_online_auction_book = REMOTE_BOOK.new()
-	_online_auction_book.sync_view(au, Callable(self, "_online_hydrate_auction_lot"))
 	_online_auction_book.bid_requested.connect(_online_on_bid_requested)
 	_online_auction_book.settled.connect(_online_on_auction_settled)
+	_online_auction_book.sync_view(au, _online_hydrate_auction_lot)
+	if au.get("phase") == "DONE" or not _online_auction_book.receipts.is_empty() or not _online_auction_book.seats.has(_online_my_slot):
+		_online_auction_book = null
+		return
 	# 面板用整数肖像索引画头像：服务器席位号 → 本地席位肖像
 	var seats_d: Dictionary = _online_auction_book.seats
 	for slot_key in seats_d:
@@ -3958,6 +4400,8 @@ func _online_present_auction(au: Dictionary) -> void:
 		if li >= 0 and li < _seats.size() and typeof(seats_d[slot_key]) == TYPE_DICTIONARY:
 			(seats_d[slot_key] as Dictionary)["commander"] = int(_seats[li].get("commander_index", 0))
 	_desk = DESK.new()
+	if is_instance_valid(_fleet_hud) and bool(_fleet_hud.get("_detail_open")):
+		_fleet_hud._close_detail()
 	_settings_button.hide()
 	_desk.phase_clock = true
 	_canvas.add_child(_desk)
@@ -3985,12 +4429,13 @@ func _online_on_auction_settled() -> void:
 	if not _online_auction_book.receipts.has(_online_my_slot):
 		return
 	var r: Dictionary = _online_auction_book.receipts[_online_my_slot]
-	if _last_auction == _round and int(r.get("applied", 0)) == 1:
+	if _online_claimed_stage >= _online_auction_book.stage:
 		return
-	r["applied"] = 1
+	_online_claimed_stage = _online_auction_book.stage
+	_auction_income_for_round = _online_auction_book.round_no
 	var player := _sync_seat0_in()
 	player.round = _round
-	_energy = maxi(0, int(r.get("balance", _energy)))
+	_energy = int(r.get("balance", _energy))
 	_seats[0].coins = _energy
 	_seats[0].energy = _energy
 	_auction_stage = int(_online_auction_book.stage)
@@ -4007,8 +4452,8 @@ func _online_on_auction_settled() -> void:
 					"card_kind": "tactic", "category": "effect"})
 		else:
 			var sh: Dictionary = lot.get("ship", {})
-			lot_views.append({"id": str(sh.get("ship_key", sh.get("id", ""))), "name": str(sh.get("name", "")),
-					"tier": int(sh.get("tier", sh.get("cost", 1)))})
+			var key := str(sh.get("ship_key", sh.get("id", "")))
+			lot_views.append(_match._fresh(key) if _match._cards.has(key) else sh.duplicate(true))
 	player["auction_offers"] = lot_views
 	player["auction_stage"] = _auction_stage
 	player["auction_won"] = ""
@@ -4024,9 +4469,12 @@ func _online_on_auction_settled() -> void:
 				player["auction_won"] = str(ed2.get("id", ""))
 				player["auction_receipt"] = {"id": str(ed2.get("id", "")), "is_effect_card": true, "name": str(ed2.get("name", ""))}
 		else:
-			var card := _match._fresh(str((lot2.get("ship", {}) as Dictionary).get("ship_key", "")))
+			var key := str((lot2.get("ship", {}) as Dictionary).get("ship_key", ""))
+			var card := _match._fresh(key) if _match._cards.has(key) else {}
 			if not card.is_empty():
 				won = true
+				if not _match.take_from_pool(card.id):
+					card.extra_copies = 1
 				player.get_or_add("hand", []).append(card)
 				player["auction_won"] = str(card.id)
 				player["auction_receipt"] = card
@@ -4040,18 +4488,27 @@ func _online_on_auction_settled() -> void:
 	_refresh_all()
 
 
-func _online_on_auction_closed() -> void:
+func _online_clear_exchange() -> void:
+	_inspector.clear_preview()
+	_banner.dismiss()
+	if is_instance_valid(_desk):
+		_desk.hide()
+		_desk.queue_free()
 	_desk = null
 	_online_auction_book = null
-	if _match_ended:
+	_field.set_exchange(false)
+	_field.slide(true, Vector2.ZERO, 0., .54)
+	_deck.show()
+	_settings_button.show()
+	_hud.arrive()
+	_sync_rail()
+
+
+func _online_on_auction_closed() -> void:
+	_online_clear_exchange()
+	if _match_ended or _online_exiting:
 		return
-	var me: Dictionary = _online_state.get("me", {}) as Dictionary if typeof(_online_state.get("me", {})) == TYPE_DICTIONARY else {}
-	var nr := int(me.get("round", _round + 1))
-	if nr > _round:
-		# 复用单机 _resume() 的收尾：进入下一回合整备（不再重复发收入，_auction_income_for_round 已记）
-		_online_enter_round(nr)
-	else:
-		_settings_button.show()
-		_field.set_exchange(false)
-		_online_phase = "QUEUE"
-		_online_show_wait("匹配对手中…")
+	_online_phase = "QUEUE"
+	if _online_pending_state.is_empty():
+		_online_pending_state = _online_state
+	_online_replay_pending()

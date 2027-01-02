@@ -5,6 +5,8 @@
 依赖：build/version.json、build/_chunk_uploads.txt（publish_hotfix.sh 自动生成）、
 OUT_DIR 下的 PCK 文件、环境变量 DESIGN_PASS（SSH 密码，绝不写进仓库/日志）。
 
+SSH 主机密钥必须预先核对并加入 ~/.ssh/known_hosts 或 EVE_KNOWN_HOSTS 指定的文件。
+
 用法：
   python tools/upload_hotfix.py --dry-run
   python tools/upload_hotfix.py --out-dir "<你的导出目录>" --host "<服务器IP>"
@@ -35,15 +37,27 @@ def _local_export_dir():
         return ""
 
 
+def hash_stream(stream):
+    digest = hashlib.sha256()
+    size = 0
+    for block in iter(lambda: stream.read(1024 * 1024), b""):
+        digest.update(block)
+        size += len(block)
+    return digest.hexdigest(), size
+
+
 def sha256_file(path):
-    h = hashlib.sha256()
     with open(path, "rb") as f:
-        while True:
-            b = f.read(1 << 20)
-            if not b:
-                break
-            h.update(b)
-    return h.hexdigest()
+        return hash_stream(f)[0]
+
+
+def verify_public_pack(opener, pkg, sha, size):
+    url = "https://xshy.top/update/pck/" + urllib.parse.quote(pkg)
+    # 超时按 socket 无进展时间计算。600 MB 在 4 Mbps 下需二十多分钟。
+    with opener.open(url, timeout=300) as response:
+        actual_sha, actual_size = hash_stream(response)
+    if actual_sha != sha or actual_size != size:
+        raise RuntimeError("公网下载校验失败: " + pkg)
 
 
 def _pkg_from_spec(spec, key="pkg"):
@@ -84,6 +98,10 @@ def collect_uploads(manifest, out_dir, built_list, include_assets=False):
     seen = set()
     out = []
     for pkg, sha, size in uploads:
+        if not pkg or "/" in pkg or "\\" in pkg or not pkg.endswith(".pck") or ":" in pkg:
+            raise ValueError("无效的包名: " + pkg)
+        if not sha or size <= 0:
+            raise ValueError("清单缺少 SHA256 或大小: " + pkg)
         if pkg in seen:
             continue
         seen.add(pkg)
@@ -91,12 +109,11 @@ def collect_uploads(manifest, out_dir, built_list, include_assets=False):
         if not os.path.isfile(path):
             raise RuntimeError("本地缺少要上传的文件: " + path)
         real_size = os.path.getsize(path)
-        if size > 0 and real_size != size:
+        if real_size != size:
             raise RuntimeError("大小不一致: %s 本地=%d 清单=%d" % (pkg, real_size, size))
-        if sha:
-            real_sha = sha256_file(path)
-            if real_sha != sha.lower():
-                raise RuntimeError("sha256 不一致: %s 本地=%s 清单=%s" % (pkg, real_sha, sha))
+        real_sha = sha256_file(path)
+        if real_sha != sha.lower():
+            raise RuntimeError("sha256 不一致: %s 本地=%s 清单=%s" % (pkg, real_sha, sha))
         out.append((path, pkg, sha.lower(), size))
     return out
 
@@ -132,45 +149,50 @@ def main(argv=None):
         pw = os.environ.get("DESIGN_PASS", "")
         if not pw:
             raise RuntimeError("缺少环境变量 DESIGN_PASS")
-        cli = paramiko.SSHClient()
-        cli.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-        cli.connect(args.host, username=args.user, password=pw, allow_agent=False, look_for_keys=False, timeout=20)
-        ts = time.strftime("%Y%m%d-%H%M%S")
-        def run(cmd):
-            _in, o, e = cli.exec_command(cmd, timeout=120)
-            out = o.read().decode("utf-8", "replace").strip()
-            err = e.read().decode("utf-8", "replace").strip()
-            return o.channel.recv_exit_status(), out, err
-        sftp = cli.open_sftp()
-        for path, pkg, sha, size in uploads:
-            remote = args.remote_root + "/pck/" + pkg
-            tmp = remote + ".upload-" + ts
-            print("上传", pkg, "...")
-            sftp.put(path, tmp)
-            rc, out, err = run("sha256sum " + shlex.quote(tmp))
-            if rc != 0 or out.split()[0] != sha:
-                raise RuntimeError("服务器校验失败: %s %s %s" % (pkg, out, err))
-            rc, _, err = run("chmod 644 %s && mv -f %s %s" % (shlex.quote(tmp), shlex.quote(tmp), shlex.quote(remote)))
-            if rc != 0:
-                raise RuntimeError("服务器落盘失败: %s %s" % (pkg, err))
-        remote_man = args.remote_root + "/version.json"
-        tmp_man = remote_man + ".up-" + ts
-        sftp.put(args.manifest, tmp_man)
-        sftp.close()
-        run("cp -p %s %s.bak-%s 2>/dev/null || true" % (shlex.quote(remote_man), shlex.quote(remote_man), ts))
-        rc, _, err = run("chmod 644 %s && mv -f %s %s" % (shlex.quote(tmp_man), shlex.quote(tmp_man), shlex.quote(remote_man)))
-        if rc != 0:
-            raise RuntimeError("清单落盘失败: " + err)
-        cli.close()
-        # 公网校验：清单 + 每个上传文件的下载 sha/长度
         op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        pub = json.loads(op.open("https://xshy.top/update/version.json?n=" + ts, timeout=20).read().decode())
-        if int(pub.get("code", 0)) != int(manifest.get("code", -1)):
-            raise RuntimeError("公网清单 code 不一致: %s" % pub.get("code"))
-        for path, pkg, sha, size in uploads:
-            data = op.open("https://xshy.top/update/pck/" + urllib.parse.quote(pkg), timeout=120).read()
-            if hashlib.sha256(data).hexdigest() != sha or len(data) != os.path.getsize(path):
-                raise RuntimeError("公网下载校验失败: " + pkg)
+        ts = time.strftime("%Y%m%d-%H%M%S")
+        with paramiko.SSHClient() as cli:
+            cli.load_system_host_keys()
+            if os.environ.get("EVE_KNOWN_HOSTS"):
+                cli.load_host_keys(os.environ["EVE_KNOWN_HOSTS"])
+            cli.set_missing_host_key_policy(paramiko.RejectPolicy())
+            cli.connect(args.host, username=args.user, password=pw, allow_agent=False,
+                        look_for_keys=False, timeout=30, banner_timeout=30, auth_timeout=30)
+            cli.get_transport().set_keepalive(30)
+
+            def run(cmd):
+                _in, out, err = cli.exec_command(cmd, timeout=600)
+                data = out.read().decode("utf-8", "replace").strip()
+                error = err.read().decode("utf-8", "replace").strip()
+                if out.channel.recv_exit_status() != 0:
+                    raise RuntimeError("服务器操作失败: " + error)
+                return data
+
+            with cli.open_sftp() as sftp:
+                sftp.get_channel().settimeout(300)
+                for path, pkg, sha, size in uploads:
+                    remote = args.remote_root + "/pck/" + pkg
+                    tmp = remote + ".upload-" + ts
+                    print("上传", pkg, "...")
+                    sftp.put(path, tmp)
+                    quoted = shlex.quote(tmp)
+                    if run("sha256sum " + quoted).split()[:1] != [sha]:
+                        raise RuntimeError("服务器校验失败: " + pkg)
+                    run("chmod 644 %s && mv -f %s %s" % (quoted, quoted, shlex.quote(remote)))
+                    verify_public_pack(op, pkg, sha, size)
+
+                # 所有下载入口校验通过后才公开清单。
+                remote_man = args.remote_root + "/version.json"
+                tmp_man = remote_man + ".up-" + ts
+                sftp.put(args.manifest, tmp_man)
+                old, new = shlex.quote(remote_man), shlex.quote(tmp_man)
+                run("if [ -f %s ]; then cp -p %s %s.bak-%s; fi" % (old, old, old, ts))
+                run("chmod 644 %s && mv -f %s %s" % (new, new, old))
+
+        with op.open("https://xshy.top/update/version.json?n=" + ts, timeout=30) as response:
+            pub = json.load(response)
+        if pub != manifest:
+            raise RuntimeError("公网清单与本地清单不一致")
         print("公网校验通过：%s / code %s，%d 个文件 SHA256 与大小全部一致" % (
             pub.get("version"), pub.get("code"), len(uploads)))
         return 0

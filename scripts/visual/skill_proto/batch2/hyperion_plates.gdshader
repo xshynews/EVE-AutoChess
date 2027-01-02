@@ -32,7 +32,9 @@ void fragment() {
 	float phase = clock*4.2+COLOR.b*TAU;
 	float scan = exp(-abs(p.y+.35*p.x-1.38*sin(phase*.63))*7.);
 	float shimmer = COLOR.r*(.48+.52*sin(phase+p.y*2.1+p.x));
-	vec3 n = normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
+	vec3 fn = cross(dFdx(VERTEX),dFdy(VERTEX));
+	float fn_len2 = dot(fn,fn);
+	vec3 n = fn_len2 > 1e-10 ? fn * inversesqrt(fn_len2) : normalize(NORMAL);
 	n *= dot(n,VIEW) < 0. ? -1. : 1.;
 	float fresnel = pow(1.-clamp(dot(n,VIEW),0.,1.),2.);
 	vec3 refl = reflect(-VIEW,n);

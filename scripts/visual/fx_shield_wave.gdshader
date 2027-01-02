@@ -41,7 +41,8 @@ void fragment() {
 			break;
 		}
 		float d = distance(world_pos, impact_center[i]);
-		float ring = exp(-pow((d - impact_radius[i]) / ring_width, 2.0));
+		float ring_d = (d - impact_radius[i]) / max(ring_width, 1e-4);
+		float ring = exp(-ring_d * ring_d);
 		float core = exp(-d / core_radius);
 		wave += (ring + core) * impact_amp[i];
 	}

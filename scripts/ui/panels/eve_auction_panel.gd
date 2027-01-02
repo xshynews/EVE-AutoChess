@@ -177,6 +177,8 @@ func open(model: BOOK, player: int, music: EveAudio, inspector: INSPECTOR) -> vo
 	size = BASE
 	book.bid_accepted.connect(_accepted)
 	book.settled.connect(_settle)
+	if book.has_signal("state_synced"):
+		book.connect("state_synced", _sync)
 	_score.play_music("draft")
 	EveUiAudio.play("auction.open")
 	modulate.a = 1.0
@@ -393,7 +395,7 @@ func _process(delta: float) -> void:
 			var won := book.holding(me)
 			if won >= 0:
 				_info[won].queue_redraw()
-		if _gavel < .66 and _gavel + delta >= .66 and book.receipts[me].dividend > 0:
+		if _gavel < .66 and _gavel + delta >= .66 and book.receipts.has(me) and book.receipts[me].dividend > 0:
 			EveUiAudio.play("auction.dividend")
 		_gavel += delta
 		var receipt_on := _ease_out(clampf((_gavel - 0.03) / 0.22, 0.0, 1.0))
@@ -439,41 +441,46 @@ func _process(delta: float) -> void:
 	pass_btn.modulate.a = pass_u
 	pass_btn.position.y = PASS_RECT.position.y + (1.0 - pass_u) * 8.0
 	_sync_exit_buttons(done)
+	if done and not _closing and not resume.disabled and _gavel >= 5.0 \
+			and book.has_method("is_remote_mode") and bool(book.call("is_remote_mode")):
+		_close()
 
-	if _passing and book.remaining > 0.0:
+	var was_running := book.remaining > 0.0
+	if _passing and was_running:
 		var steps := 0
 		while book.remaining > 0.0 and steps < 28:
 			book.tick(0.25)
 			steps += 1
-	elif auto_tick and book.remaining > 0.0:
+	elif auto_tick and was_running:
 		var before := ceili(book.remaining)
 		book.tick(delta)
 		var after := ceili(book.remaining)
 		if after > 0 and after <= 3 and after < before and _extended <= 0.:
 			EveUiAudio.play("round.urgent")
+	if was_running and book.remaining <= 0.0:
+		for i in bids.size():
+			_sync_bid(i)
 	queue_redraw()
 
 
 func _accepted(i: int, id: int, previous: int, extension: float) -> void:
+	var lot := book.lots[i]
+	var head: Dictionary = {} if _history[i].is_empty() else _history[i][0]
+	# Confirmation of a bid already shown optimistically needs no second animation.
+	if not head.is_empty() and head.id == id and head.price == lot.price:
+		return
+	# The optimistic holder may never have appeared in a server snapshot.
+	var outbid: bool = id != me and (previous == me or head.get("id") == me)
 	_bid_age[i] = 0.0
 	_bid_elapsed[i] = 0.0
 	_div_surge = 1.0
 	_div_surge_col = BRASS if id == me else ACCENT
-	var seat: Dictionary = book.seats.get(id, {})
-	var lot := book.lots[i]
-	_history[i].push_front({
-		"id": id,
-		"commander": seat.get("commander", id),
-		"price": lot.price,
-	})
-	if _history[i].size() > 6:
-		_history[i].resize(6)
 	if extension > 0.0:
 		_extended = 1.6
-		if not _passing and previous != me and id != me:
+		if not _passing and not outbid and id != me:
 			EveUiAudio.play("auction.extend")
-	if previous == me:
-		_released = lot.previous_price
+	if outbid:
+		_released = head.price if head.get("id") == me else lot.previous_price
 		_fund_age = 0.0
 		_rejected = -1
 		_outbid = i
@@ -497,6 +504,8 @@ func _accepted(i: int, id: int, previous: int, extension: float) -> void:
 
 
 func _settle() -> void:
+	if not book.receipts.has(me):
+		return
 	_passing = false
 	_gavel = 0.0
 	_rejected = -1
@@ -586,7 +595,7 @@ func _check_lock(event: InputEvent, i: int, area: Control) -> void:
 func _reject(i: int) -> void:
 	_rejected = i
 	_reject_age = 0.0
-	EveUiAudio.play("shop.insufficient" if book.holding(me) < 0 and book.bid_limit(me) <= book.lots[i].price else "ui.reject")
+	EveUiAudio.play("shop.insufficient" if book.seats.has(me) and book.holding(me) < 0 and book.bid_limit(me) <= book.lots[i].price else "ui.reject")
 
 
 func _sync_exit_buttons(done: bool) -> void:
@@ -595,7 +604,7 @@ func _sync_exit_buttons(done: bool) -> void:
 
 
 func _sync() -> void:
-	_estimate = book.dividends()[me]
+	_estimate = int(book.dividends().get(me, 0))
 	var done := not book.receipts.is_empty()
 	if _count:
 		_count.kill()
@@ -605,7 +614,7 @@ func _sync() -> void:
 	_count.tween_property(self, "_return_display", float(_estimate), 0.24)
 
 	var held := book.holding(me)
-	var available := not done and held < 0
+	var available := book.seats.has(me) and not done and held < 0
 	_locked = not available
 	var remote_book := book.has_method("is_remote_mode") and bool(book.call("is_remote_mode"))
 	pass_btn.visible = (not done) and not remote_book
@@ -619,22 +628,28 @@ func _sync() -> void:
 		var seat: Dictionary = book.seats.get(leader, {})
 		var holder: String = seat.get("name", "")
 
-		if leader >= 0 and _history[i].is_empty():
-			_history[i].append({
-				"id": leader,
-				"commander": seat.get("commander", leader),
-				"price": price,
-			})
-			if lot.previous_leader >= 0:
+		var history: Array = _history[i]
+		if leader < 0:
+			history.clear()
+		elif history.is_empty() or history[0].id != leader or history[0].price != price:
+			# Drop rejected bids and same-price replacements. Keep older confirmed bids.
+			while not history.is_empty() and history[0].price >= price:
+				history.pop_front()
+			if lot.previous_leader >= 0 and lot.previous_price < price:
+				while not history.is_empty() and history[0].price >= lot.previous_price:
+					history.pop_front()
 				var prev_seat: Dictionary = book.seats.get(lot.previous_leader, {})
-				_history[i].append({
+				history.push_front({
 					"id": lot.previous_leader,
 					"commander": prev_seat.get("commander", lot.previous_leader),
 					"price": lot.previous_price,
 				})
+			history.push_front({"id": leader, "commander": seat.get("commander", leader), "price": price})
+			if history.size() > 6:
+				history.resize(6)
 
 		strips[i] = {"id": leader, "name": holder, "commander": seat.get("commander", leader), "price": price}
-		if lot.previous_leader >= 0:
+		if lot.previous_leader >= 0 and book.seats.has(lot.previous_leader):
 			var rival: Dictionary = book.seats[lot.previous_leader]
 			strips[i].rival = {
 				"id": rival.id,
@@ -651,8 +666,8 @@ func _sync() -> void:
 func _sync_bid(i: int) -> void:
 	var btn := bids[i]
 	var next_price: int = book.lots[i].price + 1
-	var affordable := next_price <= book.bid_limit(me)
-	btn.disabled = _info[i].mouse_filter == MOUSE_FILTER_IGNORE or _locked or not affordable
+	var affordable := book.seats.has(me) and next_price <= book.bid_limit(me)
+	btn.disabled = book.remaining <= 0.0 or _info[i].mouse_filter == MOUSE_FILTER_IGNORE or _locked or not affordable
 	btn.accessibility_name = status(i) if _locked else (
 			"加价至 %d" % next_price if affordable else "能量不足")
 	btn.queue_redraw()
@@ -729,6 +744,8 @@ func _draw_header(done: bool, held: int) -> void:
 	_etch(self, l_rect.end.x - 42, seat_y, 28, str(book.seats.size()), 13, Color(ICE_WHITE, enter_u), RIGHT)
 
 	var state_y := l_rect.position.y + 60.0
+	if not book.seats.has(me):
+		return
 	var seat: Dictionary = book.seats[me]
 	_draw_mini_avatar(Rect2(l_rect.position.x + 14, state_y - 19, 38, 38),
 			int(seat.get("commander", me)), lw_ink, enter_u)
@@ -793,7 +810,7 @@ func _draw_header(done: bool, held: int) -> void:
 	var wallet_val: int = book.seats[me].coin
 	if held >= 0:
 		wallet_val -= int(book.lots[held].price)
-	if done:
+	if done and book.receipts.has(me):
 		var receipt: Dictionary = book.receipts[me]
 		var credit := _payout(receipt.dividend)
 		wallet_val = receipt.balance - receipt.dividend + roundi(credit)
@@ -1219,7 +1236,7 @@ func _draw_footer(done: bool, held: int) -> void:
 	SC_ICONS.draw_t2(self, _icon_box(cur_rect.end.x - 98, bot_y), &"energy", Color(BRASS, enter_u))
 	_etch(self, cur_rect.end.x - 80, bot_y, 60, "+%02d" % _q_ret, 16, Color(BRASS, enter_u), RIGHT)
 
-	if done:
+	if done and book.receipts.has(me):
 		var receipt: Dictionary = book.receipts[me]
 		var rec_u := _ease_out(clampf(_gavel / 0.24, 0.0, 1.0)) * enter_u
 		if rec_u > 0.01:

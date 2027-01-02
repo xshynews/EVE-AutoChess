@@ -78,7 +78,7 @@ var _role_chips: Array[Button] = []
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 	resized.connect(_layout)
@@ -87,7 +87,7 @@ func _ready() -> void:
 ## 打开图鉴（懒建）。
 func open() -> void:
 	if not visible:
-		EveUiAudio.play("window.detail")
+		get_node("/root/EveUiAudio").play("window.detail")
 	_sync_size()
 	if not _built:
 		_build()
@@ -95,12 +95,6 @@ func open() -> void:
 	visible = true
 	move_to_front()
 	_rebuild_grid()
-	if _sel == "" or not _cards.has(_sel):
-		var all := SHIP_DB.all_ships()
-		if not all.is_empty():
-			_select(String(all[0]["ship_key"]))
-	else:
-		_select(_sel)
 
 
 ## 铺满视口。
@@ -125,7 +119,7 @@ func _process(_dt: float) -> void:
 
 func close() -> void:
 	if visible:
-		EveUiAudio.play("window.close")
+		get_node("/root/EveUiAudio").play("window.close")
 	visible = false
 
 
@@ -154,15 +148,15 @@ func set_filter(fac: int, cost: int, role: StringName = &"") -> void:
 
 
 ## Esc 关闭；不拦其它键（菜单的键盘导航照常）。
-func _unhandled_key_input(e: InputEvent) -> void:
-	if not visible:
+func _input(e: InputEvent) -> void:
+	if not is_visible_in_tree() or get_node_or_null("SkillPreview") != null:
 		return
 	var k := e as InputEventKey
 	if k == null or not k.pressed or k.echo:
 		return
 	if k.keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
 		close()
-		accept_event()
 
 
 # ────────────────────────────────────────────── 构建
@@ -191,11 +185,9 @@ func _build() -> void:
 	var title := _label(T.t("CODEX_TITLE", "舰船图鉴"), 24, C_TEXT_HI)
 	head.add_child(title)
 	_count_lbl = _label("", 13, C_GOLD)
+	_count_lbl.clip_text = true
+	_count_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(_count_lbl)
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	head.add_child(sp)
 	var close_btn := _btn(T.t("CODEX_CLOSE", "关闭"), close, 92)
 	head.add_child(close_btn)
 
@@ -252,7 +244,7 @@ func _build() -> void:
 	col.add_child(_hair())
 
 	# ── 主体：左网格 + 右详情 ──
-	var body := HBoxContainer.new()
+	var body := BoxContainer.new()
 	body.add_theme_constant_override("separation", 12)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(body)
@@ -260,25 +252,32 @@ func _build() -> void:
 	_grid_scroll = ScrollContainer.new()
 	_grid_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_grid_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_grid_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_grid_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	body.add_child(_grid_scroll)
 	EveWindow.widen_scrollbar(_grid_scroll)
 
 	_grid = GridContainer.new()
-	_grid.columns = 6
+	_grid.columns = 1
 	_grid.add_theme_constant_override("h_separation", 8)
 	_grid.add_theme_constant_override("v_separation", 8)
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_grid_scroll.add_child(_grid)
+	_grid_scroll.resized.connect(_fit_grid_columns)
+	_sync_chips()
 
 	var detail_wrap := PanelContainer.new()
 	detail_wrap.custom_minimum_size = Vector2(392, 0)
 	detail_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	detail_wrap.add_theme_stylebox_override("panel", _strip_box())
 	body.add_child(detail_wrap)
+	detail_wrap.size_flags_horizontal = Control.SIZE_FILL
+	var adapt := func() -> void:
+		body.vertical = body.size.x < 660.0
+		detail_wrap.custom_minimum_size.x = 0.0 if body.vertical else 392.0
+	body.resized.connect(adapt)
 
 	var dscroll := ScrollContainer.new()
-	dscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	dscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	detail_wrap.add_child(dscroll)
 	# ★ 2026-10-31（用户：「文本框也拉不动」）：右栏舰船详情是全工程唯一的长文本区，
 	#   8px 滚动条压不住 ⇒ 加宽（见 `EveWindow.widen_scrollbar`）。
@@ -298,14 +297,17 @@ func _layout() -> void:
 	var h := minf(size.y * 0.90, 940.0)
 	_frame.position = ((size - Vector2(w, h)) * 0.5).floor()
 	_frame.size = Vector2(w, h)
-	if _grid != null:
-		# ★ 2026-10-28 用户：「可以稀疏点」。
-		#   6 列 → 5 列（单卡 172 → 208 宽）。列数不是随手调的：
-		#   窄窗口下必须同步降档（5→3），否则卡片会被挤到比立绘还窄。
-		_grid.columns = 5 if w >= 1180.0 else 3
+	_fit_grid_columns()
 
 
-# ────────────────────────────────────────────── 网格 / 详情
+func _fit_grid_columns() -> void:
+	if _grid == null:
+		return
+	# 以分给网格的宽度为准，预留滚动条，避免滚动条出现后列数来回跳动。
+	var available := _grid_scroll.size.x - _grid_scroll.get_v_scroll_bar().get_combined_minimum_size().x
+	var gap := _grid.get_theme_constant("h_separation")
+	_grid.columns = clampi(floori((available + gap) / (208.0 + gap)), 1, 5)
+
 
 func _rebuild_grid() -> void:
 	if _grid == null:
@@ -338,10 +340,13 @@ func _rebuild_grid() -> void:
 	# ★ 2026-10-28：当前选中项被筛选筛掉时，自动改选结果里的第一艘。
 	#   ⛔ 不修的话右边详情还挂着上一族的船（"点艾玛，详情写小鹰级"），
 	#     看起来像筛选没生效。
-	if not _cards.is_empty() and not _cards.has(_sel):
+	if _cards.is_empty():
+		_sel = ""
+		_render_detail({})
+	elif not _cards.has(_sel):
 		var keys := _cards.keys()
 		_select(String(keys[0]))
-	elif _sel != "" and _cards.has(_sel):
+	else:
 		_apply_card_style(_sel, true)
 
 
@@ -359,7 +364,7 @@ func _make_card(s: Dictionary) -> PanelContainer:
 			_select(key))
 	p.gui_input.connect(func(ev: InputEvent):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			EveUiAudio.play("fleet.select"))
+			get_node("/root/EveUiAudio").play("fleet.select"))
 
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
@@ -526,6 +531,8 @@ func _render_detail(s: Dictionary) -> HBoxContainer:
 
 
 func _open_preview(key: String) -> void:
+	if get_node_or_null("SkillPreview") != null:
+		return
 	var overlay = load("res://scripts/ui/eve_skill_preview_overlay.gd").new()
 	overlay.name = "SkillPreview"
 	add_child(overlay)
@@ -534,16 +541,17 @@ func _open_preview(key: String) -> void:
 
 # ────────────────────────────────────────────── 小控件
 
-func _row(title: String) -> HBoxContainer:
-	var r := HBoxContainer.new()
-	r.add_theme_constant_override("separation", 6)
+func _row(title: String) -> HFlowContainer:
+	var r := HFlowContainer.new()
+	r.add_theme_constant_override("h_separation", 6)
+	r.add_theme_constant_override("v_separation", 4)
 	var lb := _label(title, 13, C_DIM)
 	lb.custom_minimum_size = Vector2(44, 0)
 	r.add_child(lb)
 	return r
 
 
-func _chip_row(row: HBoxContainer, names: Array, cb: Callable, w: int = 78) -> Array[Button]:
+func _chip_row(row: HFlowContainer, names: Array, cb: Callable, w: int = 78) -> Array[Button]:
 	var out: Array[Button] = []
 	for i in names.size():
 		var b := Button.new()
@@ -591,7 +599,7 @@ func _sync_chips() -> void:
 				(_fac == -1 and i == 0) or (_fac == _faction_of_chip(i))
 	for i in _cost_chips.size():
 		_cost_chips[i].button_pressed = \
-				(_cost == -1 and i == 0) or (_cost == COSTS[i - 1])
+				(_cost == -1 if i == 0 else _cost == COSTS[i - 1])
 	for i in _role_chips.size():
 		var on := false
 		if i == 0:

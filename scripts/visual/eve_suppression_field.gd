@@ -55,6 +55,9 @@ func configure_receiver(target: Node3D, seed_value: float) -> void:
 
 
 func place_receiver(target: Node3D, source: Node3D, clock: float, gain: float) -> void:
+	if not is_inside_tree() or not is_instance_valid(target) or not target.is_inside_tree() \
+			or not is_instance_valid(source) or not source.is_inside_tree():
+		return
 	var center: Vector3 = target.fx_center_world()
 	var span: float = maxf(float(target.fx_hull_span()), 0.1)
 	var camera := get_viewport().get_camera_3d()
@@ -66,7 +69,11 @@ func place_receiver(target: Node3D, source: Node3D, clock: float, gain: float) -
 	var inverse := global_transform.affine_inverse()
 	for entry in _returns:
 		var original: MeshInstance3D = entry.original.get_ref()
-		if not is_instance_valid(original): continue
+		if not is_instance_valid(entry.copy) or not entry.copy.is_inside_tree(): continue
+		if not is_instance_valid(original) or not original.is_inside_tree() or original.mesh == null:
+			entry.copy.hide()
+			continue
+		entry.copy.show()
 		var layer: int = entry.layer
 		var phase := fposmod(clock * 0.23 + _seed + float(layer) * 0.47, 1.0)
 		var envelope := pow(sin(phase * PI), 1.4)
@@ -85,6 +92,7 @@ func place_receiver(target: Node3D, source: Node3D, clock: float, gain: float) -
 	var radius_y: float = maxf(float(target.fx_transverse_extent(up)), span * 0.11) + span * 0.055 * gain
 	for i in range(_lenses.size()):
 		var lens := _lenses[i]
+		if not is_instance_valid(lens) or not lens.is_inside_tree(): continue
 		var bias := 0.98 + sin(clock * 0.74 + _seed * TAU + float(i) * 1.9) * 0.035
 		var turn := sin(clock * 0.31 + float(i) * 2.1) * 0.045
 		lens.global_transform = Transform3D(camera_basis * Basis(Vector3.BACK, turn) *

@@ -43,6 +43,7 @@ var _overlay: EveIntroOverlay
 var _t := 0.0
 var _paused := false
 var _line_idx := -2                  ## −2 = 还没评估过；−1 = 无当前句（片头）
+var _line_revealed := false
 var _video2_started := false
 var _cinematic := false              ## 末段视频期间：整层让位，只留「跳过对话」
 var _prompted := false
@@ -139,8 +140,12 @@ func _update_video() -> void:
 	if not _video2_started:
 		_video2_started = true
 		_video2.visible = true
+		_video2.paused = _paused
 		_video2.play()
 		print("[开场] 信标视频开始（t=%.2f，时长 %.2fs）" % [_t, SCRIPT.VIDEO2_LEN])
+	# PROMPT_AT 晚于视频实际结尾，需在播放器清空画面之前停住。
+	if _t >= SCRIPT.VIDEO2_IN + SCRIPT.VIDEO2_LEN - 0.05:
+		_video2.paused = true
 	_video2.modulate.a = clampf((_t - SCRIPT.VIDEO2_IN) / FADE_3D, 0.0, 1.0)
 
 
@@ -162,8 +167,9 @@ func _sync_line(force: bool) -> void:
 		idx = _lines.size() - 1
 	if idx != _line_idx or force:
 		_line_idx = idx
+		_line_revealed = false
 		_overlay.show_line(idx)
-	if idx >= 0:
+	if idx >= 0 and not _line_revealed:
 		var L2: Dictionary = _lines[idx]
 		_overlay.set_reveal(int(maxf(0.0, _t - float(L2["t0"])) * float(L2["cps"])))
 
@@ -248,6 +254,7 @@ func _on_pause(on: bool) -> void:
 
 
 func _on_line_skipped() -> void:
+	_line_revealed = true
 	_overlay.reveal_all()
 
 
@@ -268,6 +275,8 @@ func _on_skip_talk() -> void:
 	if _prompted:
 		_finish("进入边境")            # 末段时这个按钮已经写的是「▶ 进入边境」
 		return
+	if _paused:
+		_on_pause(false)
 	if _t >= SCRIPT.SKIP_TO:
 		print("[开场] 跳过对话（已在末段尾）→ 任务提示")
 		seek(SCRIPT.PROMPT_AT)
@@ -281,7 +290,7 @@ func _on_next() -> void:
 	if _done or _paused or _prompted:
 		return
 	if not _overlay.revealed_all():
-		_overlay.reveal_all()
+		_on_line_skipped()
 		return
 	var idx := _overlay.current_index()
 	if idx < 0 or idx >= _lines.size() - 1:
@@ -353,6 +362,7 @@ func seek(t: float) -> void:
 			_video2.paused = false
 			_video2.play()
 			_video2.stream_position = clampf(t2, 0.0, SCRIPT.VIDEO2_LEN - 0.05)
+			_video2.paused = _paused or t2 >= SCRIPT.VIDEO2_LEN - 0.05
 
 	# 末段形态：视频期间整层让位（只留「跳过对话」），出提示时恢复
 	_prompted = t >= SCRIPT.PROMPT_AT

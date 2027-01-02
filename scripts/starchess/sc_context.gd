@@ -46,6 +46,7 @@ static var online_room_code := ""
 static var online_room_mode := "casual"
 static var online_ai_fill := true
 static var online_members: Array = []
+static var online_human_count := 0
 static var online_user_id := ""
 static var online_rank_label := ""
 
@@ -248,7 +249,9 @@ class Transit extends CanvasLayer:
 
 static func transition(source: Control, path: String, duration := .32) -> void:
 	source.get_viewport().gui_release_focus()
+	source.get_tree().paused = false
 	var transit := Transit.new()
+	transit.process_mode = Node.PROCESS_MODE_ALWAYS
 	source.get_tree().root.add_child(transit)
 	await transit.cross(source, path, duration)
 
@@ -410,14 +413,17 @@ static func record_result(battle: Node) -> void:
 	var ledger: Dictionary = battle.get_meta("match_totals", {
 			"round": 0, "wins": 0, "damage": 0., "ships": {}})
 	var round_no: int = battle.get("_round")
-	if ledger.round >= round_no:
+	if int(ledger.get("round", 0)) >= round_no:
 		return
-	ledger.round = round_no
-	ledger.wins += int(sim.winner_team == 0)
+	ledger["round"] = round_no
+	ledger["wins"] = int(ledger.get("wins", 0)) + int(sim.winner_team == 0)
+	var total_dmg: float = float(ledger.get("damage", 0.))
+	var ships_map: Dictionary = ledger.get_or_add("ships", {})
 	for row in battle.get("damage").values():
 		var id := String(row.key)
-		ledger.damage += row.total
-		ledger.ships[id] = ledger.ships.get(id, 0.) + row.total
+		total_dmg += float(row.total)
+		ships_map[id] = float(ships_map.get(id, 0.)) + float(row.total)
+	ledger["damage"] = total_dmg
 	battle.set_meta("match_totals", ledger)
 
 
@@ -434,5 +440,6 @@ static func reset() -> void:
 	online_room_mode = "casual"
 	online_ai_fill = true
 	online_members = []
+	online_human_count = 0
 	online_user_id = ""
 	online_rank_label = ""

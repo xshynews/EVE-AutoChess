@@ -3,6 +3,7 @@ extends RefCounted
 ## Compiled support protocols. IDs are authoritative, including the two 强者恒强.
 ## Immutable descriptors are copied per pick. Counters live on that copy, never
 ## in the catalog, on the shared RNG, or in a reference to a combat simulator.
+const SUPPORT_CAP := 5
 const Table := preload("res://scripts/data/sc_support_table.gd")
 const Catalog := preload("res://scripts/starchess/sc_match_catalog.gd")
 const Adapter := preload("res://scripts/starchess/sc_ship_adapter.gd")
@@ -526,7 +527,7 @@ func _run(event: String, ctx: Dictionary) -> void:
 		"pick":
 			var card := definition(ctx.card_id)
 			var owned: Array = s.get_or_add("supports",[])
-			ctx.ok = not card.is_empty() and owned.size()<5 and not owned.any(func(c): return c.id==ctx.card_id)
+			ctx.ok = not card.is_empty() and owned.size() < SUPPORT_CAP and not owned.any(func(c): return c.id==ctx.card_id)
 			if not ctx.ok: return
 			for u in sys._board(s):
 				u.get_or_add("_support_level",u.get("level",1))
@@ -553,7 +554,11 @@ func _run(event: String, ctx: Dictionary) -> void:
 		"deploy":
 			if bool(ctx.u.get("_entry_settled",false)): return
 			_deploy(ctx.u)
-		"buy": _buy(ctx.u.id)
+		"buy":
+			var slot := int(ctx.get("slot", -1))
+			var discounts: Array = s.get("shop_discounts", [])
+			if slot >= 0 and slot < discounts.size(): discounts[slot] = 0
+			_buy(ctx.u.id)
 		"refresh": _refresh(ctx.get("offers",s.get("offers",[])),ctx.automatic)
 		"sell":
 			if not ctx.from_hand:
@@ -561,8 +566,8 @@ func _run(event: String, ctx: Dictionary) -> void:
 					if e.has("royalty"): Keywords.add_amarr_royalty(s,int(ctx.u.get("level",1)))
 					else:
 						for a in sys._sample(sys._board(s),e.random_count,rng): sys._gain_level(s,a,e.level,rng)
-		"level": _level(ctx.u,ctx.amount)
-		"milestone": _milestone(ctx.levels)
+		"level": _level(ctx.u,ctx.amount,bool(ctx.get("combat_only",false)))
+		"milestone": _milestone(ctx.levels,bool(ctx.get("combat_only",false)))
 		"keyword":
 			# Native keyword publications include a unit index and may be explicit
 			# repeats on an already deployed unit. A redeploy is not a publication.
@@ -618,7 +623,7 @@ func _run(event: String, ctx: Dictionary) -> void:
 			s._support_prepare_round = s.round
 			ctx.units = ctx.get("fleet",sys._board(s))
 			for c in s.get("supports",[]): _custom(event,c.effect,ctx)
-			ctx.cards = _prepare(ctx.units)
+			ctx.cards = _prepare(ctx.units,ctx)
 			s.combat_cards = ctx.cards
 			for c in s.get("supports",[]): _custom("cards",c.effect,ctx)
 			return
@@ -704,7 +709,7 @@ func _acquire(card: Dictionary) -> void:
 	e.acquired_round = s.get("round",1)
 	if e.has("initial_hp"): sys._heal(s,e.initial_hp)
 	if e.has("initial_coins"): sys._count(s,"coins",e.initial_coins)
-	if e.has("initial_royalty"): sys._count(s,"amarr_royalty",e.initial_royalty)
+	if e.has("initial_royalty"): Keywords.add_amarr_royalty(s, e.initial_royalty)
 	if e.has("initial_base_equip"): sys.grant_base_equipment(s,rng)
 	if e.has("initial_vouchers"): sys._vouchers(s,e.initial_vouchers,e.tiers)
 	if e.has("initial_ship") and sys._give_copy(s,e.initial_ship):
@@ -750,7 +755,7 @@ func _round(ctx: Dictionary) -> void:
 		if e.has("free_rerolls"):
 			s.free_rerolls += e.free_rerolls
 			if e.get("expires", false): s.free_rerolls_expiring = int(s.get("free_rerolls_expiring", 0)) + int(e.free_rerolls)
-		if e.has("royalty_per_commander_level"): sys._count(s,"amarr_royalty",s.level*e.royalty_per_commander_level)
+		if e.has("royalty_per_commander_level"): Keywords.add_amarr_royalty(s, s.level*e.royalty_per_commander_level)
 		if e.has("xp"):
 			if s.level >= 6: sys._count(s,"coins",e.coins_if_max)
 			else: sys._count(s,"xp",e.xp)
@@ -771,7 +776,7 @@ func _round(ctx: Dictionary) -> void:
 		sys._strategy(s,rng,s.get("last_win",false) if e.has("win_upgrade") else s.level >= e.upgrade_at)
 	for e in sys._effects(s,"random_tier"): e.tier = rng.randi_range(1,5)
 	for e in sys._effects(s,"refit"):
-		for a in sys._sample(units.filter(func(u): return not u.get("tech_upgraded",false) and not u.get("summon",false)),1,rng): sys._progress(s,a)
+		for a in sys._sample(units.filter(func(u): return not u.get("tech_upgraded",false) and not u.get("summon",false) and int(u.get("tech_progress",0)) < 3),1,rng): sys._progress(s,a)
 	for e in sys._effects(s,"steal_royalty"): sys._steal_token(s,e.amount)
 	for e in sys._effects(s,"royalty_exchange"):
 		if s.amarr_royalty >= e.cost:
@@ -818,7 +823,9 @@ func _refresh(offers: Array, automatic: bool) -> void:
 	if not offers.is_empty():
 		if automatic and sys._has(s,"auto_refresh"):
 			var higher := mini(5, s.level+1)
-			var candidate: Dictionary = sys._draw(sys._by_tier[higher],rng,sys._flow(s),true)
+			var taken := offers.slice(1).map(func(offer): return offer.get("id",""))
+			var options: Array = sys._by_tier[higher].filter(func(card): return card.id not in taken)
+			var candidate: Dictionary = sys._draw(options,rng,sys._flow(s),false)
 			if not candidate.is_empty(): offers[0] = candidate
 		for e in sys._effects(s,"shop_discount"):
 			discounts[rng.randi_range(0,offers.size()-1)] -= e.amount
@@ -833,22 +840,34 @@ func _buy(id: String) -> void:
 		if recent.size() == e.every:
 			sys._count(s,"coins",e.coins)
 			var sum := 0
-			for key in recent: sum += sys._cards[key].tier
+			var available := []
+			for key in recent:
+				if sys._cards.has(key):
+					sum += int(sys._cards[key].tier)
+					if sys.pool.get(key, 0) > 0: available.append(key)
+				else:
+					var effect: Dictionary = sys.EFFECT_TABLE.find(key)
+					sum += int(effect.get("tier", 0))
+					if effect.get("implemented", false): available.append(key)
 			if sum == e.sum:
-				var stocked: Array = recent.filter(func(key): return sys.pool.get(key,0)>0)
-				for key in sys._sample(stocked,1,rng): sys._give_ship(s,key)
+				for key in sys._sample(available, 1, rng):
+					if sys._cards.has(key):
+						sys._give_ship(s, key)
+					else:
+						sys.EFFECT_CARDS.grant_to(sys, s, key, rng)
 			recent.clear()
 
 
-func _level(u: Dictionary, amount: int) -> void:
+func _level(u: Dictionary, amount: int, combat_only := false) -> void:
 	var previous: int = u.level-amount
 	amount += maxi(0,previous-int(u.get("_support_level",previous)))
 	u._support_level = u.level
 	if sys._faction(u) == "艾玛":
 		for e in sys._effects(s,"faction_level"):
 			var n: int = sys._count(e,"progress",amount)
-			sys._count(s,"amarr_royalty",floori(float(n)/e.every)*e.royalty)
+			if n >= e.every: Keywords.add_amarr_royalty(s, floori(float(n)/e.every)*e.royalty)
 			e.progress = n % e.every
+	if combat_only: return
 	for e in sys._effects(s,"ship_level"):
 		if e.has("same_faction") and u.level >= e.threshold and not u.has("maturity_paid"):
 			if u.has("maturity_pending"):
@@ -861,17 +880,29 @@ func _level(u: Dictionary, amount: int) -> void:
 				u.maturity_pending = claim
 
 
-func _milestone(levels: int) -> void:
+func _milestone(levels: int, combat_only := false) -> void:
 	for u in sys._board(s):
 		var current := int(u.get("level",1))
 		var previous := int(u.get("_support_level",current))
-		if current > previous: _level(u,current-previous)
+		if current > previous: _level(u,current-previous,combat_only)
 		u._support_level = current
 		if current >= 20 and not u.has("coil"):
 			for e in sys._effects(s,"ship_level"):
 				if e.has("perm_cap_delta"):
 					u.coil = true
 					sys._count(u,"perm_cap_delta",e.perm_cap_delta)
+		if not combat_only:
+			for e in sys._effects(s,"ship_level"):
+				if e.has("same_faction") and current >= e.threshold and not u.has("maturity_paid"):
+					if u.has("maturity_pending"):
+						_retry_ship_awards()
+						continue
+					var claim: int = sys._count(e,"maturity_claims")
+					if _award_ships({"faction":sys._faction(u)},e.same_faction,claim):
+						u.maturity_paid = true
+					else:
+						u.maturity_pending = claim
+	if combat_only: return
 	for e in sys._effects(s,"prep_total_level"):
 		if s.get("combat_prepared",false) or s.get("settled_round",-1)==s.round: continue
 		e.levels = levels
@@ -885,6 +916,9 @@ func _milestone(levels: int) -> void:
 
 
 func _deploy(u: Dictionary) -> void:
+	# Keep the original baseline through a promotion that returns the card to hand.
+	if not u.has("_support_level"):
+		u._support_level = int(u.get("level",1))
 	u._deployed = true
 	if (u.get("t2",false) or u.get("tech_upgraded",false)) and sys._has(s,"play_t2"):
 		u.follow_through = true
@@ -918,7 +952,9 @@ func _keyword(keyword: String) -> void:
 			_award_ships(e.reward,e.reward.ships)
 
 
-func _prepare(units: Array) -> Array:
+func _prepare(units: Array, ctx: Dictionary = {}) -> Array:
+	var online_remote := bool(ctx.get("online_remote",false))
+	var econ_rng: RandomNumberGenerator = null if online_remote else (ctx.get("econ_rng",rng) as RandomNumberGenerator)
 	var by_faction := {}
 	var high := 0
 	var top := 0
@@ -927,22 +963,32 @@ func _prepare(units: Array) -> Array:
 		sys._count(by_faction,sys._faction(u))
 		top = maxi(top,u.tier)
 		if u.tier >= 4: high += 1
-		if not (u.get("t2",false) or u.get("tech_upgraded",false)): all_t2 = false
+		if not sys.is_motherhive(u) and not bool(u.get("summon",false)):
+			if not (u.get("t2",false) or u.get("tech_upgraded",false)): all_t2 = false
 		u.round_kills = 0
 		u.get_or_add("temp_level",0)
 		u.get_or_add("equips",[])
 	for e in sys._effects(s,"battle_start"):
 		if e.has("perm_level"):
 			for u in sys._sample(units.filter(func(a): return a.tier==top),1,rng):
-				sys._gain_level(s,u,e.perm_level,rng)
-		if e.has("max_coins") and s.coins <= e.max_coins: _award_ships(e.reward,e.reward.ships)
-		if e.has("low_only_copy") and high==0:
+				u.level = int(u.get("level",1)) + int(e.perm_level)
+				sys._support_event(s,"level",{"u":u,"amount":int(e.perm_level),"combat_only":true},rng)
+				sys._support_event(s,"milestone",{"levels":0,"combat_only":true},rng)
+				if econ_rng != null:
+					sys._milestones(s,econ_rng)
+		if e.has("max_coins") and s.coins <= e.max_coins and econ_rng != null:
+			var saved_rng := rng
+			rng = econ_rng
+			_award_ships(e.reward,e.reward.ships)
+			rng = saved_rng
+		if e.has("low_only_copy") and high==0 and econ_rng != null:
 			var stocked := units.filter(func(a): return sys.pool.get(a.id,0)>0)
-			for a in sys._sample(stocked,1,rng): sys._give_ship(s,a.id)
+			for a in sys._sample(stocked,1,econ_rng): sys._give_ship(s,a.id)
 		if e.has("distribute_temp_level") and not units.is_empty():
 			var n: int = e.distribute_temp_level + (s.round-e.acquired_round)*e.per_round
 			for i in n: units[rng.randi_range(0,units.size()-1)].temp_level += 1
-	sys._milestones(s,rng)
+	if econ_rng != null:
+		sys._milestones(s,econ_rng)
 	_distribute_royalty(units)
 	var cards := []
 	for u in units:
@@ -1055,27 +1101,29 @@ func _attack(ship: EveShip) -> void:
 		m.gear_speed = m.get("gear_speed",0.)+e.atk_speed
 		sys._count(m.mods,"armor_dmg_flat",e.armor_dmg)
 	for e in sys._effects(s,"fleet_attacks"):
-		if sys._count(e,"attacks")%e.every == 0: sys._count(s,"amarr_royalty",e.royalty)
+		if sys._count(e,"attacks")%e.every == 0: Keywords.add_amarr_royalty(s, e.royalty)
 
 
 func _cast(k, ship: EveShip) -> void:
 	for e in sys._effects(s,"cast_reward"):
-		if sys._faction(k.originals[ship.id]) == e.faction and s.get("cast_coins",0)<e.limit:
+		if ship.faction == EveShip.FACTION_NAMES.find_key(e.faction) and s.get("cast_coins",0)<e.limit:
 			if sys._count(s,"gallente_casts")%e.every == 0:
 				sys._count(s,"cast_coins")
 				sys._count(s,"coins")
 	for e in sys._effects(s,"ally_cast"):
+		var faction = EveShip.FACTION_NAMES.find_key(e.faction)
 		for center in k.sim.ships:
 			if center.team != ship.team or center.ship_key != e.center or not center.alive: continue
 			for ally in k.aim.around(center,center.body.position,k.CELL*e.radius,true):
-				if ally!=center and ally.faction_name()==e.faction: k._charge(k._proc(ship),ally,e.cap)
+				if ally!=center and ally.faction==faction: k._charge(k._proc(ship),ally,e.cap)
 
 func _low_hp(e: Dictionary, k, team: int, dt: float) -> void:
+	var faction = EveShip.FACTION_NAMES.find_key(e.faction)
 	for ship: EveShip in k.sim.ships:
 		if ship.team!=team or not ship.alive or not k.originals.has(ship.id): continue
 		var u: Dictionary = k.originals[ship.id]
 		var m := ship.skill_memory
-		if sys._faction(u)!=e.faction or sys._row(u)>=e.front_rows: continue
+		if ship.faction!=faction or sys._row(u)>=e.front_rows: continue
 		var below: bool = ship.total_hp() < ship.total_max_hp()*e.below
 		if below != m.get("enraged",false):
 			m.enraged = below
@@ -1134,6 +1182,14 @@ func _summon(k, source: EveShip, id: String, level: int, gear: Array = []) -> Ev
 	m.creator_id = source.id
 	m.mods = unit.get_meta(&"sc_mods",{}).duplicate(true)
 	m.equipment = sys._mounted(card)
+	for slot_i in m.equipment.size():
+		var eq_p: Dictionary = m.equipment[slot_i]
+		if eq_p.has("break_stun"):
+			m.shock = eq_p
+			m.equipment[slot_i] = {"battle_start_shield": eq_p.battle_start_shield}
+		if eq_p.has("basic_hp_steal"):
+			m.siphon = maxf(0.0, eq_p.basic_hp_steal * (eq_p.melee_mult if unit.range_cells <= 1 else 1.0))
+			m.equipment[slot_i] = {"siphon": m.siphon}
 	m.timers = {}
 	m.silenced = true
 	m.support_summon = true
@@ -1144,7 +1200,9 @@ func _summon(k, source: EveShip, id: String, level: int, gear: Array = []) -> Ev
 	k.sim.ships.append(unit)
 	k.sim._ship_by_id[unit.id] = unit
 	k.sim._stations[unit.id] = unit.body.position
-	if k.sim.tick>0 and not m.equipment.is_empty(): k.Gear.open(k,unit)
+	if not m.equipment.is_empty():
+		k.Gear.prepare(unit)
+		if k.sim.tick>0: k.Gear.open(k,unit)
 	sys._support_event(s,"summon",{"k":k,"team":source.team,"ship":unit,"source":source},rng)
 	return unit
 
@@ -1376,11 +1434,11 @@ func _bronze_b(n: int, event: String, e: Dictionary, ctx: Dictionary) -> void:
 			if event in ["combat","kill","tick"]:
 				_bronze_b_array(e,event,ctx)
 		76:
-			if event == "prepare":
+			if event == "prepare" and not bool(ctx.get("online_remote",false)):
+				var erng: RandomNumberGenerator = ctx.get("econ_rng",rng) as RandomNumberGenerator
 				var heavy: Array = ctx.units.filter(func(u): return u.tier in [4,5])
-				if heavy.size() >= e.min_high:
-					sys._strategy(s,rng,false)
-					s.tactics.back().tier = e.tiers[rng.randi_range(0,e.tiers.size()-1)]
+				if heavy.size() >= e.min_high and erng != null:
+					sys._grant_effect(s, erng, e.tiers[erng.randi_range(0,e.tiers.size()-1)])
 		83:
 			if event == "pick":
 				_linked_token("faction_deployment","sp_auto_635025",{"target_mode":"ally_ship"})
@@ -1394,11 +1452,10 @@ func _bronze_b(n: int, event: String, e: Dictionary, ctx: Dictionary) -> void:
 				var u: Dictionary = ctx.u
 				ctx.ok = false
 				if u.get("no_equipment",false): return
-				if sys.is_motherhive(u):
-					if u.get("protocol_armor",false): return
-					for slot: Variant in u.get("equips",[]):
-						var fitting: Dictionary = sys._item(slot)
-						if fitting.get("no_remove",false) or fitting.get("noRemove",false): return
+				if sys.is_motherhive(u) and u.get("protocol_armor",false): return
+				for slot: Variant in u.get("equips",[]):
+					var fitting: Dictionary = sys._item(slot)
+					if fitting.get("no_remove",false) or fitting.get("noRemove",false): return
 				s.armory.append_array(u.get("equips",[]))
 				u.equips = []
 				u.no_equipment = true
@@ -1456,7 +1513,7 @@ func _bronze_b(n: int, event: String, e: Dictionary, ctx: Dictionary) -> void:
 					sys.grant_base_equipment(s,rng)
 				else:
 					sys._vouchers(s,1,[5])
-					for i in 2: sys._strategy(s,rng,false)
+					sys.EFFECT_CARDS.grant_high(sys,s,rng,1,5,2)
 				e.stacks = amount
 				ctx.ok = true
 
@@ -1649,7 +1706,7 @@ func _silver(n: int, event: String, e: Dictionary, ctx: Dictionary) -> void:
 			if not _has_blink(ship,u): return
 			var c: Dictionary = k._proc(ship)
 			c.kill_blink = true
-			k._effect(c,ship,"guard",e.duration,1.)
+			k._effect(c,ship,"invulnerable",e.duration,1.)
 			k.kill_blink(ship,victim)
 		111:
 			if event == "pick":
@@ -1677,7 +1734,7 @@ func _silver(n: int, event: String, e: Dictionary, ctx: Dictionary) -> void:
 			if event == "combat":
 				e.stacks = 0
 				e.eaten = 0
-			if event == "cast" and ship.faction_name() == "盖伦特" and sys._count(e,"stacks") >= e.goal:
+			if event == "cast" and ship.faction == EveShip.Faction.GALLENTE and sys._count(e,"stacks") >= e.goal:
 				e.stacks = 0
 				for host in _silver_alive(k,ctx.team):
 					if host.ship_key != &"myrmidon" or not k.originals.has(host.id): continue
@@ -1688,8 +1745,13 @@ func _silver(n: int, event: String, e: Dictionary, ctx: Dictionary) -> void:
 					var prey: EveShip = targets[0]
 					var gain: int = roundi(prey.total_max_hp()*e.hp_gain)
 					e.eaten += 1
-					# Execute through the simulator to publish the actual death and revival hooks.
+					# Execute directly on prey (bypassing redirect/split/DAMAGE_LINK transfers) while publishing actual death/revive hooks.
+					var hit_limit: Variant = prey.skill_memory.get("hit_limit")
+					prey.skill_memory.erase("hit_limit")
+					prey.skill_memory._devour_direct = true
 					k._hit(k._proc(host),prey,prey.total_max_hp()*10000.,"impact",false)
+					prey.skill_memory.erase("_devour_direct")
+					if hit_limit != null: prey.skill_memory.hit_limit = hit_limit
 					if prey.total_hp() <= 0.:
 						sys._count(k.originals[host.id],"perm_armor",gain)
 						host.max_hp.armor += gain
@@ -1707,8 +1769,12 @@ func _silver(n: int, event: String, e: Dictionary, ctx: Dictionary) -> void:
 				_expire_dragon_leech(ship,k.sim.elapsed)
 			if event=="tick":
 				for ally in k.sim.ships:
-					if ally.team==ctx.team and ally.skill_memory.has("dragon_leech"):
+					if ally.team != ctx.team: continue
+					if ally.skill_memory.has("dragon_leech"):
 						_expire_dragon_leech(ally,k.sim.elapsed)
+					if ally.alive and ally.ship_key == &"caracal":
+						var cur_r: float = ally.total_hp() / maxf(1., ally.total_max_hp())
+						ally.skill_memory.dragon_prev_ratio = maxf(float(ally.skill_memory.get("dragon_prev_ratio", 1.0)), cur_r)
 			if event == "before_cast" and ship.ship_key == &"caracal":
 				var foe: EveShip = k.aim.nearest(ship,ship.body.position)
 				if foe:
@@ -1722,8 +1788,9 @@ func _silver(n: int, event: String, e: Dictionary, ctx: Dictionary) -> void:
 					for target in k.aim.around(ship,foe.body.position,k.CELL):
 						k._hit(cast,target,1.5*k._power(ship,true),"dragon")
 			if event == "damaged" and victim.ship_key == &"caracal":
-				var ratio: float = victim.total_hp()/victim.total_max_hp()
-				var before: float = ratio+float(ctx.amount)/victim.total_max_hp()
+				var ratio: float = victim.total_hp() / maxf(1., victim.total_max_hp())
+				var before: float = float(victim.skill_memory.get("dragon_prev_ratio", 1.0))
+				victim.skill_memory.dragon_prev_ratio = ratio
 				if (before > .7 and ratio <= .7) or (before > .3 and ratio <= .3): victim.skill_cap = victim.skill_cap_max
 		139:
 			if event == "pick": sys._token(s,"entry_cache",{"name":"入场缓存","desc":"本回合打出的入场舰船额外触发一次【入场】效果。"})
@@ -1737,17 +1804,15 @@ func _silver(n: int, event: String, e: Dictionary, ctx: Dictionary) -> void:
 		142:
 			if event == "control":
 				for ally in _silver_alive(k,ctx.team):
-					if ally.faction_name() == "加达里":
+					if ally.faction == EveShip.Faction.CALDARI:
 						sys._count(ally.skill_memory.mods,"shield_dmg_flat",e.shield_dmg)
 						Adapter.apply_mid_combat_temp_level(ally,e.bonus)
 		149:
 			if event == "merge" and sys._faction(ctx.u) == "盖伦特" and sys._count(e,"stacks") == e.goal:
 				e.stacks = 0
-				var tier: int = rng.randi_range(1,5)
-				var id: String = Keywords.STRATEGIES[rng.randi_range(0,3)]
-				sys._token(s,id+("_adv" if tier>=4 else ""),{"tier":tier})
+				sys._grant_effect(s, rng, rng.randi_range(1,5))
 		155:
-			if event == "cast" and ship.faction_name()=="盖伦特":
+			if event == "cast" and ship.faction == EveShip.Faction.GALLENTE:
 				ship.skill_memory.cast_shield_at = k.sim.elapsed+1.
 			if event == "tick":
 				for ally in _silver_alive(k,ctx.team):
@@ -1863,9 +1928,9 @@ func _silver_knights(event: String, ctx: Dictionary) -> void:
 		return
 	var ship: EveShip = ctx.ship
 	if ship.ship_key != &"omen": return
-	ctx.replace = true
 	var knights: Array = _silver_alive(k,ctx.team).filter(func(a): return a.skill_memory.get("knight",false))
 	if knights.is_empty(): return
+	ctx.replace = true
 	var cast: Dictionary = k._proc(ship)
 	if event == "attack":
 		knights.sort_custom(func(a,b): return a.total_hp()<b.total_hp())
@@ -1973,10 +2038,11 @@ func _silver_tactics(n: int,event: String,e: Dictionary,ctx: Dictionary) -> void
 			Keywords._ensure(s)
 			s.tactics_this_round += 1
 			Keywords._resonate(s,"谐波",{"target":s.units.find(u),"strategy":true,"core":false})
-		if n==152 and (strategy or coin or t.id in ["accel_upgrade","clone_time","target_ship"]) \
+		if n==152 and (strategy or coin or t.get("is_effect_card", false) or t.id in ["accel_upgrade","clone_time","target_ship"]) \
 				and s.get("_last_target_pre_faction",sys._faction(u))=="盖伦特" and e.get("last",-1)!=s.round:
 			var copy: Dictionary = t.duplicate(true)
 			copy.expires = s.round
+			copy.uses = 1
 			s.tactics.append(copy)
 			e.last = s.round
 		if not coin: return
@@ -1985,7 +2051,7 @@ func _silver_tactics(n: int,event: String,e: Dictionary,ctx: Dictionary) -> void
 			141: sys._count(e,"stacks",uses)
 			157:
 				if u.get("id","")==e.initial_ship:
-					sys._count(u,"received_cores",uses)
+					u.received_cores = int(u.get("received_cores",0)) + uses
 					e.stacks = u.received_cores
 			163:
 				for faction in ["米玛塔尔","盖伦特","艾玛","加达里"]:
@@ -2038,7 +2104,7 @@ func _silver_tactics(n: int,event: String,e: Dictionary,ctx: Dictionary) -> void
 func _silver_play_core(u: Dictionary, t: Dictionary, automatic := false) -> bool:
 	if u.is_empty(): return false
 	var transform: Dictionary = _silver_rule(116)
-	if not automatic and not transform.is_empty() and t.id!="broken_core":
+	if not automatic and not transform.is_empty() and t.id!="broken_core" and not u.get("core_machine",false):
 		if sys._faction(u)=="米玛塔尔" or u.get("summon",false): return false
 		var copies: int = sys.pool_backed_copies(u)
 		var options: Array = sys._candidates({"tiers":[u.tier]}).filter(func(a):
@@ -2061,7 +2127,7 @@ func _silver_play_core(u: Dictionary, t: Dictionary, automatic := false) -> bool
 		var slots: Array = u.get("equips",[])
 		for i in range(slots.size()-1,-1,-1):
 			var gear: Dictionary = sys._item(slots[i])
-			if gear.get("restrict","") not in ["仅加达里","仅三分"]: continue
+			if str(gear.get("restrict","")).is_empty(): continue
 			if sys.can_equip(replacement,gear).ok: continue
 			var slot: Variant = slots.pop_at(i)
 			s.armory.append(slot if slot is Dictionary else gear.duplicate(true))
@@ -2092,8 +2158,8 @@ func _silver_totem(n: int,event: String,e: Dictionary,ctx: Dictionary) -> void:
 	if n==119:
 		if event in ["round","end"]:
 			s.totems = s.get("totems",[]).filter(func(t): return not t.get("temporary",false))
-		if event=="round":
-			s.totems.append({"name":SILVER_TOTEMS[rng.randi_range(0,2)],"level":1,"temporary":true})
+		if event in ["pick","round"]:
+			s.get_or_add("totems",[]).append({"name":SILVER_TOTEMS[rng.randi_range(0,2)],"level":1,"temporary":true})
 	if event=="combat":
 		var k = ctx.k
 		var allies: Array = _silver_alive(k,ctx.team)
@@ -2150,8 +2216,8 @@ func _silver_sacrifice(k, victim: EveShip) -> bool:
 	var tags: Array = u.get("keywords",[])
 	if "殉爆" in tags or u.get("scythe_mark",false): return true
 	for owned in k.seats[victim.team].get("supports",[]):
-		if owned.effect.get("num",0)==143 and victim.faction_name()=="加达里": return true
-		if owned.effect.get("num",0)==162 and victim.faction_name()=="米玛塔尔": return true
+		if owned.effect.get("num",0)==143 and victim.faction == EveShip.Faction.CALDARI: return true
+		if owned.effect.get("num",0)==162 and victim.faction == EveShip.Faction.MINMATAR: return true
 	return false
 
 
@@ -2170,12 +2236,12 @@ func _silver_death(n: int,event: String,e: Dictionary,ctx: Dictionary) -> void:
 	var k = ctx.k
 	var victim: EveShip = ctx.victim
 	if event=="damaged":
-		if n!=127 or e.get("spent",false) or victim.total_hp()>0. or victim.faction_name()!="米玛塔尔": return
-		if _silver_alive(k,ctx.team).any(func(a): return a.faction_name()=="米玛塔尔"): return
+		if n!=127 or e.get("spent",false) or victim.total_hp()>0. or victim.faction != EveShip.Faction.MINMATAR: return
+		if _silver_alive(k,ctx.team).any(func(a): return a.faction == EveShip.Faction.MINMATAR): return
 		e.spent = true
 		victim.hp[&"hull" if victim.max_hp.hull > 0. else &"armor"] = 1.
 		var cast: Dictionary = k._proc(victim)
-		k._effect(cast,victim,"guard",1.+e.stacks*e.per_death,1.)
+		k._effect(cast,victim,"invulnerable",1.+e.stacks*e.per_death,1.)
 		k._effect(cast,victim,"speed",1.,e.speed)
 		return
 	if n==123 and _silver_sacrifice(k,victim):
@@ -2193,7 +2259,7 @@ func _silver_death(n: int,event: String,e: Dictionary,ctx: Dictionary) -> void:
 		128:
 			if _silver_sacrifice(k,victim): _silver_contract(e)
 		143:
-			if victim.faction_name()=="加达里":
+			if victim.faction == EveShip.Faction.CALDARI:
 				# A spirit supplies real Cormorant stats without joining the fleet.
 				# Pending EMP hits require a live source after the sacrificed hull dies.
 				var spirit: EveShip = Adapter.build_fleet([{"id":"cormorant","level":k._sc_level(victim)}],ctx.team)[0]
@@ -2211,13 +2277,13 @@ func _silver_death(n: int,event: String,e: Dictionary,ctx: Dictionary) -> void:
 					k._emit(cast,"shot",foe,{"index":i,"count":3,"flight":.845,"free":true})
 					k._pending.append({"c":cast,"target":foe,"at":k.sim.elapsed+.845,"action":"emp"})
 		153:
-			if victim.faction_name()!="加达里" or e.spent: return
+			if victim.faction != EveShip.Faction.CALDARI or e.spent: return
 			e.levels += k._sc_level(victim)
 			if sys._count(e,"stacks")==e.goal:
 				e.spent = true
 				_summon(k,victim,"rokh",maxi(1,floori(float(e.levels)*.5)))
 		162:
-			if victim.faction_name()=="米玛塔尔":
+			if victim.faction == EveShip.Faction.MINMATAR:
 				var gain: int = sys._count(e,"stacks")
 				for ally in _silver_alive(k,ctx.team):
 					if ally!=victim: Adapter.apply_mid_combat_temp_level(ally,gain)
@@ -2250,7 +2316,7 @@ func _silver_summons(n: int,event: String,e: Dictionary,ctx: Dictionary) -> void
 			if event in ["pick","round"]: sys._count(e,"stacks",e.bonus)
 			if event=="summon": Adapter.apply_mid_combat_temp_level(ship,e.stacks)
 		151:
-			if event=="cast" and ship.faction_name()=="盖伦特":
+			if event=="cast" and ship.faction == EveShip.Faction.GALLENTE:
 				var drones: Array = _silver_alive(k,ctx.team).filter(func(a): return a.skill_memory.get("support_drone",false))
 				if drones.size()>=e.limit: return
 				var at: Vector3 = ship.body.position+Vector3.RIGHT.rotated(Vector3.UP,drones.size()*TAU/e.limit)*k.CELL*.5
@@ -2292,8 +2358,9 @@ func _silver_summons(n: int,event: String,e: Dictionary,ctx: Dictionary) -> void
 					var copy: EveShip = sys.build_board_fleet([template],ctx.team)[0]
 					for key in ["ship_key","ship_name","cost","ship_class","faction","role","role_id","attack",
 							"dmg_shield","dmg_armor","base_crit_rate","base_crit_effect","weapon_cycle","weapon_damage",
-							"weapon_profile","hp","max_hp","resists","armor_struct","range_cells","optimal_range"]:
+							"weapon_id","weapon_profile","hp","max_hp","resists","armor_struct","range_cells","optimal_range","falloff"]:
 						body.set(key,copy.get(key))
+					body.body.max_speed = copy.body.max_speed
 					for layer in body.hp: body.hp[layer] *= ratio
 					_detach_summon(owner,body)
 					body.skill_memory.erase("expires")
@@ -2305,6 +2372,7 @@ func _silver_summons(n: int,event: String,e: Dictionary,ctx: Dictionary) -> void
 					body.skill_memory.erase("support_drone")
 					body.skill_memory.erase("stage")
 					body.skill_memory.erase("rule")
+					body.skill_memory.equipment = body.skill_memory.get("equipment",[]).filter(func(p): return not p.has("clone_chance"))
 					body.skill_memory.instant_clone = true
 					body.skill_memory.silenced = true
 					body.incoming_mult = 1.
@@ -2365,8 +2433,9 @@ func _gold(n: int, event: String, e: Dictionary, ctx: Dictionary) -> void:
 		175:
 			if event == "combat":
 				e.stacks = 0
+			elif event == "post_open":
 				for ship: EveShip in ctx.k.sim.ships:
-					if _silver_sacrifice(ctx.k,ship): continue
+					if not ship.alive or _silver_sacrifice(ctx.k,ship): continue
 					var veil: Dictionary = ctx.k._proc(ship)
 					veil.key = "wild_veil"
 					ctx.k._effect(veil,ship,"untargetable",e.seconds)
@@ -2446,11 +2515,11 @@ func _gold(n: int, event: String, e: Dictionary, ctx: Dictionary) -> void:
 				for i in 2:
 					if sys._reinforce(s,{},rng): ctx.ok = true
 		237:
-			if event == "prepare":
+			if event == "prepare" and not bool(ctx.get("online_remote",false)):
+				var erng: RandomNumberGenerator = ctx.get("econ_rng",rng) as RandomNumberGenerator
 				e.stacks = ctx.units.filter(func(u): return u.tier in e.tiers).size()
-				if e.stacks >= e.min_count:
-					sys._strategy(s,rng,true)
-					s.tactics.back().tier = rng.randi_range(4,5)
+				if e.stacks >= e.min_count and erng != null:
+					sys._grant_effect(s, erng, erng.randi_range(4,5))
 		239:
 			if event in ["pick","tier","round","sync"] and s.level >= e.tier:
 				if not e.get("issued",false):
@@ -2518,7 +2587,8 @@ func _gold_seize(n: int, e: Dictionary, ctx: Dictionary) -> void:
 		var amount: int = mini(e.levels,int(lost.get("level",1))-1)
 		if amount <= 0: return
 		lost.level -= amount
-		sys._gain_level(s,u,amount,rng)
+		u.level = int(u.get("level",1)) + amount
+		sys._support_event(s,"level",{"u":u,"amount":amount,"combat_only":true},rng)
 		sys.Adapter.apply_mid_combat_temp_level(killer,amount)
 		sys._count(e,"stacks",amount)
 		e.counter_text = "已夺取 %d 级" % e.stacks
@@ -2551,6 +2621,7 @@ func _gold_blink(e: Dictionary, ctx: Dictionary) -> void:
 					m.equipment[i].erase("warp_on_kill")
 			m.blink_disabled = true
 			m.assault_disabled = true
+			m.support_guard = float(m.get("support_guard",0.0)) + float(e.resist)
 			for layer in EveCombatCore.LAYERS:
 				ship.hp[layer] *= 1.+e.front_hp
 				ship.max_hp[layer] *= 1.+e.front_hp
@@ -2590,7 +2661,8 @@ func _gold_rift(event: String, e: Dictionary, ctx: Dictionary) -> void:
 			sys._count(e,"stacks",int(u.get("level",1))*e.multiplier)
 			e.counter_text = "裂隙 %d 级" % e.stacks
 			ctx.units.remove_at(i)
-			sys.on_unit_salvaged(s,u)
+			if not bool(ctx.get("online_remote",false)):
+				sys.on_unit_salvaged(s,u)
 			break
 	elif event == "combat" and e.has("cell"):
 		# Even an otherwise empty fleet has a spatial origin for the rift.

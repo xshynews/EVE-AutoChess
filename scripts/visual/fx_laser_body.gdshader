@@ -33,11 +33,14 @@ float fbm(vec2 p) {
 	return noise(p) * 0.57 + noise(p * 2.07 + 13.1) * 0.28 + noise(p * 4.19 + 7.3) * 0.15;
 }
 void vertex() {
-	beam_length = length(point_b - point_a);
-	vec3 axis = normalize(point_b - point_a);
+	vec3 delta_ab = point_b - point_a;
+	beam_length = length(delta_ab);
+	vec3 axis = beam_length > 0.0001 ? (delta_ab / beam_length) : vec3(0.0, 0.0, 1.0);
 	vec3 pos = mix(point_a, point_b, UV.y);
 	near_weight = smoothstep(0.80, 1.24, focus_distance / max(distance(pos, INV_VIEW_MATRIX[3].xyz), 0.01));
-	vec3 side = cross(axis, normalize(INV_VIEW_MATRIX[3].xyz - pos));
+	vec3 to_cam = INV_VIEW_MATRIX[3].xyz - pos;
+	vec3 cam_dir = dot(to_cam, to_cam) > 0.000001 ? normalize(to_cam) : INV_VIEW_MATRIX[2].xyz;
+	vec3 side = cross(axis, cam_dir);
 	if (dot(side, side) < 0.00001) { side = INV_VIEW_MATRIX[0].xyz; }
 	float pixel_scale = fx_pixel_scale(pos, width, VIEW_MATRIX, PROJECTION_MATRIX, VIEWPORT_SIZE);
 	float power = smoothstep(0.0, 0.032, age - delay);

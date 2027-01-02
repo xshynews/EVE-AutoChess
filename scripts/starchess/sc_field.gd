@@ -3,6 +3,7 @@ extends "res://scripts/starchess/sc_surface.gd"
 ## The field owns projection, placement and framing. Cards retain grid
 ## coordinates between rounds. Only simulator bodies move during combat.
 const SC_ICONS := UI_ICONS
+const HUD := preload("res://scripts/starchess/sc_instruments.gd")
 const ADAPTER := preload("res://scripts/starchess/sc_ship_adapter.gd")
 const SYSTEMS := preload("res://scripts/starchess/sc_match_systems.gd")
 const LEVEL_FX := preload("res://scripts/starchess/sc_level_fx.gd")
@@ -155,6 +156,13 @@ func _ready() -> void:
 	_visual_holder.process_mode = Node.PROCESS_MODE_DISABLED
 	arena.add_child(_visual_holder)
 	arena.get_node("UnitOverlay").layer = -1
+	# The battle host has a legacy _input shortcut keyed on hover == Field.
+	# Let a child own hover and bubble actual GUI hits to this field instead.
+	var board_input := Control.new()
+	board_input.name = "BoardInput"
+	board_input.mouse_filter = MOUSE_FILTER_PASS
+	add_child(board_input)
+	board_input.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	skip = button("Skip", Rect2(1792, 985, 80, 60), "跳过战斗", game.finish_battle)
 	skip.set_meta(&"hover_label", "跳过战斗")
 	# Legacy UI probes still read this button and its caption.
@@ -184,6 +192,8 @@ func _ready() -> void:
 	_probes.setup(game, arena)
 	mouse_filter = MOUSE_FILTER_STOP
 	mouse_exited.connect(_focus.bind(-1))
+	if get_window() != null:
+		get_window().focus_exited.connect(cancel_drag)
 
 
 func _exit_tree() -> void:
@@ -447,7 +457,7 @@ func _plan_summon_reserves(fleet: Array[EveShip]) -> void:
 		while bucket.size() > keep:
 			var excess := bucket.pop_front() as FieldVisual
 			if is_instance_valid(excess):
-				excess.free()
+				excess.queue_free()
 		for visual: FieldVisual in bucket:
 			if is_instance_valid(visual):
 				visual.previous_team = -1
@@ -594,6 +604,8 @@ func sync_enemy_reveal(delta: float) -> void:
 
 
 func stage(own: Array = game._units, enemy: Array = game.enemies) -> void:
+	if _held >= 0 or _dragging:
+		cancel_drag()
 	_warning.stop()
 	var prev_enemy_visuals: Dictionary = {}
 	if game.fighting:
@@ -715,7 +727,11 @@ func leave_combat() -> void:
 
 
 func _pose_controls() -> void:
-	_place_control(skip, 1792., 84., .12)
+	skip.disabled = bool(game.get("_online_active"))
+	if skip.disabled:
+		skip.hide()
+	else:
+		_place_control(skip, 1792., 84., .12)
 	queue_redraw()
 
 
@@ -730,7 +746,10 @@ func _place_control(control: Control, x: float, travel: float, delay: float) -> 
 
 
 func surge(unit: Dictionary, previous: int) -> void:
-	var ship := allies[game._units.find(unit)]
+	var idx: int = game._units.find(unit)
+	if idx < 0 or idx >= allies.size():
+		return
+	var ship := allies[idx]
 	if previous == unit.level:
 		_settle(ship, unit.cell, true)
 	var effect := LEVEL_FX.new()
@@ -784,7 +803,7 @@ func _advance_prep(delta: float) -> void:
 	for key in nodes:
 		var visual: EveShipVisual = nodes[key]
 		var id := visual.ship.id
-		var picked: bool = _held >= 0 and id == allies[_held].id
+		var picked: bool = _held >= 0 and _held < allies.size() and id == allies[_held].id
 		var focused: bool = id == _pointed or id == game._inspector.selected
 		if _flights.has(id):
 			_apply_flight_pose(visual, _flights[id], delta, picked, focused)
@@ -970,7 +989,7 @@ void fragment() {
 	} else {
 		float inside = 1.0 - smoothstep(1.0 - px, 1.0 + px, r);
 		float rim = 1.0 - smoothstep(0.15, 1.2, abs(r - 1.0) / px);
-		float ang = atan(p.y, p.x);
+		float ang = (dot(p, p) > 0.00000001) ? atan(p.y, p.x) : 0.0;
 		float bearing = (1.0 - smoothstep(0.0, 0.038, abs(sin(ang * 2.0))))
 				* smoothstep(0.935, 0.948, r) * (1.0 - smoothstep(0.995, 1.005, r)) * 0.85;
 		float stroke = max(rim, bearing);
@@ -1362,6 +1381,12 @@ func _apply_flight_pose(visual: EveShipVisual, flight: Dictionary, delta: float,
 		visual._sync_engine(.73 + .21 * sin(visual._breath) + 1.12 * burn)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		if _held >= 0 or _dragging or _preview >= 0:
+			cancel_drag()
+
+
 func cancel_drag() -> void:
 	accessibility_description = ""
 	_equip_checks.clear()
@@ -1386,7 +1411,9 @@ func cancel_drag() -> void:
 func _input(event: InputEvent) -> void:
 	var cancel: bool = event.is_action_pressed("ui_cancel") or (
 			event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT)
-	if cancel and (_held >= 0 or _preview >= 0 or not _equip_checks.is_empty() or game._deck.sale_zone.visible or game._armed_hand_index >= 0):
+	if not cancel or HUD.modal_blocks_input(game, self):
+		return
+	if _held >= 0 or _preview >= 0 or not _equip_checks.is_empty() or game._deck.sale_zone.visible or game._armed_hand_index >= 0:
 		game.cancel_card_target()
 		cancel_drag()
 		EveUiAudio.play("ui.cancel")
@@ -1506,11 +1533,46 @@ func drag_from_hand(index: int, point: Vector2, released: bool, origin: Vector2)
 	queue_redraw()
 
 
+func _play_armed_cell(pos: Vector2) -> bool:
+	var card: Dictionary = game._armed_hand_ref
+	if card.get("id") not in game.CELL_TACTICS:
+		return false
+	var point := get_global_transform() * pos
+	var cell := arena.screen_to_cell(point)
+	if cell.x < 0:
+		return false
+	var index: int = game._ref_index(game.hand_cards(), card)
+	if index < 0:
+		game.cancel_card_target()
+		return false
+	_start = Vector2.INF
+	_pressed_ship = null
+	game.play_hand_card(index, cell, -1, point)
+	return true
+
+
 func _gui_input(event: InputEvent) -> void:
-	if _exchange or not (event is InputEventMouseMotion or event is InputEventMouseButton):
+	if _exchange or not (event is InputEventMouse or event is InputEventScreenTouch):
+		return
+	var touch := event is InputEventScreenTouch
+	if touch and (event.index != 0 or not event.pressed):
+		return
+	if (touch or event is InputEventMouseButton) and HUD.modal_blocks_input(game, self):
+		if _start.is_finite():
+			cancel_drag()
 		return
 	var pos: Vector2 = event.position
 	var left: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT
+	if (touch or (left and event.pressed)) and _held < 0 and not game.fighting:
+		# GUI dispatch has already excluded cards, buttons and modal backdrops.
+		if game._deck.shop_open and _pick(pos) == null:
+			game._deck.close_shop_on_blank_press()
+		if _play_armed_cell(pos):
+			accept_event()
+			return
+	if touch:
+		# Camera and ship gestures use Godot's emulated mouse stream.
+		return
 	if left and event.pressed and event.double_click:
 		cancel_drag()
 		frame_view()
@@ -1563,6 +1625,9 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _move_ally(pos: Vector2, released: bool) -> void:
+	if _held < 0 or _held >= game._units.size() or _held >= allies.size():
+		cancel_drag()
+		return
 	var point := get_global_transform() * pos
 	var cell := arena.screen_to_cell(point)
 	_dragging = _dragging or pos.distance_to(_start) > DRAG_DISTANCE
@@ -1936,6 +2001,11 @@ func _target_cue(target: Vector2, action: StringName, state: StringName, ink: Co
 func _draw_tactical_preview() -> void:
 	_ensure_field_fonts()
 	var cards_hand: Array = game.hand_cards()
+	if _dragging and (_held < 0 or _held >= game._units.size()):
+		cancel_drag()
+		return
+	if not _dragging and (_preview < 0 or _preview >= cards_hand.size()):
+		return
 	var card: Dictionary = game._units[_held] if _dragging else cards_hand[_preview]
 	var kind := str(card.get("card_kind", "ship"))
 	if _selling_preview:

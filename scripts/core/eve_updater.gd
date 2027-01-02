@@ -47,8 +47,14 @@ func _init() -> void:
 func _try_mount() -> void:
 	# Source-tree runs must use the working tree. A downloaded player PCK can
 	# otherwise silently replace edited scripts/scenes during local previews.
-	if OS.has_feature("editor"):
+	if OS.has_feature("web") or OS.has_feature("editor"):
 		return
+	# 仅在提交被中断时读取基础包中的恢复逻辑，不缓存旧版更新界面。
+	if FileAccess.file_exists("user://update_pending.json"):
+		var recovery := ResourceLoader.load("res://scripts/core/eve_update_ui.gd", "", ResourceLoader.CACHE_MODE_IGNORE)
+		if recovery == null or not recovery.recover_pending():
+			push_error("热更事务尚未恢复，本次只使用基础包")
+			return
 	# ⚠️ 必须趁脚本包还没挂载时读基础包的 build_info：挂上脚本包后它会被覆盖。
 	var base_code := int(build_info().get("code", 0))
 	_ensure_chunk_state(base_code)
@@ -101,8 +107,9 @@ func _mount_one(path: String) -> void:
 		_drop_pack(path)
 		if path.begins_with(CHUNK_DIR + "/"):
 			_forget_local_chunk(path.get_file())
-		else:
-			_write_state({"boot_fail": 0})
+		elif path == USER_PCK:
+			# 后面仍要挂素材分块，只有安全抵达主菜单才清零。
+			_drop_pack(SCRIPT_MARKER)
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -115,11 +122,12 @@ static func _read_script_code() -> int:
 	var f := FileAccess.open(SCRIPT_MARKER, FileAccess.READ)
 	if f == null:
 		return 0
-	var v: Variant = JSON.parse_string(f.get_as_text())
+	var marker := JSON.new()
+	var err := marker.parse(f.get_as_text())
 	f.close()
-	if typeof(v) != TYPE_DICTIONARY:
+	if err != OK or not marker.data is Dictionary:
 		return 0
-	return int((v as Dictionary).get("code", 0))
+	return int(marker.data.get("code", 0))
 
 
 static func _read_chunk_state() -> Dictionary:
@@ -128,11 +136,12 @@ static func _read_chunk_state() -> Dictionary:
 	var f := FileAccess.open(CHUNK_STATE, FileAccess.READ)
 	if f == null:
 		return {}
-	var v: Variant = JSON.parse_string(f.get_as_text())
+	var j := JSON.new()
+	var err := j.parse(f.get_as_text())
 	f.close()
-	if typeof(v) != TYPE_DICTIONARY:
+	if err != OK or typeof(j.data) != TYPE_DICTIONARY:
 		return {}
-	return v as Dictionary
+	return j.data as Dictionary
 
 
 static func _write_chunk_state(state: Dictionary) -> void:
@@ -263,6 +272,9 @@ func mark_boot_ok() -> void:
 func restart_app() -> void:
 	if OS.has_feature("web"):
 		return
+	var boot := get_node_or_null("/root/EveBoot")
+	if boot != null and boot.has_method("mark_clean_exit"):
+		boot.mark_clean_exit()
 	if not OS.has_feature("mobile") and not OS.has_feature("editor"):
 		OS.create_instance(PackedStringArray())
 	get_tree().quit()
@@ -275,11 +287,12 @@ static func build_info() -> Dictionary:
 	if FileAccess.file_exists("res://build_info.json"):
 		var f := FileAccess.open("res://build_info.json", FileAccess.READ)
 		if f != null:
-			var d: Variant = JSON.parse_string(f.get_as_text())
+			var j := JSON.new()
+			var ok := j.parse(f.get_as_text()) == OK
 			f.close()
-			if typeof(d) == TYPE_DICTIONARY:
-				v = String((d as Dictionary).get("version", v))
-				c = int((d as Dictionary).get("code", 0))
+			if ok and typeof(j.data) == TYPE_DICTIONARY:
+				v = String((j.data as Dictionary).get("version", v))
+				c = int((j.data as Dictionary).get("code", 0))
 	return {"version": v, "code": c}
 
 

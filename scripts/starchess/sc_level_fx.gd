@@ -132,7 +132,8 @@ vec4 eval_apex_monolith_lens(vec2 uv_in, vec2 orig_in, float asp_in,
 			// 1) Powerful Convex Spherical Limb Magnification & Inner Concave Rarefaction:
 			float xs = (x + 0.08) * 1.92;
 			float lens_wall = -xs * exp(-xs * xs) * 2.38 * gate;
-			float inner_pull = exp(-pow((x + 0.68) * 1.12, 2.0)) * 0.52 * gate;
+			float ip_d = (x + 0.68) * 1.12;
+			float inner_pull = exp(-ip_d * ip_d) * 0.52 * gate;
 			dr += (lens_wall * 0.112 + inner_pull * 0.048) * org * time_env;
 
 			// 2) Localized Relativistic S-Shear Frame-Dragging right through the spherical wall (decays to 0 on BOTH sides!):
@@ -141,9 +142,12 @@ vec4 eval_apex_monolith_lens(vec2 uv_in, vec2 orig_in, float asp_in,
 			dt += wall_twist * 0.086 * org * time_env;
 
 			// 3) Hue-Invariant Smoked-Obsidian Rarefaction + Outer/Inner Thick-Glass Spherical Fresnel Caustic Sheen:
-			float outer_caustic = exp(-pow((x - 0.02) * 3.6, 2.0)) * gate;
-			float obsidian_hollow = exp(-pow((x + 0.46) * 1.70, 2.0)) * gate;
-			float inner_wall_echo = exp(-pow((x + 1.04) * 2.9, 2.0)) * gate * 0.40;
+			float oc_d = (x - 0.02) * 3.6;
+			float outer_caustic = exp(-oc_d * oc_d) * gate;
+			float oh_d = (x + 0.46) * 1.70;
+			float obsidian_hollow = exp(-oh_d * oh_d) * gate;
+			float iw_d = (x + 1.04) * 2.9;
+			float inner_wall_echo = exp(-iw_d * iw_d) * gate * 0.40;
 			float eff_t = min(time_env, 1.42);
 
 			shade = clamp((outer_caustic * 0.42 + inner_wall_echo * 0.18 - obsidian_hollow * 0.35) * org * eff_t, -0.40, 0.48);
@@ -293,7 +297,8 @@ void fragment() {
 		float beam_h = mix(0.14, 0.52, rise_in);
 		if (dy > -0.055 && dy < beam_h + 0.06 && abs(dx) < 0.22) {
 			float h_u = clamp(dy / max(beam_h, 0.08), 0.0, 1.0);
-			float waist_k = mix(1.06, 0.42, smoothstep(0.30, 1.0, pu)) + exp(-pow((pu - 0.06) / 0.07, 2.0)) * 0.18;
+			float wk_d = (pu - 0.06) / 0.07;
+			float waist_k = mix(1.06, 0.42, smoothstep(0.30, 1.0, pu)) + exp(-wk_d * wk_d) * 0.18;
 			float root_w = (1.0 + 0.68 * exp(-max(dy, 0.0) * 18.0)) * mix(1.04, 0.64, h_u) * waist_k;
 			float ax = abs(dx) / max(root_w, 0.10);
 
@@ -598,7 +603,8 @@ void fragment() {
 	float r_prof = 1.0 - center_k;
 
 	// Dark obsidian void spine down the dead-center + twin razor champagne-gold rails on the flanks!
-	float twin_rails = exp(-pow((r_prof - 0.56) / 0.14, 2.0));
+	float tr_d = (r_prof - 0.56) / 0.14;
+	float twin_rails = exp(-tr_d * tr_d);
 	float needle_core = pow(center_k, 14.0);
 	float helical_tick = 0.5 + 0.5 * cos(v_h * 46.0 - phase * 34.0);
 
@@ -633,7 +639,8 @@ void fragment() {
 	float doppler = 0.52 + 0.48 * cos(ang - 0.55);
 
 	float inner_rim = 1.0 - smoothstep(0.0, 1.8 * px + 0.016, abs(r - inner_cut));
-	float mid_gap = 1.0 - 0.72 * exp(-pow((r - (inner_cut + 0.16)) / 0.055, 2.0));
+	float mg_d = (r - (inner_cut + 0.16)) / 0.055;
+	float mid_gap = 1.0 - 0.72 * exp(-mg_d * mg_d);
 	float outer_shock = 1.0 - smoothstep(0.0, 2.0 * px + 0.022, abs(r - 0.88));
 	float disc_body = smoothstep(inner_cut - 0.02, inner_cut + 0.04, r) * (1.0 - smoothstep(0.86, 0.98, r));
 
@@ -644,64 +651,6 @@ void fragment() {
 	float a_out = clamp(energy * max(ring_pattern * 0.88, disc_body * (1.0 - mid_gap) * 0.62), 0.0, 0.90);
 	ALBEDO = clamp(col, vec3(0.0), vec3(0.98));
 	ALPHA = a_out;
-}
-"""
-
-# EXCLUSIVE Lv.100 Climax Core: Pure Photonic Axial-Billboarded Volumetric Celestial Light-Shaft + Anamorphic Star-Flare!
-# ZERO CylinderMesh, ZERO Fresnel rim walls, ZERO helical barber-pole stripes, ZERO hard bottom cut -> ZERO plastic look!
-# Uses an optical Moffat / Lorentzian point-spread profile (razor white-hot diamond photon axis + silky inverse-power
-# starlight-cyan/champagne corona + ultra-fine vertical crepuscular god-ray filaments melting edgelessly into space).
-const ASCENSION_PILLAR_3D := ADD_SPATIAL + TURBULENCE + """
-uniform vec3 accent = vec3(0.98, 0.86, 0.56);
-uniform float cut_bottom = 0.0;
-uniform float waist = 1.0;
-varying float v_h;
-varying float v_x;
-
-void vertex() {
-	v_h = clamp(0.5 + VERTEX.y, 0.0, 1.0);
-	v_x = VERTEX.x * 2.0;
-}
-
-void fragment() {
-	float w_k = max(waist, 0.18);
-	// Natural optical root broadening right around the flagship ignition point (v_h ~ 0.07), tapering high into space:
-	float root_spread = (1.0 + 0.72 * exp(-max(v_h - 0.06, 0.0) * 8.5)) * mix(1.05, 0.62, v_h) * w_k;
-	float ax = abs(v_x) / max(root_spread, 0.08);
-	float edge_zero = 1.0 - smoothstep(0.64, 0.99, abs(v_x));
-
-	// 1) Pure monotonic center-outward optical PSF (brightest at exact x=0 axis, smooth Lorentzian wings, ZERO limb wall!):
-	float diamond_axis = exp(-pow(ax / 0.036, 2.0));
-	float inner_moffat = pow(1.0 + pow(ax / 0.108, 2.0), -1.75);
-	float mid_scatter = exp(-pow(ax / 0.34, 1.45));
-
-	// 2) Delicate strictly-vertical crepuscular god-ray filaments (12:1 vertical shafts, never spiral tubes!):
-	float shaft_a = fbm(vec2(v_x * 11.0, v_h * 1.10 - phase * 1.75));
-	float shaft_b = fbm(vec2(v_x * 23.0 + 4.1, v_h * 1.75 - phase * 2.60));
-	float god_rays = smoothstep(0.34, 0.86, 0.56 * shaft_a + 0.44 * shaft_b);
-	// Upward photonic shimmer wisps strictly inside the central corona:
-	float upward_wisp = 0.82 + 0.28 * fbm(vec2(v_x * 6.5 - 1.3, v_h * 3.8 - phase * 4.8));
-
-	// 3) Seamless soft vertical emergence & long ethereal fade into deep space (NEVER a sliced bottom pipe rim!):
-	float soft_base = smoothstep(0.0, 0.085, v_h) * smoothstep(cut_bottom - 0.14, cut_bottom + 0.42, v_h);
-	float sky_feather = pow(max(1.0 - smoothstep(0.24, 1.0, v_h), 0.0), 1.55);
-	float root_bloom = exp(-pow((v_h - 0.075) / 0.068, 2.0)) * exp(-pow(abs(v_x) / (0.28 * w_k), 1.6));
-	float v_env = soft_base * sky_feather;
-
-	// Color gradient: pure starlight-white axis -> champagne-ivory inner corona -> cold astral cyan-blue outer god-rays:
-	vec3 star_white = vec3(0.97, 0.99, 1.00);
-	vec3 warm_corona = mix(ink, accent, 0.56);
-	vec3 outer_astral = mix(vec3(0.28, 0.64, 0.98), ink, 0.60);
-	vec3 col = mix(outer_astral, warm_corona, clamp(inner_moffat * 1.10 + root_bloom * 0.65, 0.0, 1.0));
-	col = mix(col, star_white, clamp(diamond_axis * 0.92 + pow(inner_moffat, 2.4) * 0.42 + root_bloom * 0.45, 0.0, 1.0));
-
-	float light_psf = (diamond_axis * 1.18 + inner_moffat * 0.66 * upward_wisp
-			+ mid_scatter * (0.14 + 0.30 * god_rays)) * v_env + root_bloom * 0.62 * soft_base;
-	light_psf *= edge_zero;
-
-	// True HDR core emission on the narrow central photon needle so ACES tonemapping renders genuine light, not dull paint:
-	ALBEDO = clamp(col * (1.18 + 0.68 * diamond_axis), vec3(0.0), vec3(1.88));
-	ALPHA = clamp(energy * light_psf, 0.0, 0.94);
 }
 """
 
@@ -1025,7 +974,8 @@ void fragment() {
 
 	// 1) Crisp inner photon ring + 2) Smoked Cassini division + 3) Silky feathered spun Keplerian stardust disc:
 	float photon_wire = 1.0 - smoothstep(0.0, 1.5 * px + 0.008, abs(r - inner_r));
-	float cassini_gap = 1.0 - 0.82 * exp(-pow((r - (inner_r + 0.075)) / 0.036, 2.0));
+	float cg_d = (r - (inner_r + 0.075)) / 0.036;
+	float cassini_gap = 1.0 - 0.82 * exp(-cg_d * cg_d);
 	float band_body = smoothstep(inner_r - 0.01, inner_r + 0.035, r) * (1.0 - smoothstep(0.64, 0.98, r));
 
 	float rings_tex = smoothstep(0.28, 0.78, 0.56 * fine_tracks + 0.44 * micro_dust);
@@ -1176,7 +1126,6 @@ var _storm: MultiMeshInstance3D
 var _starburst: MultiMeshInstance3D
 var _shield_dome: MeshInstance3D
 var _tachyon_lance: MeshInstance3D
-var _ascension_pillar: MeshInstance3D
 var _core_radiance: MeshInstance3D
 var _equatorial_streaks: MultiMeshInstance3D
 var _backdrop_rect: ColorRect
@@ -1265,7 +1214,6 @@ static func prewarm_shaders() -> void:
 	_cache_template(&"tachyon_lance", TACHYON_LANCE, 6)
 	_cache_template(&"starburst", STARBURST, 4)
 	_cache_template(&"storm", STORM, 4)
-	_cache_template(&"ascension_pillar_3d", ASCENSION_PILLAR_3D, 7)
 	_cache_template(&"core_radiance_3d", CORE_RADIANCE_3D, 6)
 	_cache_template(&"equatorial_streaks_3d", EQUATORIAL_STREAKS_3D, 5)
 	_cache_template(&"dark_vortex", DARK_VORTEX, 0)
@@ -1332,7 +1280,9 @@ static func recall(parent: Node3D, hull: EveShipVisual, cell: float) -> void:
 	var mat := _material(&"recall", DEPLOY_ICE)
 	mat.set_shader_parameter("span", maxf(0.1, hull.fx_hull_span()))
 	for surface in hull._fx_surfaces:
-		var mesh: MeshInstance3D = surface.node
+		var mesh = surface.node
+		if not is_instance_valid(mesh) or not mesh.is_inside_tree() or mesh.mesh == null:
+			continue
 		var echo := MeshInstance3D.new()
 		echo.mesh = mesh.mesh
 		echo.material_override = mat
@@ -1398,7 +1348,9 @@ func _build_scan() -> void:
 	_rim.set_shader_parameter("rank_mode", _rank if gain > 0 else 0)
 	_rim.set_shader_parameter("span", maxf(0.1, _hull.fx_hull_span()))
 	for surface in _hull._fx_surfaces:
-		var mesh: MeshInstance3D = surface.node
+		var mesh = surface.node
+		if not is_instance_valid(mesh) or not mesh.is_inside_tree() or mesh.mesh == null:
+			continue
 		_overlays[mesh] = mesh.material_overlay
 		mesh.material_overlay = _rim
 
@@ -1465,11 +1417,6 @@ func _build_scan() -> void:
 		storm_mat.set_shader_parameter("accent", _vec3_col(_accent_3d))
 		_storm = _batch(storm_mat, 192, AABB(Vector3(-9.0, -5.0, -9.0), Vector3(18.0, 8.0, 18.0)))
 
-		var pillar_mat := _material(&"ascension_pillar_3d", _ink_3d)
-		pillar_mat.set_shader_parameter("accent", _vec3_col(_accent_3d))
-		_ascension_pillar = _mesh(_quad_mesh, pillar_mat)
-		_ascension_pillar.visible = false
-
 		var rad_mat := _material(&"core_radiance_3d", _ink_3d)
 		rad_mat.set_shader_parameter("accent", _vec3_col(_accent_3d))
 		_core_radiance = _mesh(_quad_mesh, rad_mat)
@@ -1491,10 +1438,9 @@ func _build_scan() -> void:
 
 
 func _build_screen_passes() -> void:
-	var hud_canvas := RID()
-	if is_instance_valid(_arena) and is_instance_valid(_arena.unit_hud) and _arena.unit_hud.is_inside_tree():
-		hud_canvas = _arena.unit_hud.get_canvas()
-
+	if not is_instance_valid(_arena) or not is_instance_valid(_arena.unit_hud) or not _arena.unit_hud.is_inside_tree():
+		return
+	var hud := _arena.unit_hud
 	if _rank == 3:
 		_backdrop_rect = ColorRect.new()
 		_backdrop_rect.name = "ApexVortexPass"
@@ -1505,9 +1451,7 @@ func _build_screen_passes() -> void:
 		_backdrop_rect.material = v_mat
 		_backdrop_rect.position = Vector2.ZERO
 		_backdrop_rect.size = BASE
-		add_child(_backdrop_rect)
-		if hud_canvas.is_valid():
-			RenderingServer.canvas_item_set_parent(_backdrop_rect.get_canvas_item(), hud_canvas)
+		hud.add_child(_backdrop_rect)
 
 	_warp_rect = ColorRect.new()
 	_warp_rect.name = "SpaceWarpPass"
@@ -1520,9 +1464,7 @@ func _build_screen_passes() -> void:
 	_warp_rect.position = Vector2.ZERO
 	_warp_rect.size = BASE
 	_warp_rect.visible = false
-	add_child(_warp_rect)
-	if hud_canvas.is_valid():
-		RenderingServer.canvas_item_set_parent(_warp_rect.get_canvas_item(), hud_canvas)
+	hud.add_child(_warp_rect)
 
 
 func _release_rim() -> void:
@@ -1536,27 +1478,9 @@ func _clear_fleet_and_board_gravity() -> void:
 	if _board_distorted and is_instance_valid(_arena) and is_instance_valid(_arena.board):
 		_arena.board.set_gravity_distortion(false)
 	_board_distorted = false
-	for vis_key in _fleet_surge_state:
-		if not is_instance_valid(vis_key):
-			continue
-		var vis := vis_key as EveShipVisual
-		if not vis or vis.is_queued_for_deletion():
-			continue
-		var st: Dictionary = _fleet_surge_state[vis_key]
-		if is_instance_valid(vis.hull_root):
-			var app_p: Vector3 = st["applied_pos"]
-			if vis.hull_root.position.is_equal_approx(app_p):
-				var d_p: Vector3 = st["delta_pos"]
-				var d_q: Quaternion = st["delta_rot"]
-				vis.hull_root.position -= d_p
-				vis.hull_root.quaternion = (d_q.inverse() * vis.hull_root.quaternion).normalized()
-				if is_instance_valid(vis._engine):
-					vis._sync_engine(0.73)
-		if is_instance_valid(vis.team_ring):
-			var app_rp: Vector3 = st["applied_ring_pos"]
-			if vis.team_ring.position.is_equal_approx(app_rp):
-				vis.team_ring.position = Vector3.ZERO
-				vis.team_ring.quaternion = Quaternion.IDENTITY
+	for vis in _fleet_surge_state:
+		if is_instance_valid(vis) and not vis.is_queued_for_deletion():
+			vis.clear_gravity_offset(get_instance_id())
 	_fleet_surge_state.clear()
 
 
@@ -1574,6 +1498,11 @@ func _dismiss_visuals() -> void:
 
 func _exit_tree() -> void:
 	_dismiss_visuals()
+	for rect in [_backdrop_rect, _warp_rect]:
+		if is_instance_valid(rect) and not rect.is_queued_for_deletion():
+			rect.queue_free()
+	_backdrop_rect = null
+	_warp_rect = null
 
 
 func _process(delta: float) -> void:
@@ -1584,7 +1513,7 @@ func _process(delta: float) -> void:
 	if not _origin:
 		return
 	if not is_instance_valid(_hull) or not _hull.is_inside_tree() or _hull.is_queued_for_deletion() \
-			or not is_instance_valid(_arena) or _arena.unit_hud.combat:
+			or not is_instance_valid(_arena) or not is_instance_valid(_arena.unit_hud) or _arena.unit_hud.combat:
 		queue_free()
 		return
 	_follow()
@@ -1874,17 +1803,8 @@ func _animate_apex_gravity_world(seconds: float, pull: float, age: float, base_h
 	var ships_dict: Dictionary = _arena.fx_ship_nodes()
 	for vis_val in ships_dict.values():
 		var vis := vis_val as EveShipVisual
-		if not is_instance_valid(vis) or vis.is_queued_for_deletion() or not is_instance_valid(vis.hull_root) or not vis.board_mode:
+		if not is_instance_valid(vis) or not vis.is_inside_tree() or vis.is_queued_for_deletion() or not is_instance_valid(vis.hull_root) or not vis.board_mode:
 			continue
-
-		if _fleet_surge_state.has(vis):
-			var prev_st: Dictionary = _fleet_surge_state[vis]
-			var app_p: Vector3 = prev_st["applied_pos"]
-			if vis.hull_root.position.is_equal_approx(app_p):
-				var old_dp: Vector3 = prev_st["delta_pos"]
-				var old_dq: Quaternion = prev_st["delta_rot"]
-				vis.hull_root.position -= old_dp
-				vis.hull_root.quaternion = (old_dq.inverse() * vis.hull_root.quaternion).normalized()
 
 		var world_delta := Vector3.ZERO
 		var q_world_tilt := Quaternion.IDENTITY
@@ -1957,28 +1877,8 @@ func _animate_apex_gravity_world(seconds: float, pull: float, age: float, base_h
 		var local_dp := vis.basis.inverse() * world_delta
 		var local_dq := (q_vis_inv * q_world_tilt * q_vis).normalized()
 
-		vis.hull_root.position += local_dp
-		vis.hull_root.quaternion = (local_dq * vis.hull_root.quaternion).normalized()
-
-		var applied_rp := Vector3.ZERO
-		if is_instance_valid(vis.team_ring):
-			applied_rp = local_dp
-			vis.team_ring.position = applied_rp
-			vis.team_ring.quaternion = local_dq
-			var tr_mat := vis.team_ring.material_override as ShaderMaterial
-			if tr_mat and crest_boost > 0.02:
-				var cur_att := float(tr_mat.get_shader_parameter("attention"))
-				tr_mat.set_shader_parameter("attention", maxf(cur_att, minf(0.88, crest_boost * 0.85)))
-
-		if is_instance_valid(vis._engine):
-			vis._sync_engine(0.76 + 0.62 * crest_boost)
-
-		_fleet_surge_state[vis] = {
-			"delta_pos": local_dp,
-			"delta_rot": local_dq,
-			"applied_pos": vis.hull_root.position,
-			"applied_ring_pos": applied_rp,
-		}
+		vis.set_gravity_offset(get_instance_id(), local_dp, local_dq, crest_boost)
+		_fleet_surge_state[vis] = true
 
 
 func _animate_apex_3d(seconds: float, pull: float, age: float, ship_c: Vector3, cell: float) -> void:
@@ -2015,9 +1915,6 @@ func _animate_apex_3d(seconds: float, pull: float, age: float, ship_c: Vector3, 
 			_core_radiance.global_transform = Transform3D(cam_b.scaled(Vector3.ONE * rad_size), ship_c)
 			var r_mat := _core_radiance.material_override as ShaderMaterial
 			_light(r_mat, (0.34 * build_u + 0.42 * flash_peak) * release_fade, seconds)
-
-	if is_instance_valid(_ascension_pillar):
-		_ascension_pillar.visible = false
 
 	# 3) Sparse Crisp Horizontal Star-Ember Streaks (ZERO milky white whirlpool disc!):
 	if is_instance_valid(_equatorial_streaks):
@@ -2161,7 +2058,7 @@ func _draw() -> void:
 	if gain <= 0:
 		return
 	if not is_instance_valid(_arena) or not _arena.camera or not is_instance_valid(_hull) \
-			or not _hull.is_inside_tree() or _arena.unit_hud.combat:
+			or not _hull.is_inside_tree() or not is_instance_valid(_arena.unit_hud) or _arena.unit_hud.combat:
 		return
 	var age := progress * _duration - _impact
 	if age < 0.0 or age >= 0.62:

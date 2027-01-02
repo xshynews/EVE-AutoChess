@@ -167,6 +167,24 @@ var _stub: Texture2D = null
 var _busy_gen := 0
 
 
+func _release_channels() -> void:
+	for ch in _channels.values():
+		for vp in [ch.vp_a, ch.vp_b]:
+			if is_instance_valid(vp) and not vp.is_queued_for_deletion():
+				vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+				vp.queue_free()
+	_channels.clear()
+
+
+func _exit_tree() -> void:
+	cancel()
+
+
+func cancel() -> void:
+	_busy_gen += 1
+	_release_channels()
+
+
 func _ensure_channels(color_size: Vector2i, mask_size: Vector2i) -> void:
 	if _stub == null:
 		var img := Image.create(4, 4, false, Image.FORMAT_RGBA8)
@@ -200,7 +218,6 @@ func bake_all(step_map: Dictionary, color_size: Vector2i = Vector2i(1024, 512), 
 		ch.cursor = 0
 		ch.cur_is_a = true
 
-	var tree := get_tree()
 	while true:
 		if my_gen != _busy_gen or not is_inside_tree():
 			return {}
@@ -213,14 +230,15 @@ func bake_all(step_map: Dictionary, color_size: Vector2i = Vector2i(1024, 512), 
 		if not any:
 			break
 		await RenderingServer.frame_post_draw
-		if tree == null:
-			break
+		if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+			return {}
 
 	if my_gen != _busy_gen or not is_inside_tree():
 		return {}
 	var out := {}
 	for k in ["diffuse", "specular", "normal", "mask"]:
 		out[k] = (_channels[k] as _PingPongChannel).finish_texture()
+	_release_channels()
 	return out
 
 

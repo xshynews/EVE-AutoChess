@@ -1036,18 +1036,18 @@ static func validate() -> PackedStringArray:
 					% [String(sid2), _axis_name(bw)])
 		if not _is_axis_vec(pu):
 			problems.append("yaw 表：%s 的 up=%s 不是 ±X/±Y/±Z" % [String(sid2), _axis_name(pu)])
-			# ⑧ 语义表 ↔ 姿态表**交叉校验**：从 AXIS_REMAP 反解的船背轴必须一致
-			#
-			# ★ 47 轮修正：**必须带 `mesh_rot`**。
-			#   反解口径是「M 把 `mesh_rot·up` 送到 +Y」⇒ `mesh_rot·up = M⁻¹·(+Y)`。
-			#   旧写法 `up_axis_from_remap()` 直接读 `M⁻¹·(+Y)` —— 那是**根节点空间**的量，
-			#   而 `SHIP_AXES` 登记的是**网格空间**的轴，两者差着 `mesh_rot` 那一层
-			#   ⇒ 47 轮落表后本条对**全库 52 艘**齐刷刷报"两张表漂移"（假失败）。
-			#   ⚠️ 这正是红线 48 的同一根病根：**任何跨"根↔网格"的换算都必须显式带 `mesh_rot`**。
-			var up_r := up_axis_from_remap(sid2, mesh_rot_for(sid2))
-			if pu.distance_to(up_r) > 1e-6:
-				problems.append("yaw 表：%s 的 up=%s 与 AXIS_REMAP 反解 %s **不一致**（两张表漂移了）"
-						% [String(sid2), _axis_name(pu), _axis_name(up_r)])
+		# ⑧ 语义表 ↔ 姿态表**交叉校验**：从 AXIS_REMAP 反解的船背轴必须一致
+		#
+		# ★ 47 轮修正：**必须带 `mesh_rot`**。
+		#   反解口径是「M 把 `mesh_rot·up` 送到 +Y」⇒ `mesh_rot·up = M⁻¹·(+Y)`。
+		#   旧写法 `up_axis_from_remap()` 直接读 `M⁻¹·(+Y)` —— 那是**根节点空间**的量，
+		#   而 `SHIP_AXES` 登记的是**网格空间**的轴，两者差着 `mesh_rot` 那一层
+		#   ⇒ 47 轮落表后本条对**全库 52 艘**齐刷刷报"两张表漂移"（假失败）。
+		#   ⚠️ 这正是红线 48 的同一根病根：**任何跨"根↔网格"的换算都必须显式带 `mesh_rot`**。
+		var up_r := up_axis_from_remap(sid2, mesh_rot_for(sid2))
+		if pu.distance_to(up_r) > 1e-6:
+			problems.append("yaw 表：%s 的 up=%s 与 AXIS_REMAP 反解 %s **不一致**（两张表漂移了）"
+					% [String(sid2), _axis_name(pu), _axis_name(up_r)])
 	# ── ⑨ **舰艏必须落到世界 YZ 平面内（否则单 yaw 转不动 ⇒ 侧向飞）** ──
 	#    2026-09-27 第四十四轮新增。旧算式是 `R_y(−90°+θ)·M`，而 `R_y` **只动
 	#    X/Z 两个分量**：舰艏若被 `M` 送到 ±Y，那么**任何 extra_yaw 都救不回来**

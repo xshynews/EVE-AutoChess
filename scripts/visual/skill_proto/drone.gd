@@ -173,10 +173,13 @@ func pose_at(t: float) -> Transform3D:
 	var p: Vector3 = _path.call(t)
 	var a: Vector3 = _path.call(maxf(_launch, t-.023))
 	var b: Vector3 = _path.call(minf(_stop, t+.023))
-	var nose := a.direction_to(b)
-	var wing := nose.cross(UP).normalized()
 	var past: Vector3 = _path.call(maxf(_launch, t-.125))
 	var future: Vector3 = _path.call(minf(_stop, t+.125))
+	var nose := a.direction_to(b)
+	if nose.is_zero_approx(): nose = past.direction_to(future)
+	if nose.is_zero_approx(): nose = Vector3.RIGHT
+	var up := UP if absf(nose.y) < .999 else Vector3.BACK
+	var wing := nose.cross(up).normalized()
 	var turn := (p.direction_to(future) - past.direction_to(p)).dot(wing)
 	wing = wing.rotated(nose, .84*atan(turn*1.78))
 	return Transform3D(Basis(nose, wing.cross(nose), wing).scaled(Vector3.ONE*_scale_at(t)), p)

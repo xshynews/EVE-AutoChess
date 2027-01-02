@@ -750,7 +750,7 @@ func _face_transform() -> Transform2D:
 		var hover_k := lerpf(1., hover_zoom, lift)
 		k = lerpf(hover_k, 1., smoothstep(0., .25, _carry))
 		var base_lift := lift * (LIFT + (hover_zoom - 1.) * size.y * .5 + 145.)
-		dy -= lerpf(base_lift, PRESS_LIFT, _pressure)
+		dy -= lerpf(base_lift, maxf(PRESS_LIFT, base_lift - 8.), _pressure)
 	else:
 		dy += 6. * _pressure
 	angle += .018 * _pointer.x
@@ -1739,9 +1739,10 @@ func _title(layout: Dictionary, strip: bool, alpha: float, scan_flash: float, fr
 	var measured := face_font.get_string_size(title_str, LEFT, -1, fs).x
 	if measured > title.size.x:
 		# Preserve long upgraded names at the 12px floor.
-		_ink.draw_set_transform(title.position + Vector2.UP * dock_lift, 0., Vector2(title.size.x / measured, 1.))
+		var live_dock_lift := dock_lift * (1. - lift) if in_hand else dock_lift
+		_ink.draw_set_transform(title.position + Vector2.UP * live_dock_lift, 0., Vector2(title.size.x / measured, 1.))
 		_lettering(face_font, 0., title.size.y * .5, -1., title_str, fs, title_ink)
-		_ink.draw_set_transform(Vector2.UP * dock_lift)
+		_ink.draw_set_transform(Vector2.UP * live_dock_lift)
 	else:
 		_lettering(face_font, title.position.x, title.get_center().y, title.size.x, title_str, fs, title_ink)
 

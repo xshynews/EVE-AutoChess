@@ -13,6 +13,12 @@ static func _near(k, s: EveShip, ally: bool) -> Array:
 	return k.aim.around(s,s.body.position,CELL,ally)
 
 
+# Opening auras and links include cloaked allies. Enemy targeting still uses aim.
+static func _allies(k, s: EveShip, radius := INF) -> Array:
+	return k.sim.ships.filter(func(ally: EveShip) -> bool:
+		return ally.alive and ally.team == s.team and s.body.position.distance_to(ally.body.position) <= radius)
+
+
 static func _queue(k, s: EveShip, target: EveShip, amount: float, action := "hit", delay := 0.) -> void:
 	k._pending.append({"c":k._proc(s, &"equipment"),"target":target,"at":k.sim.elapsed+delay,"action":action,"amount":amount})
 
@@ -24,7 +30,7 @@ static func _highest(k, s: EveShip, n: int) -> Array:
 
 
 static func _links(k, s: EveShip) -> Array:
-	return k.aim.around(s,s.body.position,INF,true).filter(func(a):
+	return _allies(k, s).filter(func(a):
 		return a.skill_memory.get("equipment",[]).any(func(p):return p.has("level_per_link")))
 
 
@@ -82,16 +88,27 @@ static func _check_reactor_speed(s: EveShip, p: Dictionary) -> void:
 		m.fast = true
 
 
+# Dictionary keys compare by contents. Give each periodic item its own identity
+# on a combat-local copy, leaving catalog params and support references intact.
+static func _with_timer_key(p: Dictionary) -> Dictionary:
+	if not p.has("interval") and not p.has("level_per_link") and not p.has("aura_heal"): return p
+	if p.has("dot_shield") or p.has("block_top_casters"): return p
+	var item := p.duplicate()
+	item._timer_key = RefCounted.new()
+	return item
+
+
 static func open(k, s: EveShip) -> void:
 	var m := s.skill_memory
 	var c: Dictionary = k._proc(s)
+	m.equipment = m.equipment.map(_with_timer_key)
 	m.timers = {}
 	m.old_shield = s.hp.shield
 	for p in m.equipment:
 		if p.has("move_at_max_crit"):
 			_check_reactor_speed(s, p)
 		if p.has("aura_temp_shield"):
-			for ally: EveShip in _near(k,s,true):
+			for ally: EveShip in _allies(k, s, CELL):
 				var grant: float = p.aura_temp_shield * (p.self_mult if ally == s else 1)
 				var previous := float(ally.skill_memory.get("fleet_def_shield", 0.))
 				if grant > previous:
@@ -103,7 +120,7 @@ static func open(k, s: EveShip) -> void:
 			summon(k,s,k._sc_level(s)-1,s.body.position+Vector3.RIGHT*CELL*.5,p)
 		if p.has("battle_start_shield"): k._barrier(c,s,&"shield",p.battle_start_shield*k._sc_level(s),INF)
 		if p.has("aura_guard"):
-			for ally in _near(k,s,true):
+			for ally in _allies(k, s, CELL):
 				ally.skill_memory.aura_guard = maxf(ally.skill_memory.get("aura_guard",0.),p.aura_guard*(p.self_mult if ally==s else 1))
 		if p.has("stun_top_level"):
 			var pool := _highest(k,s,p.stun_top_level)
@@ -118,20 +135,20 @@ static func open(k, s: EveShip) -> void:
 		if p.has("aura_cap_regen") and not p.has("linger"):
 			m.cap_aura_rate = float(m.get("cap_aura_rate", 0.)) + float(p.aura_cap_regen)
 		if p.has("faction_hp_pct"):
-			for ally: EveShip in k.sim.ships:
-				if ally.alive and ally.team == s.team and ally.faction == s.faction:
+			for ally: EveShip in _allies(k, s):
+				if ally.faction == s.faction:
 					for layer in EveCombatCore.LAYERS:
 						ally.hp[layer] *= 1.+p.faction_hp_pct
 						ally.max_hp[layer] *= 1.+p.faction_hp_pct
 					ally.armor_struct = ally.max_hp.armor
 		if p.has("lateral_shield_share"):
-			for ally in _near(k,s,true):
+			for ally in _allies(k, s, CELL):
 				if ally != s and absf(ally.body.position.z-s.body.position.z)<CELL*.5:
 					# Do not pass another projector's borrowed power down the line.
 					var power: float = k._power(ally, false) - float(ally.skill_memory.get("extra_shield", 0.))
 					m.extra_shield = m.get("extra_shield", 0.) + power * p.lateral_shield_share
 		if p.has("redirect"):
-			for ally in k.aim.around(s,s.body.position,INF,true):
+			for ally in _allies(k, s):
 				if ally != s and ally.skill_memory.get("equipment",[]).any(func(q):return q.has("protect")):
 					m.redirect_id = ally.id
 					break
@@ -144,23 +161,23 @@ static func refresh_cap_auras(k) -> void:
 	for ship: EveShip in k.sim.ships:
 		var m := ship.skill_memory
 		if not ship.alive or not m.has("cap_aura_rate") or m.get("expires", INF) <= k.sim.elapsed: continue
-		for ally: EveShip in _near(k, ship, true):
+		for ally: EveShip in _allies(k, ship, CELL):
 			ally.skill_memory.aura_cap = float(ally.skill_memory.get("aura_cap", 0.)) + float(m.cap_aura_rate)
 
 
 static func tick(k, s: EveShip) -> void:
 	var m := s.skill_memory
 	var now: float = k.sim.elapsed
-	for i in m.equipment.size():
-		var p: Dictionary = m.equipment[i]
+	# A hit can expire temporary equipment while this tick is still running.
+	for p: Dictionary in m.equipment.duplicate():
 		if p.has("per_enemy_armor"): _reactive_armor(k, s, p)
 		if p.has("cap_step"): observe_cap(s)
-		if not p.has("interval") and not p.has("level_per_link") and not p.has("aura_heal"): continue
-		if p.has("dot_shield") or p.has("block_top_casters"): continue
+		if not p.has("_timer_key"): continue
 		var period := float(p.get("interval",1.))
 		var first := 0. if p.has("opening_attacks") or p.has("level_per_link") else period
-		if now+.000001 < m.timers.get(i,first): continue
-		m.timers[i] = float(m.timers.get(i,first))+period
+		var due := float(m.timers.get(p._timer_key, first))
+		if now + .000001 < due: continue
+		m.timers[p._timer_key] = due + period
 		var c: Dictionary = k._proc(s, &"equipment")
 		if p.has("burn_flat"):
 			for t in _near(k,s,false):
@@ -191,16 +208,17 @@ static func tick(k, s: EveShip) -> void:
 				var other: EveShip = pool.pop_at(k.sim.rng.randi_range(0,pool.size()-1))
 				k._hit(c,other,other.total_max_hp()*p.target_hp,"impact",false)
 		if p.has("aura_heal"):
-			for ally in _near(k,s,true): ally.skill_memory.aura_until = now+p.linger
-			for ally in k.aim.around(s,s.body.position,INF,true):
-				if ally.skill_memory.get("aura_until",0.) >= now:
+			for ally in _allies(k, s, CELL):
+				ally.skill_memory.get_or_add("aura_until_by_src", {})[s.id] = now+p.linger
+			for ally in _allies(k, s):
+				if float(ally.skill_memory.get("aura_until_by_src", {}).get(s.id, 0.)) >= now:
 					k._charge(c,ally,p.aura_cap_regen)
 					k._heal_total(c,ally,ally.total_max_hp()*p.aura_heal)
 
 
 static func _royal_passive_active(s: EveShip, p: Dictionary) -> bool:
 	if p.get("exclusive_pool", "") != "amarr_royal": return false
-	if s.faction_name() == "艾玛": return true
+	if s.faction == EveShip.Faction.AMARR: return true
 	return bool(s.get_meta(&"royal_all_factions", false))
 
 
@@ -224,15 +242,22 @@ static func cast(k, s: EveShip) -> void:
 				if pool.size(): k._effect(k._proc(s),pool[k.sim.rng.randi_range(0,pool.size()-1)],"disarm",p.duration)
 		if p.has("royal_cast_immune_sec") and _royal_passive_active(s, p):
 			k._effect(k._proc(s, &"equipment"), s, "immune", float(p.royal_cast_immune_sec))
-		if p.has("royal_combo_casts") and not m.has("echo") and not m.has("echoing"):
+		if p.has("royal_combo_casts") and _royal_passive_active(s, p) and not m.has("echoing"):
 			if int(m.get("royal_combo_used", 0)) < int(p.get("royal_combo_limit", 1)):
 				var seen: int = int(m.get("royal_combo_seen", 0)) + 1
-				if seen >= int(p.royal_combo_casts):
-					m.royal_combo_seen = 0
-					m.royal_combo_used = int(m.get("royal_combo_used", 0)) + 1
-					m.echo = true
+				var need: int = int(p.royal_combo_casts)
+				if seen >= need:
+					if not m.has("echo"):
+						m.royal_combo_seen = 0
+						m.royal_combo_used = int(m.get("royal_combo_used", 0)) + 1
+						m.royal_combo_pending = need
+						m.echo = true
+					else:
+						# Hold at threshold-1 when another effect already armed an echo this cast.
+						m.royal_combo_seen = maxi(0, need - 1)
 				else:
 					m.royal_combo_seen = seen
+	for p in m.equipment:
 		if p.has("repeat_cast") and not m.has("echo") and not m.has("echoing"):
 			var chance := minf(p.melee_limit if s.range_cells <= 1 else 1.,p.repeat_cast+floorf(k._sc_level(s)/7.)*p.per_7_levels)
 			if k.sim.rng.randf() < chance: m.echo = true
@@ -273,15 +298,35 @@ static func incoming(k, s: EveShip, t: EveShip, raw: float, basic: bool) -> floa
 	return raw
 
 
+# Finish the existing hit after mitigation and damage sharing, before revives.
+# A second damage dispatch would split the execute and publish two deaths.
+static func resolve_execute(s: EveShip, t: EveShip, result: Dictionary, damage_origin: StringName) -> void:
+	if damage_origin != &"skill" or result.applied <= 0. or not s.alive or s.team == t.team:
+		return
+	if not t.alive or t.total_hp() <= 0. or t.skill_memory.has("executing"):
+		return
+	for p in s.skill_memory.get("equipment", []):
+		if not p.has("royal_skill_execute") or not _royal_passive_active(s, p):
+			continue
+		if t.total_hp() > t.total_max_hp() * float(p.royal_skill_execute):
+			continue
+		t.skill_memory.executing = true
+		for layer in EveCombatCore.LAYERS:
+			var left := float(t.hp[layer])
+			if left <= 0.: continue
+			t.hp[layer] = 0.
+			result.applied += left
+			result.applied_by_layer[layer] = result.applied_by_layer.get(layer, 0.) + left
+			result.breaks.append(layer)
+		t.skill_barriers.clear()
+		t.skill_memory.erase("executing")
+		return
+
+
 static func hit(k, s: EveShip, t: EveShip, applied: float, basic: bool) -> void:
 	if applied <= 0. or not s.alive or t.team == s.team: return
 	var m := s.skill_memory
 	var c: Dictionary = k._proc(s)
-	if not basic and t.alive:
-		for p in m.equipment:
-			if p.has("royal_skill_execute") and _royal_passive_active(s, p) and t.total_hp() <= t.total_max_hp() * float(p.royal_skill_execute):
-				k._hit(k._proc(s, &"equipment"), t, t.total_max_hp() * 100.0, "impact", false)
-				break
 	var leech := float(m.mods.get("lifesteal",0.))
 	for p in m.equipment:
 		if p.has("ignite_threshold") and m.get("shield_hit",false) and m.get("shield_applied",applied) > t.max_hp.shield*p.ignite_threshold and not m.has("gear_dot"):

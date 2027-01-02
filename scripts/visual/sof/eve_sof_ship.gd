@@ -16,6 +16,7 @@ const SHADERS := {
 var ship_id: String = ""
 var ship_def: Dictionary = {}
 static var _live_instances: Array[WeakRef] = []
+static var _since_prune := 0
 static var _compat_checked: bool = false
 static var _is_compat_renderer: bool = false
 
@@ -23,16 +24,19 @@ static var _is_compat_renderer: bool = false
 static func instantiated_count() -> int:
 	# 仅统计仍在场景树中的存活节点；历史实例化过不能作为当前战场已走 SOF 的证据。
 	var alive: Array[WeakRef] = []
+	var in_tree := 0
 	for ref in _live_instances:
 		var obj: Variant = ref.get_ref() if ref != null else null
 		if obj == null or not is_instance_valid(obj):
 			continue
 		var node := obj as Node3D
-		if node == null or not node.is_inside_tree() or node.is_queued_for_deletion():
+		if node == null or node.is_queued_for_deletion():
 			continue
 		alive.append(ref)
+		if node.is_inside_tree(): in_tree += 1
 	_live_instances = alive
-	return alive.size()
+	_since_prune = 0
+	return in_tree
 
 
 static func _is_compat() -> bool:
@@ -98,6 +102,8 @@ static func instantiate(id: StringName, skin: Variant = null, env_map: Texture2D
 	node.set_meta(&"sof_canonical_axes", true)
 	node.set_meta(&"sof_ship_id", k)
 	_live_instances.append(weakref(node))
+	_since_prune += 1
+	if _since_prune >= 32: instantiated_count()
 	return node
 
 
@@ -431,10 +437,12 @@ func reset_to_default() -> void:
 			sm = _build_area_material(ad, base_kind)
 			(item["mesh_instance"] as MeshInstance3D).set_surface_override_material(int(item["surface"]), sm)
 			item["mat"] = sm
-		_apply_area_textures(sm, ad.get("textures", {}), base_kind)
 		sm.set_shader_parameter("full_pbr", false)
 		sm.set_shader_parameter("has_orm_tex", false)
 		sm.set_shader_parameter("has_emissive_tex", false)
+		sm.set_shader_parameter("orm_tex", null)
+		sm.set_shader_parameter("emissive_tex", null)
+		_apply_area_textures(sm, ad.get("textures", {}), base_kind)
 		_write_material_slots(sm, ad.get("materials", {}))
 		sm.set_shader_parameter("general_data", _v4(ad.get("general_data", [1, 1, 0, 0]), Vector4(1, 1, 0, 0)))
 		var gc := _v3(ad.get("glow_color", [1, 1, 1]), Vector3.ONE)

@@ -25,7 +25,8 @@ void fragment() {
 	float s = fract(hull_point.z * 1.75 + hull_point.x * 0.58 + hull_point.y * 0.21
 		- age * 0.19 + seed);
 	float band = smoothstep(0.015, 0.065, s) * (1.0 - smoothstep(0.27, 0.39, s));
-	float line = exp(-pow((s - 0.072) * 100.0, 2.0));
+	float line_d = (s - 0.072) * 100.0;
+	float line = exp(-line_d * line_d);
 	float scan_phase = hull_point.y * 62.0 + hull_point.z * 11.0 - age * 0.27;
 	float scan = pow(max(0.0, sin(scan_phase * 6.283185)), 14.0);
 	float aa = clamp(0.13 / max(fwidth(scan_phase), 0.13), 0.0, 1.0);

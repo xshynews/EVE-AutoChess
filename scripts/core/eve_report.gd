@@ -1,5 +1,5 @@
 extends Node
-## 诊断上报（心跳 / 崩溃 / 手动反馈）—— **由主菜单创建**，⛔ 不是 autoload。
+## 诊断上报（心跳 / 崩溃 / 手动反馈）—— 由 EveBoot 持有，旧完整包由主菜单补建。
 ##
 ## ══════════════════════════════════════════════════════════════════
 ##  ★★ 2026-11-07 事故后重写：为什么它不是 autoload
@@ -22,9 +22,7 @@ extends Node
 ##    1. 本文件**不许**注册回 autoload。
 ##    2. 别的脚本**不许**写 `EveReport.xxx`（裸引用 autoload 名）。
 ##    3. 本文件**不许**读 `EveBoot.had_unclean_exit` / `unclean_ts` / `log_snapshot_path`
-##       —— 那些是 2026-11-07 才加的字段，而 `EveBoot` 节点在 pck 挂载**之前**
-##       就实例化了，脚本永远是基础包里的老版本 ⇒ 老客户端上这些字段不存在。
-##       （`EveBoot` 排在 `EveUpdater` 前面，所以它永远吃不到热更。见 `_prev_dict()`。）
+##       —— 老完整包在挂载前就实例化了 EveBoot，可能没有这些字段。
 ##
 ##  ⚠️ 同理，**任何**跨 pck 边界访问 autoload 成员都得先做存在性检查：
 ##     autoload 节点是老脚本，调用方是新脚本。见 `eve_main_menu._up_has()`。
@@ -88,7 +86,7 @@ const REPORTED_TS := "user://report_last.txt"
 ## ★ 本次会话的存活标记。三个阶段，用数字记：
 ##   0 = 引擎起来了（但界面还没铺出来）
 ##   1 = 主菜单已经能看见（`mark_ui_ready()` 写的）
-##   2 = 正常退出了（`WM_CLOSE_REQUEST` 写的）
+##   2 = 正常退出（主动退出、热更重启或关窗）
 ## 下次启动读它：
 ##   · 文件不存在       → 首次运行，或玩家删过 user:// ⇒ 不算崩溃
 ##   · 0                → **上次黑屏/启动期崩溃**（正是 Windows 黑屏要抓的）
@@ -105,8 +103,9 @@ const OPT_OUT := "user://report_off"
 
 ## 全进程只允许跑一份（autoload 若还在 + 主菜单自建，会打架）。
 static var _started := false
+static var _clean_exit := false
 
-var _posting := false
+static var _queue_seq := 0
 ## 最近一次上报的结果（给界面/日志看，⛔ 不要拿它做流程判断）。
 var last_status := ""
 ## 上次会话的状态，`start()` 时算好存着（`mark_ui_ready()` 之后会被覆盖）。
@@ -137,25 +136,37 @@ func start() -> void:
 
 
 func _boot() -> void:
-	# 顺序有讲究：先读上次状态（晚一步就被本次的 `_write_stage(0)` 盖掉了）。
+	# 顺序有讲究：先读上次状态并在任意 await 前同步抓好崩溃现场，避免中途退出/热更/后台快照覆盖丢失。
 	_prev_stage = _read_stage()
 	_prev_ts = _read_ts_of_alive()
+	var crash_payload := {}
+	if _prev_stage >= 0 and _prev_stage <= 1 and not (_read_ts(REPORTED_TS) == _prev_ts and _prev_ts > 0):
+		crash_payload = _build_crash_payload(_prev_stage)
 	_write_stage(0)
-
-	# 日志尾部必须在**本次启动写满之前**抓：晚点就混进本次的噪音了。
-	await _flush_queue()
-	await _maybe_heartbeat()
 
 	# [WHY] 0 = 上次连主菜单都没出来 ⇒ 黑屏。这是最该拿到现场的形态。
 	#       1 = 主菜单出来了但没正常退出 ⇒ 运行中崩溃/被系统杀。
-	if _prev_stage >= 0 and _prev_stage <= 1:
-		await _report_crash(_prev_stage)
+	if not crash_payload.is_empty():
+		await _send_crash_payload(crash_payload)
+	await _flush_queue()
+	await _maybe_heartbeat()
 
 
 ## 主菜单铺好后由 `eve_main_menu` 调用。写 stage=1，下次启动就知道「这次是好的」。
 func mark_ui_ready() -> void:
-	if _started:
+	if _started and not _clean_exit and not OS.has_feature("web") and not FileAccess.file_exists(OPT_OUT):
 		_write_stage(1)
+
+
+## 先标记再启动替代进程，避免新进程读到未退出的旧会话。
+static func mark_clean_exit() -> void:
+	if _clean_exit or OS.has_feature("web"):
+		return
+	_clean_exit = true
+	if not FileAccess.file_exists(OPT_OUT):
+		_write_stage(2)
+	if OS.has_feature("mobile") and FileAccess.file_exists("user://run.flag"):
+		DirAccess.remove_absolute("user://run.flag")
 
 
 ## ── 手动反馈（主菜单右下角「Bug 反馈」按钮 / 版本号）──────────────────
@@ -167,6 +178,35 @@ const FEEDBACK_TITLE := "问题反馈"
 const FEEDBACK_MASK := "当时在做什么？（可不填）"
 const FEEDBACK_PLACEHOLDER := "比如：选完指挥官、点开始游戏时闪退"
 const FEEDBACK_NOTE_MAX := 120
+
+
+class BugFeedbackDialog extends CanvasLayer:
+	func _init() -> void:
+		layer = 100
+		process_mode = Node.PROCESS_MODE_ALWAYS
+
+	func _input(event: InputEvent) -> void:
+		if event.is_action_pressed("ui_cancel") or (event is InputEventKey
+				and event.pressed and not event.echo and event.keycode == KEY_ESCAPE):
+			get_viewport().set_input_as_handled()
+			queue_free()
+		elif event is InputEventKey:
+			var focus := get_viewport().gui_get_focus_owner()
+			if focus == null or not is_ancestor_of(focus):
+				get_viewport().set_input_as_handled()
+			elif not (focus is LineEdit or focus is TextEdit):
+				var k := event as InputEventKey
+				var nav := (event.is_action("ui_accept") or event.is_action("ui_select")
+						or event.is_action("ui_focus_next") or event.is_action("ui_focus_prev")
+						or k.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_TAB, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN])
+				if not nav:
+					get_viewport().set_input_as_handled()
+
+	# 先让 NoteEdit 和按钮接收键盘输入，再拦截剩余按键，避免触发菜单快捷键。
+	func _shortcut_input(event: InputEvent) -> void:
+		if event is InputEventKey:
+			get_viewport().set_input_as_handled()
+
 
 ## [WHY] 2027-01-01 换掉原生 `ConfirmationDialog`：它是真正的 OS 窗口
 ##       （系统标题栏 + 灰底），与游戏窗口语言不搭，文案里的 `**` 还原样显示。
@@ -182,30 +222,30 @@ func open_feedback(dry_run: bool = false) -> void:
 		return
 	var old := tree.root.get_node_or_null("BugFeedbackDialog")
 	if old != null:
+		tree.root.remove_child(old)
 		old.queue_free()
 	tree.root.add_child(_build_feedback_dialog(dry_run))
 
 
-func _build_feedback_dialog(dry_run: bool) -> Control:
-	# ① Control 而不是 Window：Window 会变成真正的 OS 窗口（同 EveConfirmDialog 顶注）
-	var layer := Control.new()
+func _build_feedback_dialog(dry_run: bool) -> CanvasLayer:
+	# ① CanvasLayer(layer=100)：压在 StarChessSettings(layer=80) 之上，且直接挂 Scrim/Center 保持 Center/Card 路径兼容
+	var layer := BugFeedbackDialog.new()
 	layer.name = "BugFeedbackDialog"
-	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	layer.mouse_filter = Control.MOUSE_FILTER_STOP
-	layer.process_mode = Node.PROCESS_MODE_ALWAYS
 
-	# ② 全屏压暗（与 EveConfirmDialog 同色同手法）
+	# ② 全屏压暗（与 EveConfirmDialog 同色同手法；直接吃外围点击）
 	var dim := ColorRect.new()
 	dim.name = "Scrim"
 	dim.color = Color(0.02, 0.03, 0.04, 0.45)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_ENABLED
 	layer.add_child(dim)
 
 	var center := CenterContainer.new()
 	center.name = "Center"
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_ENABLED
 	layer.add_child(center)
 
 	# ③ 卡片：EveWindow / EveConfirmDialog 同款面板（实底 · 1px 边框 · 直角）
@@ -311,11 +351,11 @@ func _build_feedback_dialog(dry_run: bool) -> Control:
 		close_ref.pressed.connect(layer.queue_free)
 	send_btn.pressed.connect(_submit_feedback.bind(layer, edit, dry_run))
 	edit.text_submitted.connect(func(_t: String) -> void: _submit_feedback(layer, edit, dry_run))
-	layer.gui_input.connect(func(ev: InputEvent) -> void:
+	dim.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			layer.queue_free())
 	# 默认焦点给输入框（顺手就能打字；不想写直接点发送）
-	edit.call_deferred("grab_focus")
+	layer.ready.connect(edit.grab_focus, CONNECT_ONE_SHOT)
 	return layer
 
 
@@ -397,7 +437,7 @@ func _find_by_name(n: Node, nm: String) -> Node:
 
 
 ## 提交：收起弹窗 → 广播 note → 发送（dry_run 只到信号为止）。
-func _submit_feedback(layer: Control, edit: LineEdit, dry_run: bool) -> void:
+func _submit_feedback(layer: Node, edit: LineEdit, dry_run: bool) -> void:
 	if layer == null or not is_instance_valid(layer):
 		return
 	var note := ""
@@ -421,11 +461,11 @@ func _maybe_heartbeat() -> void:
 	var last := _read_ts(HEARTBEAT_TS)
 	if last > 0 and now - last < HEARTBEAT_GAP_SEC:
 		return
-	_write_ts(HEARTBEAT_TS, now)
 	var p := collect("heartbeat", "")
 	# 心跳不带日志：省流量，也避免日志里出现玩家自己的东西被顺手传走。
 	p["log_tail"] = ""
 	if await _post(p):
+		_write_ts(HEARTBEAT_TS, now)
 		last_status = "心跳已发送"
 		print("[EveReport] heartbeat 已送达")
 	else:
@@ -437,13 +477,38 @@ func _maybe_heartbeat() -> void:
 ## ── 崩溃上报 ──────────────────────────────────────────────────
 ## [WHY] 不弹窗。玩家黑屏时看不到、也点不到任何按钮，
 ##       弹窗 = 永远收不到现场。这是我们和玩家之间唯一的信息通道。
+func _build_crash_payload(stage: int) -> Dictionary:
+	var note := "启动期黑屏/崩溃（未到主菜单）" if stage == 0 else "运行中未正常退出"
+	var payload := collect("crash", note)
+	# [WHY] 崩溃的日志尾要抓**闪退那次**的轮转文件，见 `_newest_rotated_log()`。
+	#       `collect()` 里默认读的 `godot.log` 此时已是新会话的日志。
+	payload["log_source"] = _crash_log_name()
+	payload["log_tail"] = _crash_log_tail()
+	var chess_trace := _starchess_trace_for_prev_session()
+	if not chess_trace.is_empty():
+		payload["starchess_trace"] = chess_trace
+	return payload
+
+
+func _send_crash_payload(payload: Dictionary) -> void:
+	# 先落盘再发网，确保玩家在超时前退出或接受热更重启也不会丢失崩溃现场。
+	var queued_path := _queue(payload)
+	_write_ts(REPORTED_TS, _prev_ts)
+	if await _post(payload):
+		if not queued_path.is_empty():
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(queued_path))
+		last_status = "已发送"
+		print("[EveReport] crash 上报成功")
+	else:
+		last_status = "网络不通，已存入本地队列"
+		print("[EveReport] crash 上报失败，已入队")
+
+
 func _report_crash(stage: int) -> void:
 	# [WHY] 同一个现场只报一次：不然玩家每次启动都要重传一遍同样的东西。
 	if _read_ts(REPORTED_TS) == _prev_ts and _prev_ts > 0:
 		return
-	var note := "启动期黑屏/崩溃（未到主菜单）" if stage == 0 else "运行中未正常退出"
-	await _send("crash", note)
-	_write_ts(REPORTED_TS, _prev_ts)
+	await _send_crash_payload(_build_crash_payload(stage))
 
 
 func _send(kind: String, note: String) -> void:
@@ -466,7 +531,7 @@ func _send(kind: String, note: String) -> void:
 
 
 ## ── 存活标记 ──────────────────────────────────────────────────
-func _write_stage(stage: int) -> void:
+static func _write_stage(stage: int) -> void:
 	var f := FileAccess.open(ALIVE_MARK, FileAccess.WRITE)
 	if f == null:
 		return
@@ -493,6 +558,16 @@ func _read_stage() -> int:
 	return -1
 
 
+static func _safe_int(s: String, fallback: int = 0) -> int:
+	var t := s.strip_edges()
+	return int(t) if t.is_valid_int() and t.length() <= 18 else fallback
+
+
+static func _parse_json_quiet(raw: String) -> Variant:
+	var j := JSON.new()
+	return j.data if j.parse(raw) == OK else null
+
+
 func _read_ts_of_alive() -> int:
 	if not FileAccess.file_exists(ALIVE_MARK):
 		return 0
@@ -504,8 +579,7 @@ func _read_ts_of_alive() -> int:
 	for line in txt.split("\n"):
 		var s := String(line).strip_edges()
 		if s.begins_with("ts="):
-			var v := s.substr(3).strip_edges()
-			return int(v) if v.is_valid_int() else 0
+			return _safe_int(s.substr(3), 0)
 	return 0
 
 
@@ -517,7 +591,7 @@ func _read_ts(path: String) -> int:
 		return 0
 	var s := f.get_as_text().strip_edges()
 	f.close()
-	return int(s) if s.is_valid_int() else 0
+	return _safe_int(s, 0)
 
 
 func _write_ts(path: String, ts: int) -> void:
@@ -566,11 +640,11 @@ func collect(kind: String, note: String = "") -> Dictionary:
 
 ## 自己读 build_info.json，⛔ 不走 `EveUpdater.build_info()`：
 ## 那是 autoload 实例上的老脚本，虽然 b35 就有这个方法，但没必要给自己留这个依赖。
-func _build_info() -> Dictionary:
+static func _build_info() -> Dictionary:
 	if FileAccess.file_exists("res://build_info.json"):
 		var f := FileAccess.open("res://build_info.json", FileAccess.READ)
 		if f != null:
-			var d: Variant = JSON.parse_string(f.get_as_text())
+			var d: Variant = _parse_json_quiet(f.get_as_text())
 			f.close()
 			if typeof(d) == TYPE_DICTIONARY:
 				return d
@@ -631,22 +705,21 @@ func _scene_name() -> String:
 ## ⚠️ 桌面端没有切后台快照（老 `EveBoot` 那段只在 mobile 跑），所以退到 godot.log。
 ##    崩溃报告 ⛔ 不走这里 —— 见 `_crash_log_tail()`（要抓的是闪退那次）。
 func _log_tail() -> String:
-	const SNAP := "user://logs/last_session.log"
-	const CUR := "user://logs/godot.log"
-	if FileAccess.file_exists(SNAP):
-		return _read_tail(SNAP)
-	if FileAccess.file_exists(CUR):
-		return _read_tail(CUR)
-	return ""
+	return _read_tail(_newer_log("user://logs/godot.log", "user://logs/last_session.log"))
 
 
-## 崩溃报告专用：抓**上一次（闪退的）会话**的日志尾。
-## 优先级：移动端切后台快照 last_session.log → 最新的轮转日志 → godot.log（首次启动无轮转时兜底）。
+# 同秒时优先完整日志，快照可能只包含切后台前的一部分。
+static func _newer_log(primary: String, snapshot: String) -> String:
+	if not FileAccess.file_exists(snapshot):
+		return primary
+	if primary == "" or not FileAccess.file_exists(primary):
+		return snapshot
+	return snapshot if FileAccess.get_modified_time(snapshot) > FileAccess.get_modified_time(primary) else primary
+
+
+## 崩溃报告只比较上次会话的候选文件，避免混入本次启动日志。
 func _crash_log_tail() -> String:
-	var n := _crash_log_name()
-	if n == "godot.log":
-		return _log_tail()
-	return _read_tail("user://logs/" + n)
+	return _read_tail("user://logs/" + _crash_log_name())
 
 
 ## 读取上一会话留下的星舰战斗面包屑。
@@ -660,26 +733,29 @@ func _starchess_trace_for_prev_session() -> String:
 		return ""
 	var txt := f.get_as_text()
 	f.close()
-	if txt.length() > STAR_CHESS_TRACE_MAX:
-		txt = txt.left(STAR_CHESS_TRACE_MAX)
 	var written_at := 0
 	for line in txt.split("\n"):
 		if line.begins_with("written_at="):
-			written_at = int(line.substr(11).strip_edges())
-			break
+			written_at = _safe_int(line.substr(11), 0)
+			if written_at > 0:
+				break
 	if written_at <= 0:
 		return ""
 	if _prev_ts > 0 and written_at + 10 < _prev_ts:
 		return ""
+	if txt.length() > STAR_CHESS_TRACE_MAX:
+		txt = txt.right(STAR_CHESS_TRACE_MAX)
 	return txt
 
 
 func _crash_log_name() -> String:
-	const SNAP := "user://logs/last_session.log"
-	if FileAccess.file_exists(SNAP):
-		return "last_session.log"
-	var p := _newest_rotated_log()
-	return p.get_file() if p != "" else "godot.log"
+	var rotated := _newest_rotated_log()
+	var snap := "user://logs/last_session.log"
+	if rotated.is_empty():
+		if not FileAccess.file_exists(snap) or FileAccess.get_modified_time(snap) < _prev_ts:
+			return "godot.log"
+		return snap.get_file()
+	return _newer_log(rotated, snap).get_file()
 
 
 ## 最新的一份**轮转日志**（= 上一次会话留下的那份）。
@@ -725,10 +801,6 @@ func _read_tail(path: String) -> String:
 
 ## ── 网络 ──────────────────────────────────────────────────────
 func _post(payload: Dictionary) -> bool:
-	if _posting:
-		return false
-	_posting = true
-
 	var body := JSON.stringify(payload)
 	if body.length() > BODY_BYTES_MAX:
 		# [WHY] 兜底砍日志：宁可少发细节，也不能发个 1MB 的包去挤 4Mbps 的出口。
@@ -736,6 +808,7 @@ func _post(payload: Dictionary) -> bool:
 		payload["truncated"] = true
 		body = JSON.stringify(payload)
 
+	# 每次提交独占请求节点，手动反馈无需等待启动时的补发和心跳。
 	var http := HTTPRequest.new()
 	http.timeout = REQ_TIMEOUT
 	add_child(http)
@@ -743,26 +816,31 @@ func _post(payload: Dictionary) -> bool:
 			HTTPClient.METHOD_POST, body)
 	if err != OK:
 		http.queue_free()
-		_posting = false
 		return false
 
 	var res: Array = await http.request_completed
 	http.queue_free()
-	_posting = false
-	var code := int(res[1]) if res.size() > 1 else 0
+	if res.size() < 2 or res[0] != HTTPRequest.RESULT_SUCCESS:
+		return false
+	var code := int(res[1])
 	return code >= 200 and code < 300
 
 
 ## ── 离线队列 ──────────────────────────────────────────────────
-func _queue(payload: Dictionary) -> void:
+func _queue(payload: Dictionary) -> String:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(QUEUE_DIR))
-	var path := "%s/%d.json" % [QUEUE_DIR, int(Time.get_unix_time_from_system())]
+	var ts := int(Time.get_unix_time_from_system())
+	var path := ""
+	while path.is_empty() or FileAccess.file_exists(path):
+		_queue_seq += 1
+		path = "%s/%d_%08d.json" % [QUEUE_DIR, ts, _queue_seq]
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
-		return
+		return ""
 	f.store_string(JSON.stringify(payload))
 	f.close()
 	_trim_queue()
+	return path
 
 
 ## 补发：一次只发一条（启动阶段不要在网络上逗留）。
@@ -781,7 +859,7 @@ func _flush_queue() -> void:
 			continue
 		var txt := f.get_as_text()
 		f.close()
-		var data: Variant = JSON.parse_string(txt)
+		var data: Variant = _parse_json_quiet(txt)
 		if typeof(data) != TYPE_DICTIONARY:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 			continue
@@ -789,7 +867,7 @@ func _flush_queue() -> void:
 		if await _post(payload):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 			print("[EveReport] 补发成功：%s" % n)
-			return
+		return
 
 
 ## 队列维护：过期清掉 + 只留最新 QUEUE_MAX 条。
@@ -803,7 +881,7 @@ func _trim_queue() -> void:
 		if not n.ends_with(".json"):
 			continue
 		var path := QUEUE_DIR + "/" + n
-		var ts := int(n.get_basename())
+		var ts := int(n.get_basename().get_slice("_", 0))
 		if ts <= 0 or now - ts > QUEUE_KEEP_SEC:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 			continue
@@ -816,7 +894,5 @@ func _trim_queue() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		# 走完了退出流程 = 正常退出，下次启动不该报「崩溃」。
-		if _started:
-			_write_stage(2)
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and _started:
+		mark_clean_exit()

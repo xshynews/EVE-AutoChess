@@ -31,11 +31,13 @@
 #  用法：
 #      sudo sh harden_node.sh          # 应用 iptables 规则（Caddy 部分需手工覆盖配置）
 # =============================================================================
-set -u
+set -eu
 
 # ── 1) iptables 限流（幂等：先删后插）────────────────────────────────
-R_CONN='-p tcp --dport 80 -m connlimit --connlimit-above 24 --connlimit-mask 32 -j REJECT --reject-with tcp-reset'
-R_HTTP='-p tcp --dport 80 -m hashlimit --hashlimit-name h80 --hashlimit-above 40/sec --hashlimit-burst 80 --hashlimit-mode srcip --hashlimit-htable-expire 30000 --hashlimit-htable-size 8192 -j DROP'
+OLD_R_CONN='-p tcp --dport 80 -m connlimit --connlimit-above 24 --connlimit-mask 32 -j REJECT --reject-with tcp-reset'
+R_CONN='-p tcp -m conntrack --ctstate NEW -m multiport --dports 80,443,8443 -m connlimit --connlimit-above 24 --connlimit-mask 32 -j REJECT --reject-with tcp-reset'
+OLD_R_HTTP='-p tcp --dport 80 -m hashlimit --hashlimit-name h80 --hashlimit-above 40/sec --hashlimit-burst 80 --hashlimit-mode srcip --hashlimit-htable-expire 30000 --hashlimit-htable-size 8192 -j DROP'
+R_HTTP='-p tcp -m conntrack --ctstate NEW -m multiport --dports 80,443,8443 -m hashlimit --hashlimit-name h80 --hashlimit-above 40/sec --hashlimit-burst 80 --hashlimit-mode srcip --hashlimit-htable-expire 30000 --hashlimit-htable-size 8192 -j DROP'
 R_UDP='-p udp --dport 27100 -m hashlimit --hashlimit-name hudp --hashlimit-above 300/sec --hashlimit-burst 600 --hashlimit-mode srcip --hashlimit-htable-expire 20000 --hashlimit-htable-size 16384 -j DROP'
 # 22 端口：挡 SSH 爆破。
 #  ⚠️ 为什么不直接把 sshd 改成「禁密码 + 禁 root 直连」——自动化通道做不到，
@@ -44,13 +46,16 @@ R_UDP='-p udp --dport 27100 -m hashlimit --hashlimit-name hudp --hashlimit-above
 #     所以退一步，在网络层把爆破速率压死：正常登录一次只几条连接，
 #     爆破脚本每 IP 每分钟几百次，6/min 足够把它拖死而我们毫无感觉。
 #  ✅ 真正禁密码登录的命令见 docs/联机与热更部署.md 末尾（需本人手工执行）。
-R_SSH_CONN='-p tcp --dport 22 -m connlimit --connlimit-above 6 --connlimit-mask 32 -j REJECT --reject-with tcp-reset'
-R_SSH_RATE='-p tcp --dport 22 -m hashlimit --hashlimit-name h22 --hashlimit-above 6/min --hashlimit-burst 8 --hashlimit-mode srcip --hashlimit-htable-expire 300000 --hashlimit-htable-size 8192 -j DROP'
+OLD_R_SSH_CONN='-p tcp --dport 22 -m connlimit --connlimit-above 6 --connlimit-mask 32 -j REJECT --reject-with tcp-reset'
+R_SSH_CONN='-p tcp -m conntrack --ctstate NEW --dport 22 -m connlimit --connlimit-above 6 --connlimit-mask 32 -j REJECT --reject-with tcp-reset'
+OLD_R_SSH_RATE='-p tcp --dport 22 -m hashlimit --hashlimit-name h22 --hashlimit-above 6/min --hashlimit-burst 8 --hashlimit-mode srcip --hashlimit-htable-expire 300000 --hashlimit-htable-size 8192 -j DROP'
+R_SSH_RATE='-p tcp -m conntrack --ctstate NEW --dport 22 -m hashlimit --hashlimit-name h22 --hashlimit-above 6/min --hashlimit-burst 8 --hashlimit-mode srcip --hashlimit-htable-expire 300000 --hashlimit-htable-size 8192 -j DROP'
 
 # ⚠️ 变量传给 iptables 时**不要加引号**：加了引号整个字符串会作为单个参数
 #    传进去，iptables 报 `unknown protocol " tcp --dport 80 -m connlimit..."`。
-for R in "$R_CONN" "$R_HTTP" "$R_UDP" "$R_SSH_CONN" "$R_SSH_RATE"; do
-  iptables -D INPUT $R 2>/dev/null
+# 升级时同时移除旧的逐包限流，防止已建立的 SSH 连接仍被旧规则丢包。
+for R in "$OLD_R_SSH_RATE" "$OLD_R_HTTP" "$OLD_R_SSH_CONN" "$OLD_R_CONN" "$R_CONN" "$R_HTTP" "$R_UDP" "$R_SSH_CONN" "$R_SSH_RATE"; do
+  while iptables -D INPUT $R 2>/dev/null; do :; done
 done
 
 iptables -I INPUT 1 $R_CONN
@@ -63,7 +68,8 @@ echo "✓ iptables 限流已应用（5 条）"
 
 # ── 2) 开机自启（否则重启一次全丢，而且很难发现）─────────────────────
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
-cat > /etc/systemd/system/eve-firewall.service <<EOF
+if [ "$SELF" != "/usr/local/sbin/eve-firewall.sh" ]; then
+  cat > /etc/systemd/system/eve-firewall.service <<EOF
 [Unit]
 Description=EVE AutoChess ingress rate limits
 After=network-online.target
@@ -78,13 +84,12 @@ ExecStart=/usr/local/sbin/eve-firewall.sh
 WantedBy=multi-user.target
 EOF
 
-if [ "$SELF" != "/usr/local/sbin/eve-firewall.sh" ] && [ -f "$SELF" ]; then
-  cp -f "$SELF" /usr/local/sbin/eve-firewall.sh 2>/dev/null && chmod 755 /usr/local/sbin/eve-firewall.sh
+  cp -f "$SELF" /usr/local/sbin/eve-firewall.sh
+  chmod 755 /usr/local/sbin/eve-firewall.sh
+  systemctl daemon-reload
+  systemctl enable --now eve-firewall >/dev/null 2>&1
+  echo "✓ eve-firewall.service 已设为开机自启"
 fi
-
-systemctl daemon-reload
-systemctl enable --now eve-firewall >/dev/null 2>&1
-echo "✓ eve-firewall.service 已设为开机自启"
 
 # ── 3) Caddyfile：见 docs/联机与热更部署.md 里的完整配置 ──────────────
 #  ⚠️ 这里不自动覆盖 Caddyfile —— 覆盖错了站点会直接 502。
@@ -95,6 +100,6 @@ echo "✓ eve-firewall.service 已设为开机自启"
 echo ""
 echo "iptables 部分完成。Caddy 加固请参照 docs/联机与热更部署.md 手写："
 echo "  · 关掉 file_server 的 browse"
-echo "  · 只允许 GET/HEAD（其余 405）"
+echo "  · 静态下载只允许 GET/HEAD，HTTPS API 与上报走独立反代"
 echo "  · header 抹掉 Server"
 echo "  · 日志输出到 /var/lib/caddy/eve-access.log（不是 /var/log/caddy/）"

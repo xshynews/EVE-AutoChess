@@ -166,7 +166,9 @@ static func open_overlay(parent: Node, opts: Dictionary = {}) -> Control:
 	var screen := (load(SCENE_PATH) as PackedScene).instantiate() as Control
 	screen.name = "ScFleetEditor"
 	screen.set_meta(&"opts", opts)
+	screen.z_index = 40
 	parent.add_child(screen)
+	screen.move_to_front()
 	screen.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	return screen
 
@@ -874,6 +876,9 @@ func _input(event: InputEvent) -> void:
 			_close_desc_page()
 		elif _drawer_panel != null and _drawer_panel.visible:
 			_close_drawer()
+		elif not _picked_board.is_empty():
+			_picked_board = {}
+			_rebuild_board()
 		else:
 			_back()
 
@@ -1186,8 +1191,11 @@ func _remove_bench_slot(i: int) -> void:
 	var sid := str(bench[i])
 	bench.remove_at(i)
 	ph["bench"] = bench
-	if not _picked_board.is_empty() and int(_picked_board.get("bench", -1)) == i:
+	var selected := int(_picked_board.get("bench", -1))
+	if selected == i:
 		_picked_board = {}
+	elif selected > i:
+		_picked_board["bench"] = selected - 1
 	_touch()
 	_rebuild_board()
 	_rebuild_pool()
@@ -1907,10 +1915,10 @@ func _close_modal() -> void:
 	_clear_children(_modal_panel)
 
 
-func _open_picker(kind: String) -> void:
+func _open_picker(kind: String, reset_tab := true) -> void:
 	_modal_kind = "picker"
 	_picker_kind = kind
-	if kind == "follow":
+	if kind == "follow" and reset_tab:
 		_follow_tab = "ship"
 	_build_modal_shell()
 	var root := VBoxContainer.new()
@@ -1994,7 +2002,7 @@ func _switch_follow_tab(tab: String) -> void:
 	if _follow_tab == tab:
 		return
 	_follow_tab = tab
-	_open_picker("follow")
+	_open_picker("follow", false)
 
 
 func _fill_picker_supports(list: VBoxContainer) -> void:
@@ -2166,7 +2174,7 @@ func _picker_pick(id: String) -> void:
 	else:
 		var old: Array = (_plan.get("follows", []) if typeof(_plan.get("follows", [])) == TYPE_ARRAY else []).duplicate()
 		var had := old.has(id)
-		var new_arr: Array = Schema.push_follow_front(old, id)
+		var new_arr: Array = Schema.remove_follow(old, id) if had else Schema.push_follow_front(old, id)
 		if new_arr == old:
 			_toast("无法关注该牌", true)
 			return
@@ -2175,7 +2183,7 @@ func _picker_pick(id: String) -> void:
 		if not had and old.size() >= Schema.MAX_FOLLOWS:
 			_toast("已关注「%s」，顶掉最右的「%s」" % [nm, _card_name(str(old[old.size() - 1]))])
 		elif had:
-			_toast("「%s」已移到最左" % nm)
+			_toast("已取消关注「%s」" % nm)
 		else:
 			_toast("已关注「%s」" % nm)
 	_update_picker_marks()
@@ -2216,7 +2224,7 @@ func _open_phase_modal() -> void:
 	var bounds: Array = _plan.get("phase_bounds", Schema.DEFAULT_PHASE_BOUNDS)
 	var cur_b1 := int(bounds[0])
 	var cur_b2 := int(bounds[1])
-	var max_round := maxi(24, cur_b2 + 6)
+	var max_round := clampi(cur_b2 + 6, 24, Schema.MAX_PHASE_BOUND + 1)
 	var sc := ScrollContainer.new()
 	sc.custom_minimum_size = Vector2(0, 164)
 	sc.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -2329,21 +2337,30 @@ func _on_save_pressed() -> void:
 
 func _default_cover(plan: Dictionary) -> String:
 	var cover := str(plan.get("cover", "")).strip_edges()
-	if not cover.is_empty() and Schema.is_valid_ship_id(cover):
-		return cover
-	var phases_v: Variant = plan.get("phases", [])
-	if typeof(phases_v) == TYPE_ARRAY:
-		for idx in [2, 1, 0]:
-			if idx >= (phases_v as Array).size() or typeof((phases_v as Array)[idx]) != TYPE_DICTIONARY:
+	var valid_cover := not cover.is_empty() and Schema.is_valid_ship_id(cover)
+	var fallback := ""
+	var phases: Variant = plan.get("phases", [])
+	if not phases is Array:
+		return ""
+	for idx in range(phases.size() - 1, -1, -1):
+		var phase: Variant = phases[idx]
+		if not phase is Dictionary:
+			continue
+		var bench: Variant = phase.get("bench", [])
+		if valid_cover and bench is Array and cover in bench:
+			return cover
+		var board: Variant = phase.get("board", [])
+		if not board is Array:
+			continue
+		for slot in board:
+			if not slot is Dictionary:
 				continue
-			var bv: Variant = ((phases_v as Array)[idx] as Dictionary).get("board", [])
-			if typeof(bv) == TYPE_ARRAY:
-				for it_v in (bv as Array):
-					if typeof(it_v) == TYPE_DICTIONARY:
-						var sid := str((it_v as Dictionary).get("ship", ""))
-						if Schema.is_valid_ship_id(sid):
-							return sid
-	return ""
+			var sid := str(slot.get("ship", ""))
+			if valid_cover and sid == cover:
+				return cover
+			if fallback.is_empty() and Schema.is_valid_ship_id(sid):
+				fallback = sid
+	return fallback
 
 
 ## 返回 true = 已写入本地存储。
@@ -2370,6 +2387,8 @@ func _save() -> bool:
 		match str(res.get("reason", "")):
 			"slots_full":
 				_toast("该指挥官的构成板已满（%d/%d），请先删除一个再新建" % [_store.slot_limit(), _store.slot_limit()], true)
+			"write_failed":
+				_toast("写入失败，草稿仍在，请检查存储空间后重试", true)
 			"invalid_plan":
 				var probs_v: Variant = res.get("problems", PackedStringArray())
 				var first := "构成数据不合法"

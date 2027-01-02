@@ -379,6 +379,7 @@ var _sc_codex: Control = null
 const REPORT_SCRIPT := preload("res://scripts/core/eve_report.gd")
 var _reporter: Node = null
 
+@onready var _updater := get_node("/root/EveUpdater")
 var _update_tag: Label = null
 ## ★ 2026-11-07（二版）：更新检查器 + 进度面板。
 ##
@@ -414,6 +415,7 @@ func _ready() -> void:
 	#       释放焦点会把按钮的 `press_attempt` 一起清掉 ⇒ 全游戏按钮点不动。
 	#       详细实测与结论见 `scripts/ui/eve_input_guard.gd` 顶部。
 	INPUT_GUARD.detach_space_from_accept()
+	FONT.install_theme(get_tree())
 	# ★ 2026-10-10 i18n：**必须早于任何 UI 构建** —— 文案是建的时候取词的。
 	T.apply_saved()
 	# ★★ 第一件事：把**旧项目名**下的存档搬过来（2026-10-07 改显示名的一次性收尾）。
@@ -491,7 +493,7 @@ func _ready() -> void:
 	# ★ 2026-10-30：走到这里说明「挂了热更包还能起得来主菜单」⇒ 清掉失败计数。
 	#   ⚠️ 必须放在界面全部建完之后：前面任何一步崩掉都算「这次启动失败」，
 	#      计数留着才有意义（见 `EveUpdater` 的坏包三次自动回退）。
-	EveUpdater.mark_boot_ok()
+	_updater.mark_boot_ok()
 	# ★ 2026-11-07：更新检查 —— 等 1.5 秒再问，不打断开场动画（用户拍板）。
 	_start_update_check()
 	# ★ 2026-11-07：诊断上报（心跳 / 崩溃取证 / 补发积压）。
@@ -532,28 +534,19 @@ func _exit_tree() -> void:
 
 
 func _up_has(member: String) -> bool:
-	if EveUpdater == null:
+	if _updater == null:
 		return false
-	if EveUpdater.has_method(member) or EveUpdater.has_signal(member):
+	if _updater.has_method(member) or _updater.has_signal(member):
 		return true
 	# GDScript 没有 `has_property()`，只能扫属性表（只在启动时跑几次，不必优化）。
-	for p in EveUpdater.get_property_list():
+	for p in _updater.get_property_list():
 		if String(p.get("name", "")) == member:
 			return true
 	return false
 
 
-## ★ 2026-11-07：把诊断上报宿主挂到主菜单上。
-##
-## [WHY] 为什么是主菜单、不是 autoload —— 这是本次事故的核心教训：
-##   autoload 注册表在引擎启动时定死，`load_resource_pack()` **改不了它**
-##   （它只挂文件系统，不重读 project.binary、不重新注册 autoload）。
-##   ⇒ 任何「只存在于 autoload 里的新功能」对老客户端永远无效。
-##   主菜单脚本会被 pck 覆盖，所以把宿主放这里，热更才能激活它。
-##
-## [PITFALL] 第一版写的是 `EveReport.open_feedback()`（裸引用 autoload 名）。
-##   老客户端没有这个 autoload ⇒ 编译期 `Parse Error: Identifier "EveReport"
-##   not declared` ⇒ 整个脚本加载失败 ⇒ **黑屏**。⛔ 别再写回去。
+## 新完整包由 EveBoot 提前启动。旧包的 autoload 注册表不能热更，
+## 由主菜单补建常驻上报节点，两条路径都在菜单完成后标记 UI 就绪。
 func _boot_reporter() -> void:
 	# 网页版跨域会被浏览器拦，没必要白跑一趟（`eve_report` 内部也会挡，双保险）。
 	if OS.has_feature("web"):
@@ -573,12 +566,19 @@ func _ensure_reporter() -> Node:
 	# 万一哪天 `/root/EveReport` 又存在（比如未来重新注册成 autoload），复用它，
 	# 别建第二份 —— `eve_report.gd` 里还有 `static _started` 做最后一道去重。
 	var existing := get_node_or_null("/root/EveReport")
+	var boot := get_node_or_null("/root/EveBoot")
+	if existing == null and boot != null:
+		existing = boot.get_node_or_null("EveReportRuntime")
 	if existing != null:
 		_reporter = existing
 		return _reporter
 	_reporter = REPORT_SCRIPT.new()
 	_reporter.name = "EveReportRuntime"
-	add_child(_reporter)
+	# 旧完整包也把上报节点挂到常驻节点，换场景后仍能收到关窗通知。
+	if boot != null:
+		boot.add_child(_reporter)
+	else:
+		add_child(_reporter)
 	return _reporter
 
 
@@ -587,7 +587,7 @@ func _ensure_reporter() -> Node:
 ## ⚠️ 判据用**根 Control 自己的 `size`**（= 设计空间），⛔ 不用 `get_window().size`：
 ##    无头模式下窗口尺寸是假的 (64,64)，而 Control 的 size 是引擎已经拉伸好的真值。
 func _layout_content() -> void:
-	if _content == null:
+	if _portrait or _content == null:
 		return
 	var base := LAYOUT.BASE
 	_content.position = LAYOUT.origin_of(size)
@@ -1214,6 +1214,14 @@ func _open_feedback() -> void:
 	var rep := _ensure_reporter()
 	if rep != null and rep.has_method("open_feedback"):
 		rep.open_feedback()
+		if _portrait:
+			var layer := get_node_or_null("/root/BugFeedbackDialog")
+			if layer != null:
+				var card := layer.get_node("Center/Card") as Control
+				card.custom_minimum_size.x = PORTRAIT.content_rect(get_tree()).size.x
+				var message := card.find_child("Message", true, false) as Label
+				message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				_pt_modal_fonts(card)
 
 
 ## ★ 2026-10-10 主界面**右下角**版本号（显示 `V<application/config/version>`）。
@@ -1231,7 +1239,7 @@ func _build_version_tag() -> void:
 	#   **右下角显示的版本号自动跟着热更走**，不会出现"更新完了却还写着旧版本号"。
 	#   ⚠️ 取不到 build_info.json 时它内部会回退到 `application/config/version`，
 	#      所以「只读配置、不许另写死数字」这条约定仍然成立。
-	var ver := String(EveUpdater.build_info().get("version", "0.0.0"))
+	var ver := String(_updater.build_info().get("version", "0.0.0"))
 	# ⚠️ **不加暗底**（用户 2026-10-10 明确要求）⇒ 必须用**深色字**：底图右下角是
 	#    亮星云（实测 RGB≈160,180,192），浅色字根本读不出来；深色字对比度 ≈ 6:1。
 	var tag := _label(T.t("MENU_VERSION", "当前版本 V%s") % ver, 11, Color(0.12, 0.16, 0.19, 0.92))
@@ -1269,8 +1277,8 @@ func _build_version_tag() -> void:
 	_update_tag = utag
 	# ⚠️ 先判重再 connect：`_build_version_tag` 可能在重建界面时被再调一次，
 	#    重复 connect 会让回调跑两遍（Godot 4 会直接报 "already connected" 错）。
-	if not EveUpdater.changed.is_connected(_refresh_update_tag):
-		EveUpdater.changed.connect(_refresh_update_tag)
+	if not _updater.changed.is_connected(_refresh_update_tag):
+		_updater.changed.connect(_refresh_update_tag)
 	_refresh_update_tag()
 
 	# ── 「鸣谢名单」按钮（版本号正上方，紧挨着）──
@@ -1281,12 +1289,12 @@ func _build_version_tag() -> void:
 	BTN_THEME.apply(ack_btn, "plain")
 	FONT.fs(ack_btn, 12)
 	ack_btn.custom_minimum_size = Vector2(84, 26)
-	TOUCH.enlarge_anchored(ack_btn)
 	ack_btn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	ack_btn.offset_left = -170.0
 	ack_btn.offset_right = -56.0
 	ack_btn.offset_top = -74.0
 	ack_btn.offset_bottom = -50.0
+	TOUCH.enlarge_anchored(ack_btn)
 	ack_btn.pressed.connect(_on_ack_pressed)
 	_content.add_child(ack_btn)
 	_ack_btn = ack_btn
@@ -1301,13 +1309,13 @@ func _build_version_tag() -> void:
 	BTN_THEME.apply(bug_btn, "accent")
 	FONT.fs(bug_btn, 12)
 	bug_btn.custom_minimum_size = Vector2(84, 26)
-	TOUCH.enlarge_anchored(bug_btn)
 	bug_btn.tooltip_text = "遇到闪退、报错、卡死等问题，点这里把现场发给作者"
 	bug_btn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	bug_btn.offset_left = -170.0
 	bug_btn.offset_right = -56.0
 	bug_btn.offset_top = -106.0
-	bug_btn.offset_bottom = -82.0
+	bug_btn.offset_bottom = ack_btn.offset_top - 8.0 if TOUCH.enabled() else -82.0
+	TOUCH.enlarge_anchored(bug_btn)
 	bug_btn.pressed.connect(_on_bug_pressed)
 	_content.add_child(bug_btn)
 	_bug_btn = bug_btn
@@ -1327,7 +1335,7 @@ func _build_version_tag() -> void:
 func _refresh_update_tag() -> void:
 	if _update_tag == null:
 		return
-	var s := String(EveUpdater.status_text)
+	var s := String(_updater.status_text)
 	if s != "":
 		_update_tag.text = s
 	Motion.panel(_update_tag, s != "")
@@ -1363,6 +1371,8 @@ func _refresh_update_tag() -> void:
 ##    用子 Timer 而不是 `await create_timer()`：玩家可能立刻点「开始游戏」，
 ##    本节点被 free，`await` 恢复时会报 "object was freed"。
 func _start_update_check() -> void:
+	if OS.has_feature("web"):
+		return
 	var t := Timer.new()
 	t.name = "UpdateCheckDelay"
 	t.one_shot = true
@@ -1397,6 +1407,11 @@ func _ensure_update_panel():
 		_upd_panel = MenuUpdate.new()
 		_upd_panel.name = "UpdatePanel"
 		add_child(_upd_panel)
+		if _portrait:
+			var col := _upd_panel.get_node("Center/Column") as Control
+			col.custom_minimum_size.x = PORTRAIT.content_rect(get_tree()).size.x
+			_upd_panel._sub_lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_pt_modal_fonts(col)
 		_upd_panel.accepted.connect(_on_upd_accepted)
 		_upd_panel.dismissed.connect(_on_upd_dismissed)
 		_upd_panel.restart_now.connect(_on_upd_restart)
@@ -1952,6 +1967,41 @@ func _open_sc_codex() -> void:
 		return
 	_sc_codex = codex_script.call(&"open_overlay", self)
 	_sc_codex.name = "StarChessCodex"
+	if _portrait:
+		_pt_adapt_codex()
+
+
+# 仅调整弹窗子树。不要修改全局 FONT.scale，菜单和战斗各自持有字号。
+func _pt_modal_fonts(node: Node, factor := 2.0) -> void:
+	if not is_instance_valid(node):
+		return
+	if node is Control and node.has_meta(FONT.META) and not node.has_meta(&"portrait_font"):
+		node.set_meta(&"portrait_font", true)
+		var base := int(node.get_meta(FONT.META))
+		FONT.fs(node, maxi(PORTRAIT.FS_SMALL, roundi(base * factor)))
+		if node is Button or node is LineEdit:
+			node.custom_minimum_size.y = maxf(node.custom_minimum_size.y, PORTRAIT.TOUCH_MIN)
+	for child in node.get_children():
+		_pt_modal_fonts(child, factor)
+
+
+func _pt_adapt_codex() -> void:
+	# 图鉴按 1440 宽设计缩放。卡片、筛选和详情会在切页或搜索时重建。
+	var grid := _sc_codex.get("_grid") as GridContainer
+	var filters := _sc_codex.get("_filters") as HBoxContainer
+	var shade := _sc_codex.get("_shade") as Control
+	if grid == null or filters == null or shade == null:
+		return
+	var toolbar := filters.get_parent()
+	var column := toolbar.get_parent()
+	filters.reparent(column, false)
+	column.move_child(filters, toolbar.get_index() + 1)
+	grid.pre_sort_children.connect(func() -> void:
+		grid.columns = 2)
+	grid.columns = 2
+	_pt_modal_fonts(_sc_codex, 2.4)
+	for container in [grid, filters, shade]:
+		container.child_entered_tree.connect(_pt_modal_fonts.bind(2.4), CONNECT_DEFERRED)
 
 
 ## 一条难度 = 一个竖长条
@@ -2229,7 +2279,7 @@ func _on_mode_pressed(i: int) -> void:
 	_ack_open = false
 	var m: Dictionary = _modes[i]
 	if i != _mode_idx or bool(m.get("parent", false)):
-		EveUiAudio.play("menu.mode")
+		get_node("/root/EveUiAudio").play("menu.mode")
 	# ★ 2026-10-12：父项（自走棋）—— 点击 = 展开 / 收起（用户定：展开后自动选中
 	#   第一个子项「任务关卡」，玩家一步到位，不用点两次）。
 	if bool(m.get("parent", false)):
@@ -2259,7 +2309,7 @@ func _on_strip_input(event: InputEvent, idx: int) -> void:
 			return
 		_pick[id] = idx
 		_refresh_strips()
-		EveUiAudio.play("menu.mode")
+		get_node("/root/EveUiAudio").play("menu.mode")
 
 
 ## 「开始」——目前只有守卫边境是开放难度。
@@ -2340,14 +2390,14 @@ func _show_toast(text: String) -> void:
 
 ## 「▶ 开始X」按钮：先选中自己这一档，再走统一的开始路径。
 ##
-## ⚠️ 只在「有难度概念」的模式（任务关卡）里切选中；其它模式的卡片不是难度，
-##    强行写 _pick 会破坏它们自己的选中语义。
 func _on_start_pressed_for(idx: int) -> void:
-	if _content_id() == FIRST_MODE_ID:
-		var cards := _cards_of(_mode_idx)
-		if idx >= 0 and idx < cards.size():
-			_pick[_content_id()] = idx
-			_refresh_strips()
+	if _launching or idx < 0 or idx >= _cards_of(_mode_idx).size():
+		return
+	_pick[_content_id()] = idx
+	if _portrait:
+		_pt_refresh(false)
+	else:
+		_refresh_strips()
 	_on_start_pressed()
 
 
@@ -2361,15 +2411,16 @@ func _on_start_pressed() -> void:
 	var sel := int(_pick[_content_id()])
 	var target := target_scene_for_start()
 	if target == "":
-		EveUiAudio.play("ui.reject")
+		get_node("/root/EveUiAudio").play("ui.reject")
 		# ⚠️ 不能静默 return：玩家点了「开始」必须知道为什么没动静（红线 9）。
-		if _content_id() == CARD_ROOM_MODE_ID:
-			if String(cards[sel]["code"]) == "DOUDIZHU":
-				_show_toast(T.t("MENU_TOAST_DDZ",
-						"斗地主制作中 —— 规则内核与人机对战开发中，开放后这里直接进牌局"))
-			else:
-				_show_toast(T.t("MENU_TOAST_MODE_WIP", "「%s」还在开发中")
-						% _card_txt(cards[sel], "name"))
+		if cards.is_empty():
+			return # 版权声明
+		if _content_id() == CARD_ROOM_MODE_ID and String(cards[sel]["code"]) == "DOUDIZHU":
+			_show_toast(T.t("MENU_TOAST_DDZ",
+					"斗地主制作中 —— 规则内核与人机对战开发中，开放后这里直接进牌局"))
+		else:
+			_show_toast(T.t("MENU_TOAST_MODE_WIP", "「%s」还在开发中")
+					% _card_txt(cards[sel], "name"))
 		return
 	print("[主界面] 开始 %s / %s → %s%s"
 			% [_content_row_of(_mode_idx)["name"], cards[sel]["name"], target,
@@ -2399,7 +2450,7 @@ func _on_start_pressed() -> void:
 		RUN_STORE.pending_versus_ai = 0
 		RUN_STORE.pending_versus_role = ""
 	RUN_STORE.session_active = true
-	EveUiAudio.play("menu.start")
+	get_node("/root/EveUiAudio").play("menu.start")
 	if target == STAR_CHESS_SCENE:
 		_depart(target)
 		return
@@ -2409,13 +2460,13 @@ func _on_start_pressed() -> void:
 ## 「继续上局」：直接恢复上一局的存档（⛔ 不经过开场剧情）。
 func _on_continue_run() -> void:
 	if not RUN_STORE.has_run():
-		EveUiAudio.play("ui.reject")
+		get_node("/root/EveUiAudio").play("ui.reject")
 		_show_toast(T.t("MENU_TOAST_NO_RUN", "没有可继续的对局"))
 		return
 	print("[主界面] 继续上一局 → %s" % BATTLE_SCENE)
 	RUN_STORE.session_active = true
 	RUN_STORE.resume_requested = true
-	EveUiAudio.play("menu.start")
+	get_node("/root/EveUiAudio").play("menu.start")
 	get_tree().change_scene_to_file(BATTLE_SCENE)
 
 
@@ -2428,7 +2479,18 @@ func _on_replay_intro() -> void:
 
 func _on_quit() -> void:
 	print("[主界面] 退出游戏")
+	REPORT_SCRIPT.mark_clean_exit()
 	get_tree().quit()
+
+
+## 方向键只在可见内容行之间移动，经过分组标题时不触发展开/折叠。
+func _step_mode(direction: int) -> void:
+	var idx := _mode_idx
+	for step in _modes.size():
+		idx = posmod(idx + direction, _modes.size())
+		if not _modes[idx].get("parent", false):
+			_on_mode_pressed(idx)
+			return
 
 
 ## 键盘：上下切模式、左右切难度、回车=开始
@@ -2443,13 +2505,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			_close_settings()
 			get_viewport().set_input_as_handled()
 		return
+	if _portrait or _ack_open or is_instance_valid(_sc_codex) or (is_instance_valid(_codex) and _codex.visible):
+		return
+	if (is_instance_valid(_upd_panel) and _upd_panel.is_open()) or get_node_or_null("/root/BugFeedbackDialog") != null:
+		return
 	var cards := _cards_of(_mode_idx)
 	var id := _content_id()
 	match event.keycode:
 		KEY_DOWN:
-			_on_mode_pressed((_mode_idx + 1) % _modes.size())
+			_step_mode(1)
 		KEY_UP:
-			_on_mode_pressed((_mode_idx - 1 + _modes.size()) % _modes.size())
+			_step_mode(-1)
 		KEY_RIGHT:
 			# ⚠️ 版权声明没有难度可切，且 `cards.size() == 0` ⇒ `% 0` 会报除零。
 			if not _is_credits():
@@ -2519,7 +2585,7 @@ func _ready_portrait() -> void:
 	_pt_arrive()
 	# [WHY] 与桌面路径一致：界面全部建完才算启动成功；竖屏分支漏了这句会让
 	#   EveUpdater 的 boot_fail 每次启动 +1，连续 3 次就把热更包当坏包删掉回退。
-	EveUpdater.mark_boot_ok()
+	_updater.mark_boot_ok()
 	_start_update_check()
 	_boot_reporter()
 
@@ -2541,6 +2607,14 @@ func _pt_apply_safe() -> void:
 	_pt_margins.add_theme_constant_override("margin_right", int(PORTRAIT.MARGIN + maxf(0.0, lv.x - s.end.x)))
 	_pt_margins.add_theme_constant_override("margin_top", int(24.0 + s.position.y))
 	_pt_margins.add_theme_constant_override("margin_bottom", int(24.0 + maxf(0.0, lv.y - s.end.y)))
+	_place_settings()
+	var width := PORTRAIT.content_rect(get_tree()).size.x
+	if is_instance_valid(_upd_panel):
+		var column := _upd_panel.get_node("Center/Column") as Control
+		column.custom_minimum_size.x = width
+	var feedback := get_node_or_null("/root/BugFeedbackDialog/Center/Card") as Control
+	if feedback != null:
+		feedback.custom_minimum_size.x = width
 
 
 func _pt_label(text: String, fs: int, color: Color, bold := false,
@@ -2636,7 +2710,7 @@ func _pt_build_shell() -> void:
 	brand_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	top.add_child(brand_box)
 	brand_box.add_child(_pt_label(T.t("MENU_BRAND", "EVE 自走棋"), PORTRAIT.FS_SUBTITLE, PORTRAIT.C_TEXT_HI, true))
-	var ver := String(EveUpdater.build_info().get("version", "0.0.0"))
+	var ver := String(_updater.build_info().get("version", "0.0.0"))
 	brand_box.add_child(_pt_label("MOBILE PORTRAIT  ·  V%s" % ver, PORTRAIT.FS_MICRO, PORTRAIT.C_DIM))
 	for spec in [["设置", "SettingsBtn", _toggle_settings], ["反馈", "BugReportBtn", _on_bug_pressed]]:
 		var tb := _pt_button(String(spec[0]), PORTRAIT.TOUCH_MIN, PORTRAIT.FS_SMALL, false)
@@ -2752,7 +2826,7 @@ func _pt_on_top(id: String) -> void:
 	if idx < 0:
 		return
 	if _mode_idx != idx:
-		EveUiAudio.play("menu.mode")
+		get_node("/root/EveUiAudio").play("menu.mode")
 	_mode_idx = idx
 	_pt_active_top = id
 	_pt_refresh(true)
@@ -2763,7 +2837,7 @@ func _pt_on_sub(id: String) -> void:
 	if idx < 0:
 		return
 	if _mode_idx != idx:
-		EveUiAudio.play("menu.mode")
+		get_node("/root/EveUiAudio").play("menu.mode")
 	_mode_idx = idx
 	_pt_refresh(true)
 
@@ -2823,24 +2897,34 @@ func _pt_build_cards() -> void:
 	var content_id := _content_id()
 	var cards := _cards_of(_mode_idx)
 	var sel := int(_pick.get(content_id, 0))
-	var body_font: Font = ThemeDB.fallback_font
-	if body_font == null:
-		body_font = FONT.heavy()
-	# 设计宽度下的卡片内可用文本宽度（两侧页边距 + 两侧卡片内边距）
-	var inner_w := maxf(320.0, 1080.0 - 2.0 * PORTRAIT.MARGIN - 60.0)
+	var body_font := FONT.regular()
+	# 设计宽度下的卡片内可用文本宽度（两侧页边距 + 两侧卡片内边距 + 滚动条余量）
+	var inner_w := maxf(320.0, 1080.0 - 2.0 * PORTRAIT.MARGIN - 60.0 - 24.0)
 	for i in cards.size():
 		var card: Dictionary = cards[i]
 		var open := bool(card.get("open", false))
 		var nm_text := _card_txt(card, "name")
 		var ds_text := _card_txt(card, "desc")
 		var stats: Array = card.get("stats", [])
+		var stext := ""
+		for row in stats:
+			if not (row is Array) or (row as Array).size() < 2:
+				continue
+			if not stext.is_empty():
+				stext += "   ·   "
+			stext += "%s  %s" % [_stat_txt(String(row[0])), _stat_txt(String(row[1]))]
+		var title_h := maxf(58.0, FONT.heavy().get_multiline_string_size(nm_text, HORIZONTAL_ALIGNMENT_LEFT,
+				maxf(180.0, inner_w - 110.0), PORTRAIT.FS_SUBTITLE).y)
 		var desc_h := 0.0
 		if not ds_text.is_empty():
 			desc_h = body_font.get_multiline_string_size(ds_text, HORIZONTAL_ALIGNMENT_LEFT,
 					inner_w, PORTRAIT.FS_SMALL).y
-		var card_h := 26.0 + 58.0 + 10.0 + desc_h + 20.0
-		if not stats.is_empty():
-			card_h += 46.0
+		var stats_h := 0.0
+		if not stext.is_empty():
+			stats_h = body_font.get_multiline_string_size(stext, HORIZONTAL_ALIGNMENT_LEFT,
+					inner_w, PORTRAIT.FS_MICRO).y
+		var card_h := 44.0 + title_h + (10.0 + desc_h if desc_h > 0.0 else 0.0) \
+				+ (10.0 + stats_h if stats_h > 0.0 else 0.0) + 28.0
 		card_h = maxf(206.0, card_h)
 		var b := Button.new()
 		b.name = "Card_%s_%d" % [content_id, i]
@@ -2876,16 +2960,9 @@ func _pt_build_cards() -> void:
 		if not ds_text.is_empty():
 			var desc := _pt_label(ds_text, PORTRAIT.FS_SMALL, PORTRAIT.C_TEXT)
 			desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			desc.custom_minimum_size = Vector2(inner_w, 0.0)
+			desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			box.add_child(desc)
-		if not stats.is_empty():
-			var stext := ""
-			for row in stats:
-				if not (row is Array) or (row as Array).size() < 2:
-					continue
-				if not stext.is_empty():
-					stext += "   ·   "
-				stext += "%s  %s" % [_stat_txt(String(row[0])), _stat_txt(String(row[1]))]
+		if not stext.is_empty():
 			var st := _pt_label(stext, PORTRAIT.FS_MICRO, PORTRAIT.C_DIM)
 			st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			box.add_child(st)
@@ -2943,7 +3020,7 @@ func _pt_select_card(idx: int) -> void:
 	if int(_pick.get(id, 0)) == idx:
 		return
 	_pick[id] = idx
-	EveUiAudio.play("menu.mode")
+	get_node("/root/EveUiAudio").play("menu.mode")
 	_pt_apply_selection()
 
 

@@ -29,16 +29,18 @@ static func normalize_code(raw: String) -> String:
 
 
 static func format_share_text(author: String, plan_name: String, code: String) -> String:
-	return "【%s】【%s】【%s】%s【%s】" % [GAME_TAG, str(author).strip_edges(), str(plan_name).strip_edges(), normalize_code(code), GUIDE_TEXT]
+	return "【%s】【%s】【%s】%s【%s】" % [GAME_TAG, author.strip_edges().replace("】", "】】"), plan_name.strip_edges().replace("】", "】】"), normalize_code(code), GUIDE_TEXT]
 
 
 static func _take_bracket(s: String) -> Array:
 	if not s.begins_with("【"):
 		return ["", s]
 	var end := s.find("】", 1)
+	while end >= 0 and s.substr(end, 2) == "】】":
+		end = s.find("】", end + 2)
 	if end < 0:
 		return ["", s]
-	return [s.substr(1, end - 1), s.substr(end + 1)]
+	return [s.substr(1, end - 1).replace("】】", "】"), s.substr(end + 1)]
 
 
 ## 解析剪贴板文本 / 纯数字码。返回：
@@ -50,7 +52,7 @@ static func parse_share_text(text: String) -> Dictionary:
 	if s.is_empty():
 		fail["reason"] = "empty"
 		return fail
-	if s.find("【%s】" % OTHER_GAME_TAG) >= 0:
+	if s.begins_with("【%s】" % OTHER_GAME_TAG):
 		fail["reason"] = "other_game"
 		return fail
 

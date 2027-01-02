@@ -40,6 +40,7 @@ const SKILL_TEXT_LIMIT := 4000
 ## T1-T4 按原型原则（近攻/远程/后勤±30%）重算；T5 保留 2026-12-30 16:38 手调；global 保留该存档设置。
 const PRODUCTION_TUNING := {"global":{"hp":1,"dmg":1,"atkSpeed":0.7,"skillSpeed":0.9,"moveSpeed":0.8,"range":1,"battleSpeed":1,"battleTimeLimit":45,"levelHpGain":0.1,"levelDmgGain":0.05},"ships":{"condor":{"atkSpeed":0.436,"moveSpeed":0.75,"range":1.8,"dmgShield":1.153,"dmgArmor":1.153},"bantam":{"atkSpeed":0.359,"moveSpeed":0.625,"range":1.95,"dmgShield":1.254,"dmgArmor":1.254},"kestrel":{"atkSpeed":0.436,"moveSpeed":0.75,"range":1.8,"dmgShield":1.211,"dmgArmor":1.211},"incursus":{"atkSpeed":0.616,"moveSpeed":0.958,"range":1.05,"dmgShield":0.812,"dmgArmor":0.812},"tristan":{"atkSpeed":0.616,"moveSpeed":0.958,"range":1.05,"dmgShield":0.853,"dmgArmor":0.853},"navitas":{"atkSpeed":0.359,"moveSpeed":0.625,"range":1.95,"dmgShield":1.333,"dmgArmor":1.333},"slasher":{"atkSpeed":0.616,"moveSpeed":0.958,"range":1.05,"dmgShield":0.741,"dmgArmor":0.741},"burst":{"atkSpeed":0.359,"moveSpeed":0.625,"range":1.95,"dmgShield":1.157,"dmgArmor":1.157},"rifter":{"atkSpeed":0.436,"moveSpeed":0.75,"range":1.8,"dmgShield":1.009,"dmgArmor":1.009},"punisher":{"atkSpeed":0.616,"moveSpeed":0.958,"range":1.05,"dmgShield":0.864,"dmgArmor":0.864},"inquisitor":{"atkSpeed":0.359,"moveSpeed":0.625,"range":1.95,"dmgShield":1.269,"dmgArmor":1.269},"executioner":{"atkSpeed":0.436,"moveSpeed":0.75,"range":1.8,"dmgShield":1.167,"dmgArmor":1.167},"cormorant":{"atkSpeed":0.534,"moveSpeed":0.82,"range":1.05,"dmgShield":1.289,"dmgArmor":1.289},"corax":{"atkSpeed":0.754,"moveSpeed":1.048,"range":0.612,"dmgShield":0.809,"dmgArmor":0.809},"catalyst":{"atkSpeed":0.754,"moveSpeed":1.048,"range":0.612,"dmgShield":0.955,"dmgArmor":0.955},"algos":{"atkSpeed":0.754,"moveSpeed":1.048,"range":0.612,"dmgShield":0.863,"dmgArmor":0.863},"talwar":{"atkSpeed":0.754,"moveSpeed":1.048,"range":0.612,"dmgShield":0.832,"dmgArmor":0.832},"thrasher":{"atkSpeed":0.534,"moveSpeed":0.82,"range":1.05,"dmgShield":1.074,"dmgArmor":1.074},"coercer":{"atkSpeed":0.754,"moveSpeed":1.048,"range":0.612,"dmgShield":0.826,"dmgArmor":0.826},"dragoon":{"atkSpeed":0.754,"moveSpeed":1.048,"range":0.612,"dmgShield":0.918,"dmgArmor":0.918},"moa":{"atkSpeed":0.857,"moveSpeed":1.198,"range":0.467,"dmgShield":0.808,"dmgArmor":0.808},"caracal":{"atkSpeed":0.857,"moveSpeed":1.198,"range":0.467,"dmgShield":0.763,"dmgArmor":0.763},"osprey":{"atkSpeed":0.5,"moveSpeed":0.781,"range":0.867,"dmgShield":1.263,"dmgArmor":1.263},"thorax":{"atkSpeed":0.607,"moveSpeed":0.938,"range":0.8,"dmgShield":1.162,"dmgArmor":1.162},"vexor":{"atkSpeed":0.607,"moveSpeed":0.938,"range":0.8,"dmgShield":1.234,"dmgArmor":1.234},"exequror":{"atkSpeed":0.5,"moveSpeed":0.781,"range":0.867,"dmgShield":1.341,"dmgArmor":1.341},"stabber":{"atkSpeed":0.607,"moveSpeed":0.938,"range":0.8,"dmgShield":1.078,"dmgArmor":1.078},"rupture":{"atkSpeed":0.857,"moveSpeed":1.198,"range":0.467,"dmgShield":0.789,"dmgArmor":0.789},"scythe":{"atkSpeed":0.5,"moveSpeed":0.781,"range":0.867,"dmgShield":1.171,"dmgArmor":1.171},"omen":{"atkSpeed":0.857,"moveSpeed":1.198,"range":0.467,"dmgShield":0.824,"dmgArmor":0.824},"augoror":{"atkSpeed":0.5,"moveSpeed":0.781,"range":0.867,"dmgShield":1.288,"dmgArmor":1.288},"maller":{"atkSpeed":0.607,"moveSpeed":0.938,"range":0.8,"dmgShield":1.118,"dmgArmor":1.118},"drake":{"atkSpeed":0.718,"moveSpeed":0.912,"range":0.875,"dmgShield":1.147,"dmgArmor":1.147},"ferox":{"atkSpeed":0.718,"moveSpeed":0.912,"range":0.875,"dmgShield":1.281,"dmgArmor":1.281},"brutix":{"atkSpeed":0.718,"moveSpeed":0.912,"range":0.875,"dmgShield":1.222,"dmgArmor":1.222},"myrmidon":{"atkSpeed":1.014,"moveSpeed":1.166,"range":0.51,"dmgShield":0.95,"dmgArmor":0.95},"cyclone":{"atkSpeed":0.718,"moveSpeed":0.912,"range":0.875,"dmgShield":1.065,"dmgArmor":1.065},"hurricane":{"atkSpeed":0.718,"moveSpeed":0.912,"range":0.875,"dmgShield":1.187,"dmgArmor":1.187},"prophecy":{"atkSpeed":0.718,"moveSpeed":0.912,"range":0.875,"dmgShield":1.172,"dmgArmor":1.172},"harbinger":{"atkSpeed":1.014,"moveSpeed":1.166,"range":0.51,"dmgShield":0.907,"dmgArmor":0.907},"raven":{"atkSpeed":0.64},"scorpion":{"atkSpeed":0.853,"range":0.8},"rokh":{"atkSpeed":1.066,"range":0.8},"megathron":{"hull":1.136,"armor":1.126,"dmgShield":0.867,"dmgArmor":0.923,"atkSpeed":1.279,"range":0.2},"hyperion":{"shield":1.061,"armor":1.079,"dmgShield":1.22,"dmgArmor":1.143,"atkSpeed":0.853,"moveSpeed":0.833},"dominix":{"atkSpeed":0.853,"range":0.8},"typhoon":{"atkSpeed":0.853,"range":0.8},"maelstrom":{"dmgShield":1.033,"dmgArmor":1.135,"range":0.8},"tempest":{"dmgShield":1.003,"dmgArmor":1.007,"atkSpeed":1.109,"range":0.6},"abaddon":{"atkSpeed":0.853,"moveSpeed":0.833},"armageddon":{"atkSpeed":1.066,"range":0.6},"apocalypse":{"range":0.8}},"skills":{}}
 
+static var _fetch_gen := 0
 static var online_lock := false
 ## 正式导出包里默认完全关闭调参（无按钮、不联网、不应用缓存）。
 ## 开发者若要测导出包，可在本机放 user://sc_tuning_dev.flag 或设环境变量 EVE_SC_TUNING=1。
@@ -95,6 +96,10 @@ static func is_active() -> bool:
 static func set_online_lock(v: bool) -> void:
 	if online_lock == v: return
 	online_lock = v
+	_fetch_gen += 1
+	_inflight = false
+	_pending_cbs.clear()
+	_last_fetch_ms = -1000000
 	_inited = false
 	_data = {}
 	_server_data = {}
@@ -432,12 +437,15 @@ static func start_fetch(anchor: Node, force := false, callback := Callable()) ->
 	http.name = &"SCTuningFetch"
 	http.timeout = 8.0
 	anchor.get_tree().root.add_child(http)
+	var generation := _fetch_gen
 	var rev_before := int(_data.get("rev", -1))
 	http.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
-		_on_fetch_done(result, code, body, rev_before)
+		_on_fetch_done(result, code, body, rev_before, generation)
 		if is_instance_valid(http): http.queue_free()
 	)
-	var err := http.request(REMOTE_URL + "?_t=" + str(now), PackedStringArray(["Cache-Control: no-cache"]), HTTPClient.METHOD_GET)
+	var base := OS.get_environment("STAR_CHESS_API_BASE").strip_edges().trim_suffix("/")
+	var endpoint := REMOTE_URL if base.is_empty() else base.trim_suffix("/game") + "/sc-tuning"
+	var err := http.request(endpoint + "?_t=" + str(now), PackedStringArray(["Cache-Control: no-cache"]), HTTPClient.METHOD_GET)
 	if err != OK:
 		_status = "请求失败(%d)" % err
 		_inflight = false
@@ -447,7 +455,8 @@ static func start_fetch(anchor: Node, force := false, callback := Callable()) ->
 	return true
 
 
-static func _on_fetch_done(result: int, code: int, body: PackedByteArray, rev_before: int) -> void:
+static func _on_fetch_done(result: int, code: int, body: PackedByteArray, rev_before: int, generation: int) -> void:
+	if online_lock or generation != _fetch_gen: return
 	_inflight = false
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		_status = "同步失败(HTTP %d)" % code

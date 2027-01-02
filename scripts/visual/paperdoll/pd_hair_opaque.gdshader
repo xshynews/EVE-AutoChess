@@ -24,7 +24,7 @@ float kk_spec(vec3 T, vec3 H, float exp_p) {
 	float th = dot(T, H);
 	float sin_th = sqrt(max(1.0 - th * th, 0.0));
 	float dir_att = smoothstep(-1.0, 0.0, th);
-	return dir_att * pow(sin_th, max(exp_p, 1.0));
+	return dir_att * pow(max(sin_th, 1e-6), max(exp_p, 1.0));
 }
 
 uniform bool has_cloth = false;
@@ -72,7 +72,8 @@ void fragment() {
 }
 
 void light() {
-	vec3 H = normalize(VIEW + LIGHT);
+	vec3 H = VIEW + LIGHT;
+	H /= max(length(H), 1e-6);
 	vec3 strand_t = normalize(v_view_binormal);
 	float shift_n = ROUGHNESS - 0.5;
 	vec3 t1 = normalize(strand_t + NORMAL * (hair_spec_factors1.y + shift_n * 0.25));

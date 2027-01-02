@@ -66,7 +66,8 @@ void fragment() {
 	vec3 radiance = vec3(0.0);
 	if (style == 0) {
 		// The luminous body and broad scattering pass have separate geometry.
-		float edge = exp(-pow((abs(x) - 0.46) * 12.0, 2.0));
+		float edge_d = (abs(x) - 0.46) * 12.0;
+		float edge = exp(-edge_d * edge_d);
 		float flow = texture(pulse_map, vec2(UV.x, UV.y * 0.5 - t * 0.4)).r;
 		radiance = vec3(1.0, 0.96, 0.79) * core * 1.8 + tint.rgb * (sheath * 0.42 + edge * (0.2 + flow * 0.16));
 	} else if (style == 1) {

@@ -16,7 +16,7 @@ class_name EveSaveSchema
 ##   ① `SCHEMA_VERSION` 常量放在**各自模块**里（每份存档独立演进，互不影响）；
 ##   ② **写盘永远盖版本号**（`stamp()`）—— 顺手写，不额外判断；
 ##   ③ 读盘先 `version()`：`0` = 早于本机制的老档（也必须能读！）；
-##      小于当前 ⇒ 跑迁移；**大于**当前 ⇒ 只警告、**绝不改写**（别把新版玩家的档写坏）；
+##      低版本先迁移，高版本保留原版本号和未知字段。
 ##   ④ 迁移函数**必须幂等**（可能因写盘失败被重复执行）。
 ##
 ##  ⚠️ 本模块**只读不写**：`version()` 不会在任何一处改盘；只有各模块的
@@ -30,14 +30,29 @@ const KEY := "schema_version"
 static func version(cf: ConfigFile) -> int:
 	if cf == null:
 		return 0
-	return int(cf.get_value(SECTION, KEY, 0))
+	var v: Variant = cf.get_value(SECTION, KEY, 0)
+	match typeof(v):
+		TYPE_INT:
+			return int(v)
+		TYPE_FLOAT:
+			var f := float(v)
+			if is_finite(f) and f == floor(f) and absf(f) <= 9e15:
+				return int(f)
+			return 0
+		TYPE_STRING:
+			var s := String(v).strip_edges()
+			if s.is_valid_int() and s.length() <= 18:
+				return int(s)
+			return 0
+		_:
+			return 0
 
 
-## 盖上当前版本号（各模块**写盘前**调一次）。
+## 写盘前标记版本。旧客户端读到更高的版本号时保留原值。
 static func stamp(cf: ConfigFile, version_current: int) -> void:
 	if cf == null:
 		return
-	cf.set_value(SECTION, KEY, version_current)
+	cf.set_value(SECTION, KEY, maxi(version(cf), version_current))
 
 
 ## 统一判定「读到的版本 vs 当前版本」，返回**是否需要跑迁移**。
@@ -46,7 +61,7 @@ static func stamp(cf: ConfigFile, version_current: int) -> void:
 ## [param path] 仅用于日志。
 static func needs_migration(path: String, loaded_v: int, current_v: int) -> bool:
 	if loaded_v > current_v:
-		push_warning("[存档] %s 的 schema_version=%d **高于**当前 %d —— 可能是旧版程序在读新版档，只读不改（新字段会被忽略）"
+		push_warning("[存档] %s 的 schema_version=%d **高于**当前 %d —— 可能是旧版程序在读新版档，跳过迁移，保留原版本号"
 				% [path, loaded_v, current_v])
 		return false
 	return loaded_v < current_v

@@ -821,6 +821,9 @@ class CommanderSkills extends SYSTEMS.MatchSkills:
 		ship.body.previous_position = at
 		ship.body.aim_dir = Vector3.FORWARD if team == 0 else Vector3.BACK
 		ship.skill_memory = {"mods":ship.get_meta(&"sc_mods"), "equipment":ship.get_meta(&"sc_equipment")}
+		var hive: EveShip = hives[team]
+		if hive.has_meta(&"royal_all_factions"):
+			ship.set_meta(&"royal_all_factions", hive.get_meta(&"royal_all_factions"))
 		# Mirrors spawn after #164's combat hook. Keep the copied Sage label and
 		# use the mounted effect for both its item record and its one-shot revive.
 		for params: Dictionary in ship.skill_memory.equipment:
@@ -830,6 +833,8 @@ class CommanderSkills extends SYSTEMS.MatchSkills:
 				if slot is Dictionary and slot.get("sage_guard", false):
 					slot.params = params.duplicate(true)
 		_configure_hive(ship, state)
+		if not ship.skill_memory.equipment.is_empty():
+			Gear.prepare(ship)
 		sim.ships.append(ship)
 		sim._ship_by_id[ship.id] = ship
 		sim._stations[ship.id] = at
@@ -890,7 +895,12 @@ class CommanderSkills extends SYSTEMS.MatchSkills:
 
 	func modify_damage(source: EveShip, victim: EveShip, raw: float, quality: int, basic: bool) -> float:
 		if redirecting:
-			return raw
+			# The transfer already includes outgoing bonuses. Serial -1 suppresses
+			# attack procs, but the hive's defenses still see the original hit type.
+			var contact := {"ship":source, "victim":victim, "basic":_outer_basic, "raw":raw}
+			_notify(victim.team, "incoming", contact)
+			raw = contact.raw * maxf(0., 1. - float(victim.skill_memory.get("support_guard", 0.)))
+			return _incoming_damage(source, victim, raw, _outer_basic)
 		var damage: float = super.modify_damage(source, victim, raw, quality, basic)
 		# The simulator calls apply_damage immediately after this hook.
 		_outer_basic = basic
@@ -901,7 +911,7 @@ class CommanderSkills extends SYSTEMS.MatchSkills:
 		# Split once after outgoing modifiers, before each body's own resists.
 		# Re-enter the simulator so lethal transfers publish normal wreck events.
 		var hive: EveShip = hives.get(victim.team)
-		var transfer: float = resolve_redirect(raw, victim, hive) if source != null and not redirecting else 0.0
+		var transfer: float = resolve_redirect(raw, victim, hive) if source != null and not redirecting and not victim.skill_memory.has("_devour_direct") else 0.0
 		# Defense is flat per incoming contact on the first impacted layer.
 		var card: Dictionary = victim.get_meta(&"sc_card_ref", {})
 		var armor: bool = skip > 0.5 or victim.hp.shield <= 0.0

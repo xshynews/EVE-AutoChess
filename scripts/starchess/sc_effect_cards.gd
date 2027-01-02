@@ -42,7 +42,7 @@ static func make_offer(def: Dictionary) -> Dictionary:
 	}
 
 
-static func make_token(sys, card_id: String, rng: RandomNumberGenerator) -> Dictionary:
+static func make_token(sys, card_id: String, rng: RandomNumberGenerator, seat: Dictionary = {}) -> Dictionary:
 	var def: Dictionary = Table.find(card_id)
 	if def.is_empty() or not bool(def.get("implemented", false)):
 		return {}
@@ -72,7 +72,7 @@ static func make_token(sys, card_id: String, rng: RandomNumberGenerator) -> Dict
 	if kind == "turn_to_battleship":
 		token.effect["tiers"] = [1, 2, 3]
 	if kind == "offers_grant":
-		var opts := build_offers(sys, token, spec, rng)
+		var opts := build_offers(sys, token, spec, rng, {}, seat)
 		if opts.is_empty():
 			return {}
 		token["offers"] = opts
@@ -80,7 +80,7 @@ static func make_token(sys, card_id: String, rng: RandomNumberGenerator) -> Dict
 
 
 static func grant_to(sys, s: Dictionary, card_id: String, rng: RandomNumberGenerator) -> Dictionary:
-	var tok := make_token(sys, card_id, rng)
+	var tok := make_token(sys, card_id, rng, s)
 	if tok.is_empty():
 		return {}
 	s.get_or_add("tactics", []).append(tok)
@@ -113,7 +113,7 @@ static func grant_high(sys, s: Dictionary, rng: RandomNumberGenerator, min_tier 
 
 
 static func build_offers(sys, token: Dictionary, spec: Dictionary, rng: RandomNumberGenerator,
-		target_u: Dictionary = {}) -> Array:
+		target_u: Dictionary = {}, seat: Dictionary = {}) -> Array:
 	var out: Array = []
 	var kind := str(spec.get("offer_kind", "ship"))
 	if kind == "equip":
@@ -125,6 +125,14 @@ static func build_offers(sys, token: Dictionary, spec: Dictionary, rng: RandomNu
 			var idx := rng.randi_range(0, bag.size() - 1)
 			out.append(bag[idx].duplicate(true))
 			bag.remove_at(idx)
+		# The picker treats any row with "quality" as equipment. Use a plain
+		# name/description for the support and resolve its ID on selection.
+		if not out.is_empty() and sys.has_support_slot(seat):
+			var supports: Array = sys._offers(seat, 3, rng)
+			if not supports.is_empty():
+				var support: Dictionary = supports.front()
+				out[rng.randi_range(0, out.size()-1)] = {"support_id":support.id,
+					"name":"支援 · " + str(support.name), "desc":support.get("desc", "")}
 		return out
 	# Ship option pools (carried as ship cards with faction_cn so picker draws card faces).
 	var tiers: Array = spec.get("offer_tiers", [1, 2, 3, 4, 5])
@@ -188,11 +196,20 @@ static func _cell_distance(a: Dictionary, b: Dictionary) -> int:
 	return absi(ca.x - cb.x) + absi(ca.y - cb.y)
 
 
+static func _is_regular_ship(sys, u: Dictionary) -> bool:
+	return not sys.is_motherhive(u) and not bool(u.get("summon", false))
+
+
+static func _protected_gear(gear: Dictionary) -> bool:
+	return gear.get("no_remove", false) or gear.get("noRemove", false) \
+		or bool(gear.get("unsellable", false)) or not str(gear.get("commander_tag", "")).is_empty()
+
+
 static func _nearest_other(units: Array, target: Dictionary, faction: String, sys) -> Dictionary:
 	var best: Dictionary = {}
 	var best_d := 999999
 	for other in units:
-		if is_same(other, target) or sys.is_motherhive(other) or bool(other.get("summon", false)):
+		if is_same(other, target) or not _is_regular_ship(sys, other):
 			continue
 		if not faction.is_empty() and sys._faction(other) != faction:
 			continue
@@ -225,11 +242,9 @@ static func _random_ship_of(sys, rng: RandomNumberGenerator, tiers: Array, facti
 
 
 static func _give_board_copy(sys, s: Dictionary, id: String) -> Dictionary:
-	if not sys._cards.has(id):
+	if not sys._give_copy(s, id):
 		return {}
-	var fresh: Dictionary = sys._fresh(id)
-	s.get_or_add("hand", []).append(fresh)
-	return fresh
+	return s.hand.back()
 
 
 static func _valid_offers_for(token: Dictionary, card_id: String) -> bool:
@@ -245,7 +260,7 @@ static func _grant_chosen_option(sys, s: Dictionary, opt: Dictionary, grant_coun
 	var sid := str(opt.get("id", ""))
 	if sys._cards.has(sid):
 		for i in maxi(1, grant_count):
-			s.get_or_add("hand", []).append(sys._fresh(sid))
+			sys._give_copy(s, sid)
 
 
 static func _effect_defs_for_faction(type_name: String, implemented_only := true) -> Array:
@@ -267,15 +282,6 @@ static func apply_effect(sys, s: Dictionary, token: Dictionary, u: Dictionary, r
 	s.units = units
 	var board: Array = s.units
 
-	# Second step of deferred two-stage cards (e.g. 势力召唤 after picking a board ship).
-	if token.get("pending_offer_choice", false) and token.has("offers"):
-		var opts: Array = token.offers
-		if choice_idx < 0 or choice_idx >= opts.size():
-			return _fail("请选择奖励")
-		_grant_chosen_option(sys, s, opts[choice_idx], int(spec.get("grant_count", 1)))
-		token.erase("pending_offer_choice")
-		return _ok()
-
 	match kind:
 		"offers_grant":
 			if not _valid_offers_for(token, str(token.get("id", ""))):
@@ -283,21 +289,36 @@ static func apply_effect(sys, s: Dictionary, token: Dictionary, u: Dictionary, r
 			var opts: Array = token.offers
 			if choice_idx < 0 or choice_idx >= opts.size():
 				return _fail("请选择奖励")
-			_grant_chosen_option(sys, s, opts[choice_idx], int(spec.get("grant_count", 1)))
+			var selected: Dictionary = opts[choice_idx]
+			if selected.has("support_id"):
+				if not sys.has_support_slot(s) or not sys.apply_support(s, {"id":selected.support_id}, rng):
+					return _fail("该支援已拥有或支援栏已满，请选择其他奖励")
+			else:
+				_grant_chosen_option(sys, s, selected, int(spec.get("grant_count", 1)))
 			# Remove picked option so a later 5-pick-2 use never picks the same slot twice.
 			token.offers.remove_at(choice_idx)
 			return _ok()
 
 		"faction_offers_target":
-			# u is the chosen board ship; offer 3 hulls of its faction, then open picker without consuming.
+			# Cancel has no match callback. Never pin a picker to the hand card.
+			# A fresh target always replaces the seat's previous preview.
+			token.erase("offers")
+			token.erase("pending_offer_choice")
+			var preview: Dictionary = sys._faction_previews.get(s.seat, {})
+			sys._faction_previews.erase(s.seat)
 			if u.is_empty():
 				return _fail("请选择舰船")
+			if choice_idx >= 0:
+				if not is_same(preview.get("token"), token) or not is_same(preview.get("target"), u) \
+						or preview.round != s.round or preview.faction != sys._faction(u) or choice_idx >= preview.options.size():
+					return _fail("请重新选择舰船")
+				_grant_chosen_option(sys, s, preview.options[choice_idx])
+				return _ok()
 			var opts := build_offers(sys, token, {"offer_kind": "faction_ship_of_target", "offer_count": int(spec.get("offer_count", 3))}, rng, u)
 			if opts.is_empty():
 				return _fail("该势力暂无可选舰船")
-			token["offers"] = opts
-			token["pending_offer_choice"] = true
-			return {"ok": true, "defer_consume": true, "open_options": opts}
+			sys._faction_previews[s.seat] = {"token":token, "target":u, "faction":sys._faction(u), "round":s.round, "options":opts}
+			return {"ok":true, "defer_consume":true, "needs_choice":true, "choices":opts.duplicate(true), "open_options":opts.duplicate(true)}
 
 		"grant_random_tier":
 			var offset := int(spec.get("offset", 1))
@@ -320,7 +341,7 @@ static func apply_effect(sys, s: Dictionary, token: Dictionary, u: Dictionary, r
 			sys._gain_level(s, u, amount_main, rng)
 			var others: Array = []
 			for other in board:
-				if not is_same(other, u) and not sys.is_motherhive(other):
+				if not is_same(other, u) and _is_regular_ship(sys, other):
 					others.append(other)
 			if not others.is_empty() and amount_other > 0:
 				var pick: Dictionary = others[rng.randi_range(0, others.size() - 1)]
@@ -370,7 +391,7 @@ static func apply_effect(sys, s: Dictionary, token: Dictionary, u: Dictionary, r
 				return _fail("请选择舰船")
 			var n := 0
 			for other in board:
-				if not sys.is_motherhive(other) and not bool(other.get("summon", false)):
+				if _is_regular_ship(sys, other):
 					n += 1
 			sys._gain_level(s, u, int(spec.get("amount", 2)) * maxi(1, n), rng)
 			return _ok()
@@ -440,21 +461,19 @@ static func apply_effect(sys, s: Dictionary, token: Dictionary, u: Dictionary, r
 		"copy_random_board":
 			var cands: Array = []
 			for other in board:
-				if not sys.is_motherhive(other) and not bool(other.get("summon", false)) and sys._cards.has(str(other.get("id", ""))):
+				if _is_regular_ship(sys, other) and sys._cards.has(str(other.get("id", ""))):
 					cands.append(other)
 			if cands.is_empty():
 				return _fail("场上没有可复刻的舰船")
 			var src: Dictionary = cands[rng.randi_range(0, cands.size() - 1)]
-			var fresh: Dictionary = sys._fresh(str(src.id))
-			fresh["level"] = int(src.get("level", 1))
-			s.get_or_add("hand", []).append(fresh)
+			_give_board_copy(sys, s, str(src.id))
 			return _ok()
 
 		"lowest_level_boost":
 			var best: Dictionary = {}
 			var min_lv := 999999
 			for other in board:
-				if sys.is_motherhive(other):
+				if not _is_regular_ship(sys, other):
 					continue
 				var lv := int(other.get("level", 1))
 				if lv < min_lv:
@@ -484,7 +503,7 @@ static func apply_effect(sys, s: Dictionary, token: Dictionary, u: Dictionary, r
 			for fac in EMP_NAMES:
 				var same: Array = []
 				for other in board:
-					if sys._faction(other) == fac and not sys.is_motherhive(other):
+					if _is_regular_ship(sys, other) and sys._faction(other) == fac:
 						same.append(other)
 				if not same.is_empty():
 					sys._gain_level(s, same[rng.randi_range(0, same.size() - 1)], amt, rng)
@@ -507,8 +526,17 @@ static func apply_effect(sys, s: Dictionary, token: Dictionary, u: Dictionary, r
 		"strip_regear":
 			if u.is_empty():
 				return _fail("请选择舰船")
-			var n_eq := (u.get("equips", []) as Array).size()
-			u["equips"] = []
+			if u.get("no_equipment", false):
+				return _fail("此单位不可穿戴装备")
+			var slots: Array = u.get("equips", [])
+			var n_eq := 0
+			for i in range(slots.size()-1, -1, -1):
+				var gear: Dictionary = sys._item(slots[i])
+				var item: Dictionary = slots[i] if slots[i] is Dictionary else gear
+				if _protected_gear(gear) or _protected_gear(item):
+					continue
+				slots.remove_at(i)
+				n_eq += 1
 			for i in n_eq + 1:
 				sys.grant_base_equipment(s, rng)
 			return _ok()
@@ -531,11 +559,9 @@ static func apply_effect(sys, s: Dictionary, token: Dictionary, u: Dictionary, r
 			var fac2 := str(spec.get("req_faction", "盖伦特"))
 			if u.is_empty() or sys._faction(u) != fac2 or not (bool(u.get("t2", false)) or bool(u.get("tech_upgraded", false))):
 				return _fail("请选择已科技升级的【盖伦特】舰船")
-			var fresh2: Dictionary = sys._fresh(str(u.id))
-			fresh2["t2"] = true
-			fresh2["tech_upgraded"] = true
-			fresh2["elite"] = true
-			s.get_or_add("hand", []).append(fresh2)
+			var fresh2 := _give_board_copy(sys, s, str(u.id))
+			if fresh2.is_empty(): return _fail("该舰船不可复刻")
+			sys._set_promotion_metadata(fresh2)
 			return _ok()
 
 		"replay_all_entry":
@@ -571,7 +597,7 @@ static func apply_effect(sys, s: Dictionary, token: Dictionary, u: Dictionary, r
 			var amt4 := int(spec.get("amount", 4))
 			var hit := 0
 			for other in board:
-				if not sys.is_motherhive(other) and _ship_tier(sys, other) == t0:
+				if _is_regular_ship(sys, other) and _ship_tier(sys, other) == t0:
 					sys._gain_level(s, other, amt4, rng)
 					hit += 1
 			return _ok() if hit > 0 else _fail("没有同阶舰船")
@@ -617,8 +643,8 @@ static func apply_effect(sys, s: Dictionary, token: Dictionary, u: Dictionary, r
 			return _ok()
 
 		"turn_to_battleship":
-			var idx_u := board.find(u)
-			if idx_u < 0 or _ship_tier(sys, u) > 3 or sys.is_motherhive(u):
+			var idx_u := board.find_custom(func(card): return is_same(card, u))
+			if idx_u < 0 or _ship_tier(sys, u) not in [1, 2, 3] or sys.is_motherhive(u) or u.get("summon", false):
 				return _fail("请选择护卫、驱逐或巡洋舰船")
 			var on_board_ids := {}
 			for other in board:
@@ -628,17 +654,14 @@ static func apply_effect(sys, s: Dictionary, token: Dictionary, u: Dictionary, r
 				if not on_board_ids.has(str(c.id)):
 					cands.append(c)
 			if cands.is_empty():
-				cands = sys._by_tier.get(5, []).duplicate()
-			if cands.is_empty():
 				return _fail("没有可用的战列舰")
 			var chosen: Dictionary = cands[rng.randi_range(0, cands.size() - 1)]
-			var fresh3: Dictionary = sys._fresh(str(chosen.id))
+			var fresh3: Dictionary = sys._draw_copy(str(chosen.id))
 			fresh3["level"] = int(u.get("level", 1))
 			fresh3["temp_level"] = int(u.get("temp_level", 0))
-			fresh3["t2"] = true
-			fresh3["tech_upgraded"] = true
-			fresh3["elite"] = true
-			fresh3["equips"] = (u.get("equips", []) as Array).duplicate(true)
+			sys._set_promotion_metadata(fresh3)
+			sys.merge_unit_equips(s, fresh3, u)
+			sys.on_unit_salvaged(s, u)
 			if u.has("cell"):
 				fresh3["cell"] = u.cell
 			board[idx_u] = fresh3
@@ -650,10 +673,7 @@ static func apply_effect(sys, s: Dictionary, token: Dictionary, u: Dictionary, r
 				# Still allowed even when already at 1? Keep literal: sets HP to 1 and grants.
 				pass
 			s["hp"] = new_hp
-			var pool4: Array = []
-			for c: Dictionary in Table.CARDS:
-				if bool(c.get("implemented", false)) and not str(c.get("name", "")).contains("策略") and str(c.get("name", "")) != "战场策略":
-					pool4.append(c)
+			var pool4 := Table.high_pool(1, 6, str(token.id))
 			grant_random(sys, s, pool4, int(spec.get("count", 10)), rng, true)
 			return _ok()
 
@@ -661,7 +681,7 @@ static func apply_effect(sys, s: Dictionary, token: Dictionary, u: Dictionary, r
 			if u.is_empty():
 				return _fail("请选择舰船")
 			sys._gain_level(s, u, int(spec.get("now", 20)), rng)
-			u["growth_per_round"] = int(spec.get("per_round", 10))
+			u["growth_per_round"] = int(u.get("growth_per_round", 0)) + int(spec.get("per_round", 10))
 			return _ok()
 
 		"coin_jackpot":
@@ -680,17 +700,17 @@ static func apply_effect(sys, s: Dictionary, token: Dictionary, u: Dictionary, r
 			var amt10 := int(spec.get("amount", 10))
 			var hit2 := 0
 			for other in board:
-				if not sys.is_motherhive(other):
+				if _is_regular_ship(sys, other):
 					sys._gain_level(s, other, amt10, rng)
 					hit2 += 1
 			return _ok() if hit2 > 0 else _fail("场上没有可提升的舰船")
 
 		"absorb_levels":
-			if u.is_empty():
+			if u.is_empty() or sys.is_motherhive(u):
 				return _fail("请选择舰船")
 			var total_gain := 0
 			for other in board:
-				if is_same(other, u):
+				if is_same(other, u) or not _is_regular_ship(sys, other):
 					continue
 				var take := mini(int(spec.get("max_per", 10)), maxi(0, int(other.get("level", 1)) - 1))
 				if take > 0:
@@ -709,9 +729,11 @@ static func apply_effect(sys, s: Dictionary, token: Dictionary, u: Dictionary, r
 			return _ok()
 
 		"tech_upgrade":
-			if u.is_empty() or sys.is_motherhive(u):
-				return _fail("请选择舰船")
-			sys._progress(s, u, int(spec.get("progress", 3)))
+			if u.is_empty() or sys.is_motherhive(u) or u.get("summon", false) or not sys._cards.has(u.get("id", "")):
+				return _fail("请选择可升级的在场舰船")
+			if u.get("tech_upgraded", false) or u.get("t2", false):
+				return _fail("该舰船已完成科技升级")
+			sys._progress(s, u, 3, false, true)
 			return _ok()
 
 	return _fail("效应未实装")
@@ -736,15 +758,14 @@ static func on_round_start(sys, s: Dictionary, round_no: int, rng: RandomNumberG
 		if grow > 0 and not sys.is_motherhive(u):
 			sys._gain_level(s, u, grow, rng)
 	var hold_cards: Array = s.get("tactics", [])
-	var has_shine := false
+	var bonus := 0
 	for t in hold_cards:
-		if str(t.get("id", "")) == "fx_mxsiy6mqorju":
-			has_shine = true
-			break
-	if has_shine:
+		if t.get("spec", {}).get("kind") == "star_shine" or t.get("id") == "fx_mxsiy6mqorju":
+			bonus += 5
+	if bonus > 0:
 		for u in board:
 			if not sys.is_motherhive(u):
-				sys._gain_level(s, u, 5, rng)
+				sys._gain_level(s, u, bonus, rng)
 
 
 static func on_combat_end_cleanup(sys, s: Dictionary) -> void:

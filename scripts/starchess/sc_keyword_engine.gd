@@ -360,9 +360,9 @@ static func _resonate(state: Dictionary, tag: String, data: Dictionary) -> void:
 				if id != "augoror": continue
 				var allies := _indices(state)
 				if rank == 1: allies = _sample(allies, 3, data.rng)
-				_levels(state, allies, 1)
-				_event(state, "resonance", i, tag, allies, 1)
-				add_amarr_royalty(state, 1, i)
+				_levels(state, allies, rank)
+				_event(state, "resonance", i, tag, allies, rank)
+				add_amarr_royalty(state, rank, i)
 			"艾玛皇权":
 				if id != "apocalypse": continue
 				_event(state, "resonance", i, tag, [], rank)
@@ -424,7 +424,7 @@ static func replay_entry(state: Dictionary, unit_idx: int, rng: RandomNumberGene
 			_draw(state, rng, "", true, 3 if rank == 2 else 1)
 		"raven":
 			targets = _indices(state)
-			gain = 1
+			gain = rank
 		"maelstrom":
 			if rank == 1: grant_tactic(state, "core_adv", unit_idx)
 		"executioner":
@@ -432,8 +432,8 @@ static func replay_entry(state: Dictionary, unit_idx: int, rng: RandomNumberGene
 			gain = 3 * rank
 			add_amarr_royalty(state, gain, unit_idx)
 		"abaddon":
-			add_amarr_royalty(state, 2, unit_idx)
-			targets = _repeat_prep(state, unit_idx, 2, rng)
+			add_amarr_royalty(state, 2 * rank, unit_idx)
+			targets = _repeat_prep(state, unit_idx, 2 * rank, rng)
 		"vexor":
 			grant_tactic(state, "ship_upgrade_adv" if rank == 2 else "ship_upgrade", unit_idx)
 		"myrmidon":
@@ -564,7 +564,6 @@ static func on_prep_start(state: Dictionary, rng: RandomNumberGenerator = null) 
 
 static func _has_prep(u: Dictionary) -> bool:
 	var id := _id(u)
-	if id == "scythe" and _rank(u) == 2: return false
 	return HULLS.has(id) and HULLS[id][4].has("预备")
 
 
@@ -602,7 +601,7 @@ static func _prep(state: Dictionary, i: int, rng: RandomNumberGenerator, bonus_p
 					return a < b if diff == 0 else diff < 0)
 				targets.resize(mini(rank, targets.size()))
 				for j in targets:
-					_cast(state, make_tactic("uprising" if rank == 2 else "core"), j, rng, i)
+					_cast(state, make_tactic("core"), j, rng, i)
 			"rupture":
 				grant_tactic(state, "core", i)
 				targets = [i]
@@ -611,7 +610,7 @@ static func _prep(state: Dictionary, i: int, rng: RandomNumberGenerator, bonus_p
 				for j in state.units.size():
 					var diff := _cell(state, j) - _cell(state, i)
 					if j == i or (diff.x == 0 and absi(diff.y) == 1):
-						state.units[j].scythe_mark = true
+						state.units[j].scythe_mark = maxf(float(state.units[j].get("scythe_mark", 0.0)), 0.1 * rank)
 						targets.append(j)
 			"punisher":
 				royalty = 2
@@ -1006,22 +1005,14 @@ static func on_basic_attack(_sim, attacker, team_state: Dictionary, base_gain :=
 	_event(team_state, "keyword", i, "普攻", [i], 0, true, {"cap":gain})
 
 
-static func on_skill_cast(sim, caster, team_state: Dictionary) -> void:
+static func on_skill_cast(_sim, caster, team_state: Dictionary) -> void:
 	var i := _index(team_state, caster)
 	if i < 0 or not _alive(caster): return
 	var u: Dictionary = team_state.units[i]
-	if _rank(u) == 2:
-		match _id(u):
-			"stabber":
-				caster.range_cells += 1
-				caster.optimal_range += CELL_METERS
-				_event(team_state, "keyword", i, "释放技能", [i], 0, true, {"range":1})
-			"scythe":
-				var others := _living(team_state)
-				others.erase(i)
-				var selected := [i] + _sample(others, 2, _rng(team_state, sim.rng))
-				for j in selected: add_combat_temp_level(team_state, j, 3)
-				_event(team_state, "keyword", i, "释放技能", selected, 3, true)
+	if _rank(u) == 2 and _id(u) == "stabber":
+		caster.range_cells += 1
+		caster.optimal_range += CELL_METERS
+		_event(team_state, "keyword", i, "释放技能", [i], 0, true, {"range":1})
 	_resonate(team_state, "释放技能", {"caster":i})
 
 
@@ -1175,7 +1166,8 @@ static func on_unit_killed(sim, killer, victim, victim_state: Dictionary, killer
 			_launch_drones(sim, victim, victim_state, i)
 	if marked and _alive(killer):
 		victim.skill_memory.kw_mark_used = true
-		var loss := _adjust_level(killer, -ceili(_combat_level(killer) * 0.1))
+		var rate := 0.1 if u.scythe_mark is bool else float(u.scythe_mark)
+		var loss := _adjust_level(killer, -ceili(_combat_level(killer) * rate))
 		_event(victim_state, "keyword", i, "殉爆", [], loss, true,
 			{"enemy_ids":[killer.id], "enemy_index":_index(killer_state, killer)})
 	if detonate:

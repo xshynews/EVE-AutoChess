@@ -73,7 +73,8 @@ void fragment() {
 		light = tint * pattern * mask * 3.0;
 	} else if (kind < 2.5) {
 		vec2 p = UV * 2.0 - 1.0;
-		float head = exp(-p.x * p.x * 32.0 - pow((p.y - 0.45) * 4.0, 2.0));
+		float head_y = (p.y - 0.45) * 4.0;
+		float head = exp(-p.x * p.x * 32.0 - head_y * head_y);
 		float tail = exp(-p.x * p.x * 65.0) * smoothstep(-1.0, 0.5, p.y) * (1.0 - smoothstep(0.5, 1.0, p.y));
 		light = tint * tail * 0.8 + vec3(1.2, 1.7, 1.8) * head;
 	} else {

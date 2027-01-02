@@ -16,7 +16,8 @@ void fragment() {
 	float body = pow(max(0.0, 1.0 - x * x), 3.0);
 	float core = exp(-x * x * 95.0);
 	float detail = texture(detail_map, vec2(UV.x * 1.3 - age * 0.055 + seed, UV.y)).r;
-	float glint = exp(-pow((UV.x - fract(age * 0.13 + seed)) * 17.0, 2.0));
+	float glint_d = (UV.x - fract(age * 0.13 + seed)) * 17.0;
+	float glint = exp(-glint_d * glint_d);
 	vec3 amber = vec3(1.0, 0.28, 0.025);
 	vec3 gold = vec3(1.6, 0.91, 0.28);
 	vec3 light = amber * body * (0.12 + detail * 0.13) + gold * core * (0.38 + glint * 0.65);

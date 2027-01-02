@@ -34,8 +34,8 @@
 #     判断脚本更新；脚本包只有几 MB，重打一次让版本号对齐。
 #
 #  素材分块的 code 与脚本包 code **共用同一个顶层 code**；未变化的块保留旧
-#  code/sha/urls，客户端不会重下。第一次运行没有 chunks 状态时，把当前分块
-#  登记为“初始基线”（不上传任何素材包）——请确保随后的新完整 EXE/APK 包含它们。
+#  code/sha/urls，客户端不会重下。缺少 build/pack_state.json 时必须恢复上次账本。
+#  仅首次发布完整包时，用 asset_chunks.py build --init-baseline 建立基线。
 #
 #  用法：
 #      tools/publish_hotfix.sh                    # 脚本 + 变化的素材分块（推荐）
@@ -43,7 +43,7 @@
 #      PART=chunks  tools/publish_hotfix.sh       # 同上（默认）
 #      PART=assets  tools/publish_hotfix.sh       # 兼容旧客户端：全量素材包
 #      PART=both    tools/publish_hotfix.sh       # 兼容旧客户端：全量素材包+脚本
-#      DRY_RUN=1 tools/publish_hotfix.sh          # 只打包+算哈希，不上传
+#      DRY_RUN=1 tools/publish_hotfix.sh          # 仅在 build/.hotfix-dry-run.* 内打包，不上传
 #
 #  产出：
 #      <OUT_DIR>/EVE-hotfix[-assets]-<版本>.pck   （本地留档）
@@ -53,19 +53,27 @@
 #
 #  上传完之后还要让服务器拉下来（这一步需要 lighthouse 通道，见 docs/联机部署指南）
 # =============================================================================
-set -u
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJ="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 local_cfg() {
   local f="${SCRIPT_DIR}/pipeline/paths.local.json" key="$1"
-  [ -f "${f}" ] || return 1
+  [ -f "${f}" ] || return 0
   sed -n "s/.*\"${key}\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "${f}" | head -1
 }
 
 GODOT="${GODOT_BIN:-$(local_cfg godot_bin)}"
-GODOT="${GODOT:-C:/godot/Godot_v4.7.2-stable_win64_console.exe}"
+GODOT="${GODOT:-C:/godot/Godot_v4.8-stable_win64_console.exe}"
+if ! engine_version=$("${GODOT}" --version); then
+  echo "✗ 找不到可运行的 Godot 4.8，请指定 GODOT_BIN" >&2
+  exit 2
+fi
+if [[ ! "${engine_version}" =~ ^4\.8(\.|$) ]]; then
+  echo "⚠️ 热更要求 Godot 4.8，当前为 ${engine_version} (${GODOT})" >&2
+  [[ "${ALLOW_GODOT_MISMATCH:-0}" == 1 ]] || exit 2
+fi
 export GODOT_BIN="${GODOT}"   # check_hotfix_safe.py 也要用同一个 4.8 引擎
 OUT_DIR="${OUT_DIR:-$(local_cfg export_dir)}"
 REPO="${REPO:-xshynews/EVE-AutoChess}"
@@ -73,8 +81,9 @@ REPO="${REPO:-xshynews/EVE-AutoChess}"
 # [SRC] 2026-11-28 接入备案生效后切回标准 443（迁移当天临时绕行的 :8443 已弃用）。
 PUBLIC_BASE="${PUBLIC_BASE:-https://xshy.top}"
 
-[ -n "${OUT_DIR}" ] || { echo "✗ 没指定输出目录：设 OUT_DIR 或写 export_dir 到 paths.local.json" >&2; exit 2; }
-mkdir -p "${OUT_DIR}"
+PYBIN="${PYBIN:-C:/Users/Administrator/.workbuddy/binaries/python/envs/default/Scripts/python.exe}"
+[ -x "${PYBIN}" ] || PYBIN="python"
+DRY_RUN="${DRY_RUN:-0}"
 
 VER="$(sed -n 's/^config\/version="\(.*\)"/\1/p' "${PROJ}/project.godot" | head -1)"
 [ -n "${VER}" ] || { echo "✗ 读不到 config/version" >&2; exit 2; }
@@ -94,7 +103,48 @@ fi
 
 SCRIPT_PKG="EVE-hotfix-${VER}-b${CODE}.pck"
 ASSET_PKG="EVE-hotfix-assets-${VER}-b${CODE}.pck"
-SCRIPT_PCk_LOWER="${SCRIPT_PKG}"   # 占位：文件名大小写统一，GDScript 不读这些
+BUILD_DIR="${PROJ}/build"
+STATE="${BUILD_DIR}/pack_state.json"
+if [[ ! -s "${STATE}" ]]; then
+  echo "✗ 缺少 ${STATE}，请恢复发布账本。完整包首次建档请用 asset_chunks.py build --init-baseline" >&2
+  exit 2
+fi
+if [ "${DRY_RUN}" = "1" ]; then
+  STAGE=$(mktemp -d "${BUILD_DIR}/.hotfix-dry-run.XXXXXX")
+  BUILD_DIR="${STAGE}"
+  OUT_DIR="${STAGE}"
+else
+  [ -n "${OUT_DIR}" ] || { echo "✗ 没指定输出目录：设 OUT_DIR 或写 export_dir 到 paths.local.json" >&2; exit 2; }
+  mkdir -p "${OUT_DIR}"
+  STAGE=$(mktemp -d "${BUILD_DIR}/.hotfix.XXXXXX")
+fi
+cleanup() {
+  if [ "${DRY_RUN}" = "1" ]; then
+    # 保留试打包产物供检查，清掉工程副本和候选账本。
+    rm -rf -- "${STAGE:?}/project"
+    rm -f "${STAGE}/pack_state.json"
+  else
+    rm -f "${ASSETS_INFO}" "${STAGE}/pack_state.json" "${STAGE}/remote.tsv"
+    rmdir "${STAGE}"
+  fi
+}
+trap cleanup EXIT
+
+if [ "${DRY_RUN}" = "1" ]; then
+  # Godot 从 res:// 读取版本文件。导入、导出和素材分块都用独立副本，
+  # 避免改写原工程（包括已有的 assets/build_info.json）。
+  "${PYBIN}" - "${PROJ}" "${STAGE}/project" <<'PY'
+import shutil, sys
+
+src, dst = sys.argv[1:]
+shutil.copytree(src, dst, ignore=lambda path, names: {".git", "build"} if path == src else set())
+PY
+  PROJ="${STAGE}/project"
+  mkdir -p "${PROJ}/build"
+  cp "${STATE}" "${PROJ}/build/pack_state.json"
+  STATE="${PROJ}/build/pack_state.json"
+fi
+ASSETS_INFO="${PROJ}/assets/build_info.json"
 
 echo "版本 : ${VER} (code ${CODE})"
 echo "模式 : PART=${PART}"
@@ -114,7 +164,9 @@ cat > "${PROJ}/build_info.json" <<EOF
   "code": ${CODE}
 }
 EOF
-ASSETS_INFO="${PROJ}/assets/build_info.json"
+if [ "${DRY_RUN}" = "1" ]; then
+  cp "${PROJ}/build_info.json" "${STAGE}/build_info.json"
+fi
 rm -f "${ASSETS_INFO}"
 if [ "${PART}" = "assets" ] || [ "${PART}" = "both" ]; then
   mkdir -p "${PROJ}/assets"
@@ -130,9 +182,7 @@ fi
 # ══════════════════════════════════════════════════════════════════
 #  ★★ 2026-11-07 事故闸门：证明这份 pck 挂到**最老的客户端**上不会黑屏
 # ══════════════════════════════════════════════════════════════════
-GATE_PY="${PYBIN:-C:/Users/Administrator/.workbuddy/binaries/python/envs/default/Scripts/python.exe}"
-[ -x "${GATE_PY}" ] || GATE_PY="python"
-if ! "${GATE_PY}" "${PROJ}/tools/check_hotfix_safe.py"; then
+if ! "${PYBIN}" "${PROJ}/tools/check_hotfix_safe.py"; then
   echo "" >&2
   echo "✗ 兼容性闸门不通过 —— 这份 pck 会让老客户端黑屏，已拒绝发布。" >&2
   echo "  背景：docs/事故-b39黑屏-2026-11-07.md" >&2
@@ -141,18 +191,17 @@ if ! "${GATE_PY}" "${PROJ}/tools/check_hotfix_safe.py"; then
 fi
 echo ""
 
-PYBIN="${PYBIN:-C:/Users/Administrator/.workbuddy/binaries/python/envs/default/Scripts/python.exe}"
-[ -x "${PYBIN}" ] || PYBIN="python"
-
 # ── 公共：导出 + 瘦身 + 体积闸 ──────────────────────────────────────
 # $1 = preset, $2 = 输出 pck, $3 = 瘦身参数串, $4 = 体积上限, $5 = 标签
 pack_one() {
   local preset="$1" pck="$2" strip_args="$3" max_size="$4" label="$5"
-  rm -f "${pck}"
-  "${GODOT}" --headless --path "${PROJ}" --export-pack "${preset}" "${pck}" > /tmp/hotfix_pack_${label}.log 2>&1
-  if [ ! -f "${pck}" ]; then
+  local log="/tmp/hotfix_pack_${label}.log"
+  if [ "${DRY_RUN}" = "1" ]; then log="${STAGE}/hotfix_pack_${label}.log"; fi
+  rm -f "${pck}" || return 1
+  if ! "${GODOT}" --headless --path "${PROJ}" --export-pack "${preset}" "${pck}" \
+      > "${log}" 2>&1 || [ ! -s "${pck}" ]; then
     echo "✗ ${label} 打包失败：" >&2
-    tail -20 /tmp/hotfix_pack_${label}.log >&2
+    tail -20 "${log}" >&2
     return 1
   fi
   # 剥掉引擎强塞的 icudt/icon；脚本包额外剥 .godot/imported/（素材专属）。
@@ -166,11 +215,11 @@ pack_one() {
     rm -f "${pck}.tmp"
     return 1
   }
-  mv -f "${pck}.tmp" "${pck}"
+  mv -f "${pck}.tmp" "${pck}" || return 1
   # ⚠️ 用 stat 直接读文件大小，不走命令替换捕获 python 输出 —— 诊断信息
   # 混进 stdout 会污染变量（2026-11-28 踩过：int('输入 : ...') 直接崩）。
   local size
-  size=$(stat -c%s "${pck}")
+  size=$(stat -c%s "${pck}") || return 1
   if [ "${size}" -gt "${max_size}" ]; then
     echo "✗ ${label} ${size} 字节 > $(( max_size / 1048576 ))MB 上限。" >&2
     echo "  自查：python tools/pck_ls.py \"${pck}\" 看前几名是谁" >&2
@@ -216,16 +265,14 @@ echo ""
 GH_BASE="https://gh-proxy.com/https://github.com/${REPO}/releases/download"
 TAG="hotfix-${VER}-b${CODE}"
 
-STATE="${PROJ}/build/pack_state.json"
-CHUNKS_JSON="${PROJ}/build/chunks_manifest.json"
-CHUNK_UPLOADS_FILE="${PROJ}/build/_chunk_uploads.txt"
-mkdir -p "${PROJ}/build"
+CHUNKS_JSON="${BUILD_DIR}/chunks_manifest.json"
+CHUNK_UPLOADS_FILE="${BUILD_DIR}/_chunk_uploads.txt"
 rm -f "${CHUNKS_JSON}" "${CHUNK_UPLOADS_FILE}"
 
 # ── 2.5) 素材分块（路线 C：只重打 content_sha 变化的块；scripts 模式跳过）──
 if [ "${PART}" != "scripts" ]; then
-  CHUNK_FLAGS=""
-  [ "${DRY_RUN:-0}" = "1" ] && CHUNK_FLAGS="${CHUNK_FLAGS} --dry-run"
+  # 只生成候选清单，账本由本脚本在远端验收后一次性替换。
+  CHUNK_FLAGS="--dry-run"
   [ "${CHUNKS_FORCE:-0}" = "1" ] && CHUNK_FLAGS="${CHUNK_FLAGS} --force"
   "${PYBIN}" "${PROJ}/tools/asset_chunks.py" build \
     --out-dir "${OUT_DIR}" --code "${CODE}" --version "${VER}" \
@@ -240,12 +287,12 @@ if [ "${PART}" != "scripts" ]; then
   [ -f "${CHUNK_UPLOADS_FILE}" ] || : > "${CHUNK_UPLOADS_FILE}"
 fi
 
-export EV_STATE="${STATE}" EV_VER="${VER}" EV_CODE="${CODE}" \
+export EV_PENDING="${STAGE}/pack_state.json" EV_STATE="${STATE}" EV_VER="${VER}" EV_CODE="${CODE}" \
        EV_SCRIPT_PKG="${SCRIPT_PKG}" EV_SCRIPT_SIZE="${SCRIPT_SIZE}" EV_SCRIPT_SHA="${SCRIPT_SHA}" \
        EV_ASSET_PKG="${ASSET_PKG}" EV_ASSET_SIZE="${ASSET_SIZE}" EV_ASSET_SHA="${ASSET_SHA}" \
        EV_CHUNKS_JSON="${CHUNKS_JSON}" \
        EV_GH_BASE="${GH_BASE}" EV_TAG="${TAG}" EV_PUBLIC_BASE="${PUBLIC_BASE}" \
-       EV_OUT="${PROJ}/build/version.json" EV_DRY="${DRY_RUN:-0}"
+       EV_OUT="${BUILD_DIR}/version.json"
 
 "${PYBIN}" -c '
 import json, os
@@ -262,14 +309,13 @@ asset_sha  = env["EV_ASSET_SHA"]
 gh, tag, base = env["EV_GH_BASE"], env["EV_TAG"], env["EV_PUBLIC_BASE"]
 chunks_json = env.get("EV_CHUNKS_JSON", "")
 
-# 读上次状态
-try:
-    with open(state_path, encoding="utf-8") as f:
-        st = json.load(f)
-except Exception:
-    st = {}
+# 读失败必须终止，脚本模式也不能用空清单覆盖历史分块。
+with open(state_path, encoding="utf-8") as f:
+    st = json.load(f)
 prev_assets = st.get("assets", {})
-prev_chunks = st.get("chunks", {"schema": 1, "items": []})
+prev_chunks = st["chunks"]
+if prev_chunks.get("schema", 1) != 1 or not isinstance(prev_chunks.get("items"), list) or not prev_chunks["items"]:
+    raise SystemExit("无效的素材基线，请恢复上次发布账本")
 
 # 本次是否打了旧客户端用的全量素材包
 has_assets = bool(asset_size)
@@ -288,16 +334,13 @@ else:
 items = chunks_spec.get("items", []) if isinstance(chunks_spec, dict) else []
 changed_chunks = sum(1 for i in items if isinstance(i, dict) and i.get("pkg") and int(i.get("code", 0)) == code)
 
-# 写状态（DRY_RUN 跳过）。chunks 已由 asset_chunks.py 写入（非 DRY_RUN）；这里
-# 只在没有重跑分块（PART=scripts）时保留原值。
-if env["EV_DRY"] != "1":
-    st["scripts"] = {"code": code, "version": ver, "pkg": script_pkg,
-                     "size": script_size, "sha256": script_sha}
-    st["assets"] = assets_info
-    if chunks_json and os.path.isfile(chunks_json):
-        st["chunks"] = chunks_spec
-    with open(state_path, "w", encoding="utf-8") as f:
-        json.dump(st, f, ensure_ascii=False, indent=2)
+# 仅在同一文件系统的暂存目录里生成候选账本。
+st["scripts"] = {"code": code, "version": ver, "pkg": script_pkg,
+                 "size": script_size, "sha256": script_sha}
+st["assets"] = assets_info
+st["chunks"] = chunks_spec
+with open(env["EV_PENDING"], "w", encoding="utf-8") as f:
+    json.dump(st, f, ensure_ascii=False, indent=2)
 
 def pack_meta(pkg, size, sha, c, version):
     tag_for = "hotfix-%s-b%d" % (version, int(c))
@@ -332,11 +375,11 @@ with open(out_path, "w", encoding="utf-8") as f:
 print("assets.code in manifest =", assets_meta.get("code", 0),
       "| chunks =", len(items), "| changed chunks at code", code, "=", changed_chunks)
 '
-echo "清单 : build/version.json"
+echo "清单 : ${EV_OUT}"
 
-if [ "${DRY_RUN:-0}" = "1" ]; then
+if [ "${DRY_RUN}" = "1" ]; then
   echo ""
-  echo "DRY_RUN=1 ⇒ 不推 GitHub，也不写 pack_state.json。"
+  echo "DRY_RUN=1 ⇒ 产物仅保存在 ${STAGE}，未上传或更新发布账本。"
   exit 0
 fi
 
@@ -355,15 +398,44 @@ fi
 
 if gh release view "${TAG}" --repo "${REPO}" >/dev/null 2>&1; then
   echo "Release ${TAG} 已存在 ⇒ 覆盖上传 asset"
-  gh release upload "${TAG}" "${uploads[@]}" --repo "${REPO}" --clobber
+  gh release upload "${TAG}" "${uploads[@]}" --repo "${REPO}" --clobber || {
+    echo "✗ Release 上传失败，保留旧账本" >&2
+    exit 1
+  }
 else
   gh release create "${TAG}" "${uploads[@]}" --repo "${REPO}" \
     --title "热更包 V${VER}（PART=${PART}）" \
     --notes "本次 PART=${PART}：脚本包 + 素材分块（路线 C）。素材只上传本次变化的块。
 
 脚本 SHA256: ${SCRIPT_SHA}
-旧全量素材 SHA256: ${ASSET_SHA:-未发布}" --latest=false
+旧全量素材 SHA256: ${ASSET_SHA:-未发布}" --latest=false || {
+    echo "✗ Release 创建失败，保留旧账本" >&2
+    exit 1
+  }
 fi
+
+# 分页取回远端所有 asset，逐一核对上传状态、字节数和 SHA256。
+release_id=$(gh api "repos/${REPO}/releases/tags/${TAG}" --jq .id)
+[[ "${release_id}" =~ ^[0-9]+$ ]] || { echo "✗ 无法读取 Release ID" >&2; exit 1; }
+gh api --paginate "repos/${REPO}/releases/${release_id}/assets?per_page=100" \
+  --jq '.[] | [.name, .state, .size, .digest] | @tsv' > "${STAGE}/remote.tsv"
+"${PYBIN}" - "${STAGE}/remote.tsv" "${uploads[@]}" <<'PY'
+import json, os, sys
+
+with open(sys.argv[1], encoding="utf-8") as f:
+    remote = dict((row[0], row[1:]) for row in (line.rstrip("\r\n").split("\t") for line in f))
+with open(os.environ["EV_PENDING"], encoding="utf-8") as f:
+    candidate = json.load(f)
+entries = [candidate["scripts"], candidate["assets"], *candidate["chunks"]["items"]]
+expected = {item["pkg"]: item for item in entries if item.get("pkg")}
+for path in sys.argv[2:]:
+    name = os.path.basename(path)
+    spec = expected[name]
+    if remote.get(name) != ["uploaded", str(spec["size"]), "sha256:" + spec["sha256"]]:
+        raise SystemExit("✗ 远端文件缺失或校验失败，保留旧账本: " + name)
+print("✓ GitHub 已核对 %d 个文件" % (len(sys.argv) - 2))
+os.replace(os.environ["EV_PENDING"], os.environ["EV_STATE"])
+PY
 
 echo ""
 echo "✓ 已上传 https://github.com/${REPO}/releases/tag/${TAG}"

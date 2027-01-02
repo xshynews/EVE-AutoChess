@@ -57,6 +57,7 @@ func _ready() -> void:
 	name = "StarChessSeatProfiles"
 	layer = 96
 	_active = self
+	get_tree().scene_changed.connect(close_panel, CONNECT_ONE_SHOT)
 	_build_ui()
 
 
@@ -65,13 +66,17 @@ func _exit_tree() -> void:
 		_active = null
 
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
+	if _file_dialog.visible or is_queued_for_deletion():
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		close_panel()
-		return
+
+
+func _on_shade_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-		get_viewport().set_input_as_handled()
+		_shade.accept_event()
 		close_panel()
 
 
@@ -79,6 +84,7 @@ func _build_ui() -> void:
 	_shade = ColorRect.new()
 	_shade.color = Color("020811", .68)
 	_shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	_shade.gui_input.connect(_on_shade_input)
 	add_child(_shade)
 	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
@@ -197,6 +203,7 @@ func _build_ui() -> void:
 
 	# 选图对话框（Godot 内置窗口，跨平台稳定，支持访问本机任意目录）
 	_file_dialog = FileDialog.new()
+	_file_dialog.use_native_dialog = true
 	_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	_file_dialog.filters = PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp ; 图片文件（PNG/JPG/WebP，≤2MB）"])
@@ -313,11 +320,14 @@ func _on_close_pressed() -> void:
 
 
 func close_panel() -> void:
-	for i in 6:
-		CONTEXT.set_seat_name(i, _edits[i].text)
-	changed.emit()
-	_active = null
+	if is_queued_for_deletion():
+		return
+	# text_changed 已保存用户修改，不能把展示中的默认名写为覆盖值。
+	if _active == self:
+		_active = null
+	hide()
 	queue_free()
+	changed.emit()
 
 
 class _AvatarPreview extends Control:

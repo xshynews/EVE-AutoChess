@@ -95,6 +95,7 @@ var playback_rate := 1.0
 var _clock := 0.0
 var _serial := 0
 var _fx: Array[Dictionary] = []
+var _advancing_fx := false
 var _flashes: Array[HullFlash] = []
 var _flights: Dictionary = {}
 var _cannon_salvos: Array[Dictionary] = []
@@ -558,8 +559,8 @@ func _armor_light(at: Vector3, normal: Vector3, tint: Color, tier: int,
 func copy_plates(parent: Node3D, hull: EveShipVisual, material: ShaderMaterial) -> Array:
 	var plates := []
 	for surface: Dictionary in hull._fx_surfaces:
+		if not is_instance_valid(surface.node) or not surface.node.is_inside_tree() or not surface.node.mesh: continue
 		var source: MeshInstance3D = surface.node
-		if not is_instance_valid(source) or not source.mesh: continue
 		var echo := MeshInstance3D.new()
 		echo.mesh = source.mesh
 		echo.material_override = material
@@ -796,8 +797,13 @@ func present_skill(e: Dictionary, ships: Array, visuals: Dictionary, view: Camer
 		skill_cancelled.emit(id.x,id.y)
 		_drop_skill(id)
 	elif live_skills.has(id):
-		live_skills[id].combat.accept(e)
+		var cast: LiveSkill = live_skills[id].combat
+		cast.accept(e)
 		if e.kind == "shot":
+			# Thorax adds two seconds of rounds per kill. Follow the actual
+			# volley count, including further extensions during the same cast.
+			if cast.key == "thorax" and cast.first.count > 0:
+				cast.extra_fire_time = maxf(cast.extra_fire_time, 5.0 * (float(e.count) / cast.first.count - 1.0))
 			var caster: EveShipVisual = live_skills[id].combat.source
 			flash_cast(caster, CastProfiles.equip_proc(e.ship).ink, 0., e.to / METERS_PER_UNIT)
 		# Only the first damaging contact of a cast, even for volleys and area attacks.
@@ -1116,12 +1122,16 @@ func append_combat_vectors(points: PackedVector3Array) -> void:
 			points.append(field.to_global(cast.point(id)))
 
 
-func _group(life: float, label: String, node: Node3D = null) -> Dictionary:
-	_mesh_setup()
-	while _fx.size() >= MAX_FX:
+func _trim_fx() -> void:
+	while _fx.size() > MAX_FX:
 		var old: Dictionary = _fx.pop_front()
 		if is_instance_valid(old.node):
+			old.node.hide()
 			old.node.queue_free()
+
+
+func _group(life: float, label: String, node: Node3D = null) -> Dictionary:
+	_mesh_setup()
 	if node == null:
 		node = Node3D.new()
 	node.name = label
@@ -1129,6 +1139,7 @@ func _group(life: float, label: String, node: Node3D = null) -> Dictionary:
 	var result := {"node": node, "t": 0.0, "life": life, "materials": [],
 		"moving": [], "fresh": true, "paths": [], "markers": []}
 	_fx.append(result)
+	if not _advancing_fx: _trim_fx()
 	return result
 
 func _material(shader: Shader, group: Dictionary, life: float, delay: float = 0.0) -> ShaderMaterial:
@@ -1272,15 +1283,17 @@ func _laser_can_track(group: Dictionary, source, target, a: Vector3, b: Vector3)
 
 func sync_attachments() -> void:
 	for group in _fx:
-		if not is_instance_valid(group.node) or not group.has("anchors") or group.anchors.is_empty():
+		if not is_instance_valid(group.node) or not group.node.is_inside_tree() or not group.has("anchors") or group.anchors.is_empty():
 			continue
 		var source = group.anchors.get("source_visual")
 		var target = group.anchors.get("target_visual")
 		var a: Vector3 = group.a
 		var b: Vector3 = group.b
 		var prior_fraction: float = group.get("miss_fraction",1.)
-		var aim: Vector3 = target.fx_center_world() if is_instance_valid(target) and target.visible else b
-		if is_instance_valid(source) and source.visible:
+		var source_live: bool = is_instance_valid(source) and source.is_inside_tree()
+		var target_live: bool = is_instance_valid(target) and target.is_inside_tree()
+		var aim: Vector3 = target.fx_center_world() if target_live and target.visible else b
+		if source_live and source.visible:
 			if group.anchors.has("source_mount_index"):
 				a = source.fx_cannon_mount_world(aim, int(group.anchors.source_mount_index))
 			else:
@@ -1289,12 +1302,13 @@ func sync_attachments() -> void:
 				var center: Vector3 = source.fx_center_world()
 				var axis := (aim - center).normalized()
 				a = center + axis * (source.fx_transverse_extent(axis) + float(group.anchors.source_focus_clearance))
-		if is_instance_valid(target) and target.visible:
+		if target_live and target.visible:
 			if not group.hit:
 				b = _miss_endpoint(group,a,target)
 			else:
 				b = target.fx_contact_world(a,group.shield,Vector2.ZERO,group.get("shield_slot",-1))
-		if group.get("weapon") == &"laser" and not _laser_can_track(group, source, target, a, b):
+		if group.get("weapon") == &"laser" and not _laser_can_track(group,
+				source if source_live else null, target if target_live else null, a, b):
 			_shutter_laser(group)
 			continue
 		if a.distance_squared_to(b) < 0.000001:
@@ -1842,8 +1856,9 @@ func _contact_normal(visual: Node3D, at: Vector3, direction: Vector3, shield: bo
 			return (hull._shield_fx.global_basis.inverse().transposed() * local).normalized()
 	var step := direction * .018
 	for surface: Dictionary in hull._fx_surfaces:
+		if not is_instance_valid(surface.node) or not surface.node.is_inside_tree() or not surface.node.mesh: continue
 		var mesh: MeshInstance3D = surface.node
-		if not is_instance_valid(mesh) or not mesh.visible: continue
+		if not mesh.visible: continue
 		var triangles: TriangleMesh = surface.data.triangles
 		var hit := triangles.intersect_segment(mesh.to_local(at - step), mesh.to_local(at + step))
 		if not hit.is_empty():
@@ -2563,7 +2578,8 @@ func present_impact(event: Dictionary, visual: Node3D, source: Vector3, contact:
 
 func spawn_ship_destruction(visual: Node3D, tier: int = 3, seed_value: int = 1,
 		velocity_meters := Vector3.ZERO) -> void:
-	if not fx_enabled or not is_instance_valid(visual) or visual.hull_root == null:
+	if not fx_enabled or not is_instance_valid(visual) or not visual.is_inside_tree() \
+			or not is_instance_valid(visual.hull_root) or not visual.hull_root.is_inside_tree():
 		return
 	if visual.has_meta(WarpIn.ACTIVE):
 		visual.get_meta(WarpIn.ACTIVE).finish()
@@ -2586,6 +2602,7 @@ func spawn_ship_destruction(visual: Node3D, tier: int = 3, seed_value: int = 1,
 	# or business alive flag is changed, and the real ship labels disappear now.
 	var crack_seed := float(seed_value % 997) * 0.13
 	for mi in visual._all_meshes(snapshot):
+		if mi.mesh == null: continue
 		for surface in mi.mesh.get_surface_count():
 			var original: Material = mi.get_active_material(surface)
 			if original is ShaderMaterial:
@@ -2753,10 +2770,14 @@ func _process(delta: float) -> void:
 	if electronic != null: electronic.advance(0.0 if paused else delta * playback_rate)
 	sync_attachments()
 	for group in _fx:
-		if group.has("skim") and is_instance_valid(group.skim_anchor):
-			var skim: Node3D = group.skim
-			var pose: Transform3D = group.skim_anchor.global_transform * group.skim_local
-			if skim.global_transform != pose: skim.global_transform = pose
+		if group.has("skim"):
+			if is_instance_valid(group.skim) and group.skim.is_inside_tree() \
+					and is_instance_valid(group.skim_anchor) and group.skim_anchor.is_inside_tree():
+				var skim: Node3D = group.skim
+				var pose: Transform3D = group.skim_anchor.global_transform * group.skim_local
+				if skim.global_transform != pose: skim.global_transform = pose
+			else:
+				group.erase("skim")
 		if paused and group.has("roll"): _sync_roll(group)
 		if group.has("drone_squadron"):
 			group.drone_squadron.sync_display()
@@ -2778,6 +2799,8 @@ func _process(delta: float) -> void:
 		if lamp.visible: lamp.advance(dt)
 	_process_cannon_salvos(dt)
 	_process_flights(dt)
+	# Impact callbacks may spawn new groups. Append freely, then evict after traversal.
+	_advancing_fx = true
 	for i in range(_fx.size() - 1, -1, -1):
 		var group := _fx[i]
 		if not is_instance_valid(group.node):
@@ -2828,3 +2851,5 @@ func _process(delta: float) -> void:
 			if fade == 0.: group.erase("overlays")
 		for mover: DebrisMotion in group.moving:
 			mover.sample(age)
+	_advancing_fx = false
+	_trim_fx()

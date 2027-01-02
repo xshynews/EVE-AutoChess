@@ -1,78 +1,50 @@
-# EVE 星视寰宇 · Caddy 站点配置（目标版本 v2.11.7）
-#
-# 三条硬要求：
-#   1) https://xshy.top / https://www.xshy.top 自动签发 Let's Encrypt 证书
-#   2) http://49.233.138.141 保持原样、**绝不跳转**
-#      —— 老客户端的热更地址写死成这个 IP 的 http，跳了就全挂
-#   3) http://xshy.top 命中域名的一律 308 升级到 https
-#
-# 部署：cp 到 /etc/caddy/Caddyfile 后 systemctl reload caddy
-# 校验：caddy validate --config <本文件> --adapter caddyfile
-
+# EVE 星视寰宇 · 校验：caddy validate --config deploy/Caddyfile --adapter caddyfile
 {
 	servers {
 		timeouts {
 			read_body 10s
 			read_header 10s
-			# ⚠️ 这个只对「完全没流量」的连接生效。WebSocket 长连接靠服务端
-			#    每 30 秒一帧 ping 保活（见 tools/relay/ws_relay_server.js），
-			#    这里有流量就不算空闲 ⇒ 建房后挂在大厅等人也不会被掐。
 			idle 120s
 		}
 	}
-	# [WHY] 关掉 Caddy 自动加的 80→443 跳转，改由下面 :80 里按 Host 精确判断，
-	#       否则它会给 xshy.top 也插一条无差别跳转，和 IP 入口打架。
 	auto_https disable_redirects
 }
 
-# 站点处理逻辑只写一份，IP 站和域名站共用
-(eve_site) {
-	root * /var/www/eve
-
-	# 1) 只允许读请求：挡掉 PUT/POST/DELETE 之类的探测
-	@bad not method GET HEAD
-	respond @bad "method not allowed" 405
-
-	# 1.5) 联机中继（WebSocket）—— 网页版斗地主建房/加入走这里
-	#      [WHY] 浏览器没有 UDP，ENet 那条路在网页上不存在；只能靠 ws。
-	#      ⚠️ `path /relay /relay/*` 两个都写：Caddy 不会把 /relay 当成 /relay/* 的前缀。
-	#      ⚠️ 后端只监听 127.0.0.1，对外永远只有 443 一个洞。
-	@relay path /relay /relay/*
-	reverse_proxy @relay 127.0.0.1:27101
-
-	# 2) 目录浏览关掉（原来 browse 会把 /update/pck/ 下列表直接吐出去）
-	#    precompressed gzip：有 `<文件>.gz` 时直接吐压缩版（网页版 wasm 38MB → 9.7MB），
-	#    省 CPU 也不额外占带宽；没 .gz 的文件照常原样发。
-	file_server {
-		precompressed gzip
-	}
-
-	# 3) 缓存策略：清单不缓存（要能立刻感知新版本），包长缓存（文件名带版本号）
-	@meta path /update/version.json
-	header @meta Cache-Control "no-store"
-	@pck path /update/pck/*
-	header @pck Cache-Control "public, max-age=604800, immutable"
-
-	# 4) 抹掉版本指纹，别告诉扫描器我是谁
+(eve_headers) {
 	header {
 		-Server
 		-X-Powered-By
 		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "no-referrer"
 	}
-
-	encode zstd gzip
 }
 
+(eve_static) {
+	root * /var/www/eve
+	@bad not method GET HEAD
+	respond @bad "method not allowed" 405
+	@meta path /update/version.json
+	header @meta Cache-Control "no-store"
+	@pck path /update/pck/*
+	header @pck Cache-Control "public, max-age=604800, immutable"
+	file_server {
+		hide .*
+		precompressed gzip
+	}
+}
+
+# 旧客户端直接用 HTTP 下载包。其余请求只跳到固定 HTTPS 域名。
 :80 {
-	# 域名进来的升级到 https；IP 直接进来的（老客户端）原样放行
-	@domain host xshy.top www.xshy.top
-	redir @domain https://{host}{uri} 308
-
-	import eve_site
-
-	# 5) 访问日志：出事了才有据可查
+	import eve_headers
+	handle /update/* {
+		import eve_static
+	}
+	handle {
+		redir https://xshy.top{uri} 308
+	}
 	log {
-		output file /var/lib/caddy/eve-access.log {
+		output file /var/lib/caddy/eve-http-access.log {
 			roll_size 20MiB
 			roll_keep 3
 		}
@@ -80,12 +52,48 @@
 	}
 }
 
-xshy.top, www.xshy.top {
-	import eve_site
-
-	# 证书由 Caddy 自动申请（HTTP-01 走 80 / TLS-ALPN 走 443），这里只限协议版本
+# 同时保留标准 HTTPS 和备用 8443 入口，共用一份日志。
+xshy.top, www.xshy.top, https://xshy.top:8443, https://www.xshy.top:8443 {
 	tls {
 		protocols tls1.2 tls1.3
+	}
+	import eve_headers
+	header Strict-Transport-Security "max-age=31536000"
+	encode zstd gzip
+
+	handle /report {
+		@badReport not method POST
+		respond @badReport "method not allowed" 405
+		request_body {
+			max_size 320KB
+		}
+		reverse_proxy 127.0.0.1:27102
+	}
+	@designapi path /design/api /design/api/*
+	handle @designapi {
+		request_body {
+			max_size 2MB
+		}
+		reverse_proxy 127.0.0.1:3400
+	}
+	@relay path /relay /relay/*
+	handle @relay {
+		@badRelay not method GET
+		respond @badRelay "method not allowed" 405
+		reverse_proxy 127.0.0.1:27101
+	}
+	handle {
+		@pveasset path /pve/index.pck /pve/index.pck.gz /pve/index.wasm /pve/index.wasm.gz /pve/index.js /pve/index.png /pve/index.icon.png /pve/index.apple-touch-icon.png /pve/index.audio.worklet.js /pve/index.audio.position.worklet.js
+		header @pveasset Cache-Control "public, max-age=3600"
+		@pvehtml path /pve/ /pve/index.html
+		header @pvehtml Cache-Control "no-store"
+
+		@designimg path /design/ships/* /wzwxq/img/* /wzwxq/img_s/*
+		header @designimg Cache-Control "public, max-age=2592000"
+		@designshell path /design/ /design/index.html /design/login.html /design/admin.html /design/mine.html /design/data.js /design/effects.html /design/effects_ref.js /design/equip.html /design/equip_ref.js /design/tuning.html /wzwxq/ /wzwxq/index.html /wzwxq/data.js
+		header @designshell Cache-Control "no-cache"
+		header /design/heroes.js Cache-Control "public, max-age=86400"
+		import eve_static
 	}
 
 	log {

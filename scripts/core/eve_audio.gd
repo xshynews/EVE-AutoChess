@@ -300,10 +300,10 @@ func _apply_skill_duck(weapon_db: float, music_db: float) -> void:
 	_apply_music_gain()
 
 
-func begin_teamfight(ships: Array[EveShip], weapons: SkillAudio.Weapons) -> void:
+func begin_teamfight(ships: Array[EveShip], weapons: SkillAudio.Weapons, local_team := 0) -> void:
 	end_teamfight()
 	enable_skill_audio()
-	var mix := SkillAudio.Teamfight.new(ships)
+	var mix := SkillAudio.Teamfight.new(ships, local_team)
 	skills.begin_teamfight(mix)
 	_combat_weapons = weapons
 	weapons.mix = mix

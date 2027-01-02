@@ -15,8 +15,8 @@ uniform float ambient_intensity = 0.25;
 uniform float direct_intensity = 1.0;
 
 vec2 dir_to_eq(vec3 d) {
-	vec3 n = normalize(d);
-	return vec2(atan(n.x, n.z) * 0.15915494 + 0.5, 0.5 - asin(clamp(n.y, -1.0, 1.0)) * 0.31830989);
+	vec3 n = d / max(length(d), 1e-6);
+	return vec2(atan(n.x, abs(n.x) + abs(n.z) < 1e-6 ? 1e-6 : n.z) * 0.15915494 + 0.5, 0.5 - asin(clamp(n.y, -1.0, 1.0)) * 0.31830989);
 }
 
 void fragment() {
@@ -31,7 +31,7 @@ void fragment() {
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(N, 0.0)).xyz);
 	vec3 wv = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	float nov = clamp(abs(dot(wn, wv)), 0.0, 1.0);
-	float fres = 0.04 + 0.96 * pow(1.0 - nov, 4.0);
+	float fres = 0.04 + 0.96 * pow(max(1.0 - nov, 0.0), 4.0);
 	vec3 alb = diff.rgb * diffuse_color.rgb;
 	vec3 em = alb * ambient_intensity * 0.45;
 	if (has_refl) {
@@ -44,8 +44,9 @@ void fragment() {
 
 void light() {
 	float nol = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
-	vec3 H = normalize(VIEW + LIGHT);
-	float noh = clamp(dot(NORMAL, H), 0.0, 1.0);
+	vec3 H = VIEW + LIGHT;
+	H /= max(length(H), 1e-6);
+	float noh = clamp(dot(NORMAL, H), 1e-6, 1.0);
 	float s = pow(noh, eye_options2.x) * 1.6 + pow(noh, eye_options2.y) * 0.25;
 	vec3 lc = LIGHT_COLOR * ATTENUATION * direct_intensity * 0.31830989;
 	DIFFUSE_LIGHT += vec3(nol) * lc;

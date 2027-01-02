@@ -114,7 +114,7 @@ func _step_bug_entry() -> void:
 	# ⚠️ 弹窗要 add_child 到 /root：_ready 期间 root 还在装配子节点 ⇒ 先等一帧。
 	await get_tree().process_frame
 	bug.pressed.emit()
-	var dlg: Control = _find_dlg()
+	var dlg: Node = _find_dlg()
 	_ok(dlg != null, "★ 点 Bug 反馈 ⇒ 弹出「问题反馈」弹窗（/root/BugFeedbackDialog）")
 	if dlg == null:
 		return
@@ -142,7 +142,7 @@ func _step_bug_entry() -> void:
 	rep.feedback_submitted.connect(cb)
 	rep.open_feedback(true)
 	await get_tree().process_frame
-	var dlg2: Control = _find_dlg()
+	var dlg2: Node = _find_dlg()
 	_ok(dlg2 != null, "reporter.open_feedback() 直接可开弹窗（版本号入口同一条路）")
 	if dlg2 != null:
 		var e2: LineEdit = dlg2.find_child("NoteEdit", true, false) as LineEdit
@@ -190,10 +190,10 @@ func _step_bug_entry() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_dir))
 
 
-func _find_dlg() -> Control:
+func _find_dlg() -> Node:
 	for n in get_tree().root.get_children():
-		if n.name == "BugFeedbackDialog" and n is Control:
-			return n as Control
+		if n.name == "BugFeedbackDialog" and (n is CanvasLayer or n is Control):
+			return n
 	return null
 
 

@@ -629,6 +629,18 @@ func _update_ibl_sky() -> void:
 		env.ambient_light_energy = AMBIENT_FALLBACK_ENERGY
 		return
 
+	var existing_sky := env.sky
+	if existing_sky != null and existing_sky.sky_material is PanoramaSkyMaterial:
+		var existing_pm := existing_sky.sky_material as PanoramaSkyMaterial
+		if existing_pm.panorama != tex:
+			existing_pm.panorama = tex
+		existing_pm.energy_multiplier = 0.86
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		env.ambient_light_sky_contribution = 1.0
+		env.ambient_light_energy = IBL_AMBIENT_ENERGY
+		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+		return
+
 	var pm := PanoramaSkyMaterial.new()
 	pm.panorama = tex
 	# 还原原版自走棋 0.86 天球镜面反射乘数，让金属舰壳具备清晰高光反射而非黑剪影
@@ -822,7 +834,7 @@ func _set_battle_glow(env: Environment, live: bool) -> void:
 
 
 ## Shared by campaign, PvP and direct fleet battles.
-func bind_combat(sim: EveBattleSimulator, audio: EveAudio, teamfight := false) -> void:
+func bind_combat(sim: EveBattleSimulator, audio: EveAudio, teamfight := false, local_team := 0) -> void:
 	_set_battle_glow($WorldEnvironment.environment, true)
 	battle_fx.live_combat = true
 	_sync_fleet_lights()
@@ -830,7 +842,7 @@ func bind_combat(sim: EveBattleSimulator, audio: EveAudio, teamfight := false) -
 		visual.live_combat = true
 	audio.enable_skill_audio()
 	if teamfight and sim.ships.size() > 2:
-		audio.begin_teamfight(sim.ships, battle_fx.ensure_weapon_audio())
+		audio.begin_teamfight(sim.ships, battle_fx.ensure_weapon_audio(), local_team)
 		sim.attack_resolved.connect(audio.on_basic_contact)
 		sim.battle_reset.connect(audio.end_teamfight)
 	else:
@@ -840,7 +852,7 @@ func bind_combat(sim: EveBattleSimulator, audio: EveAudio, teamfight := false) -
 		audio.skills.duck_changed.connect(battle_fx.set_skill_focus)
 		battle_fx.skills_cleared.connect(audio.skills.stop_all)
 	unit_hud.begin()
-	damage_numbers.bind_combat(sim)
+	damage_numbers.bind_combat(sim, local_team)
 	# The campaign still consumes attack_presented for its log and audio.
 	var legacy_feed := get_node_or_null("../HudLayer/Hud/DamageFeed") as Control
 	if legacy_feed:

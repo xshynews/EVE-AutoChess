@@ -77,7 +77,8 @@ void fragment() {
 		} else {
 			float packet_u=pattern_reference>0.001 ? along/pattern_reference : UV.y;
 			float packet = fract(packet_u * 7.0 - t * 12.0 + seed);
-			wings *= exp(-pow((packet - 0.45) * 4.0, 2.0));
+			float pkt_d = (packet - 0.45) * 4.0;
+			wings *= exp(-pkt_d * pkt_d);
 		}
 	}
 	if (style == 3) {

@@ -20,7 +20,7 @@
 
 检查分两步：
   ① 有新增？直接判**不通过**（它们只能靠发完整包生效）。
-  ② 就算没有新增，也再跑一次 "删掉新增项 → 解析" 的模拟，
+  ② 没有新增时，仍用 Godot 导入工程，检查解析错误，
      抓出「代码里引用了某个 autoload，但那个名字不在注册表里」的写法。
 
 第 ② 步是关键：它不依赖人记得更新基线，
@@ -28,6 +28,7 @@
 
 ═══ 用法 ═══════════════════════════════════════════════════════════
     python tools/check_hotfix_safe.py                 # 检查（发版前必跑）
+    python tools/check_hotfix_safe.py --init-baseline     # 首次从已发布完整包对应的工程建档
     python tools/check_hotfix_safe.py --update-baseline   # 发完完整包后刷新基线
 """
 
@@ -93,31 +94,30 @@ def write_baseline(names):
             f.write(n + "\n")
 
 
-def strip_lines(project_file, names):
-    """把指定的 autoload 行删掉，返回原文本（用于恢复）。"""
-    with io.open(project_file, encoding="utf-8") as f:
-        src = f.read()
-    out = []
-    for line in src.split("\n"):
-        key = line.split("=", 1)[0].strip() if "=" in line else ""
-        if key in names and not line.lstrip().startswith("["):
-            continue
-        out.append(line)
-    with io.open(project_file, "w", encoding="utf-8", newline="") as f:
-        f.write("\n".join(out))
-    return src
-
-
 def run_import():
     cmd = [GODOT, "--headless", "--import", "--path", PROJ]
     p = subprocess.run(cmd, capture_output=True, text=True,
                        encoding="utf-8", errors="replace")
-    return (p.stdout or "") + (p.stderr or "")
+    return p.returncode, (p.stdout or "") + (p.stderr or "")
 
 
 def main():
     project_file = os.path.join(PROJ, "project.godot")
     cur = read_autoloads(project_file)
+
+    base = read_baseline()
+    if "--init-baseline" in sys.argv:
+        if base is not None:
+            print("✗ 基线已存在，发完完整包后请用 --update-baseline 刷新。", file=sys.stderr)
+            return 1
+        write_baseline(cur)
+        print("已初始化基线 -> %s" % BASELINE)
+        return 0
+    if base is None:
+        print("✗ 缺少热更基线 %s，已拒绝发布。请恢复上次完整包的基线。"
+              "首次建档请在已发布完整包对应的工程中运行 --init-baseline。" % BASELINE,
+              file=sys.stderr)
+        return 1
 
     if "--update-baseline" in sys.argv:
         write_baseline(cur)
@@ -127,14 +127,6 @@ def main():
         return 0
 
     print("当前 autoload : %s" % ", ".join(cur) if cur else "（空）")
-
-    base = read_baseline()
-    if base is None:
-        write_baseline(cur)
-        print("\n⚠️  没有基线文件，已用**当前**列表初始化。")
-        print("   ⚠️ 这只对「从现在开始不再新增 autoload」有效。")
-        print("   真正的基线应该是玩家手上那个完整包的列表。")
-        base = cur
 
     added = [n for n in cur if n not in base]
     removed = [n for n in base if n not in cur]
@@ -160,11 +152,15 @@ def main():
         print("           提前刷 = 闸门失效 = 老客户端又没这个 autoload。")
         return 1
 
-    # ── 模拟最老的客户端：把所有「基线之外的」都当作不存在 ──────────────
+    # ── 没有新增 autoload，继续检查当前工程能否正常解析 ─────────────
     # 即使 added 为空，也可能有人刚把某个 autoload 删了又加回来（顺序/改名），
     # 所以仍然跑一遍完整解析，成本几十秒，比线上黑屏便宜得多。
     print("\n── 解析模拟（当前 autoload 全在，等同最新完整包）──")
-    log = run_import()
+    rc, log = run_import()
+    if rc != 0:
+        print("✗ Godot 导入失败，退出码 %d" % rc, file=sys.stderr)
+        print("\n".join(log.splitlines()[-20:]), file=sys.stderr)
+        return 1
     bad = [l for l in log.split("\n") if BAD.search(l)]
     if bad:
         print("✗ 解析就失败了：")

@@ -4,6 +4,7 @@ extends Control
 ## Renders real-time skeletal breathing, board-survey head motion, order nods,
 ## tactical hand-raise command gestures, damage flinch recoil, and RF comms glitch.
 const KITS := preload("res://scripts/starchess/sc_commander_kits.gd")
+const OFFICER_STYLE := preload("res://scripts/starchess/sc_officer_style.gd")
 
 const VISOR_SHADER := """
 shader_type canvas_item;
@@ -37,7 +38,8 @@ void fragment() {
 	vec3 graded = mix(vec3(luma) * vec3(0.86, 0.98, 1.10), src.rgb, 0.84);
 	float raster = 0.97 + 0.03 * sin(UV.y * 210.0 + scan_phase * 5.0);
 	graded *= raster;
-	float sweep = exp(-pow((UV.y - fract(scan_phase * 0.28)) / 0.045, 2.0));
+	float sweep_d = (UV.y - fract(scan_phase * 0.28)) / 0.045;
+	float sweep = exp(-sweep_d * sweep_d);
 	graded += accent.rgb * (0.065 * sweep);
 	if (alert > 0.001) {
 		graded = mix(graded, graded * vec3(1.32, 0.68, 0.70) + vec3(0.16, 0.02, 0.03), alert * 0.65);
@@ -105,7 +107,7 @@ func _build_visor_world() -> void:
 	_vp.transparent_bg = false
 	_vp.handle_input_locally = false
 	_vp.gui_disable_input = true
-	_vp.msaa_3d = Viewport.MSAA_4X
+	_vp.msaa_3d = Viewport.MSAA_2X
 	_vp.size = Vector2i(184, 216)
 	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_vp)
@@ -199,77 +201,31 @@ func react(kind: String) -> void:
 			_order_age = 0.0
 
 
-func _commander_dna(idx: int) -> Dictionary:
-	var cid: String = _roster[idx].id
-	match cid:
-		KITS.MERCHANT, KITS.MIMIC:
-			return preload("res://scripts/starchess/sc_officer_style.gd").new_officer_dna(cid == KITS.MERCHANT)
-		KITS.WARP, KITS.MOTHERHIVE:
-			var dna := EvePdCatalog.load_preset("res://assets/paperdoll/presets/civiremaleclothing.json").duplicate(true)
-			for m in dna.get("modifiers", []):
-				if m is Dictionary:
-					var p := String(m.get("path", ""))
-					if p == "outer/jacketcm01":
-						m["colors"] = [[0.10, 0.16, 0.24, 1.0], [0.28, 0.39, 0.50, 1.0], [0.16, 0.22, 0.29, 1.0]]
-						m.erase("color_variation")
-			if cid == KITS.MOTHERHIVE:
-				dna.modifiers = dna.modifiers.filter(func(part): return part.path != "hair/hair_mohawkcut_01")
-				for part: Dictionary in dna.modifiers:
-					if part.path == "outer/jacketcm01":
-						part.colors = [[.045, .18, .155, 1.], [.33, .45, .38, 1.], [.075, .115, .12, 1.]]
-			return dna
-		KITS.TENDER:
-			var dna := EvePdCatalog.load_preset("res://assets/paperdoll/presets/custom_aura_female.json").duplicate(true)
-			for m in dna.get("modifiers", []):
-				if m is Dictionary and String(m.get("path", "")) == "topouter/bodysuitau":
-					m.erase("color_variation")
-					m["colors"] = [[0.08, 0.12, 0.15, 1.0], [0.16, 0.44, 0.38, 1.0], [0.14, 0.19, 0.23, 1.0]]
-			return dna
-		KITS.GATE, KITS.EMPRESS:
-			var dna := EvePdCatalog.load_preset("res://assets/paperdoll/presets/custom_amarr_robe.json").duplicate(true)
-			var emp := cid == KITS.EMPRESS
-			for part: Dictionary in dna.modifiers:
-				if part.path == "outer/robef01":
-					if emp:
-						part.colors = [[.12, .115, .13, 1.], [.52, .38, .18, 1.], [.21, .11, .10, 1.]]
-					else:
-						part.colors[1] = [.49, .36, .17, 1.]
-				elif part.path == "hair/hair_long_01" and emp:
-					part.path = "hair/hair_braidedbun_01"
-					part.colors = [[.09, .07, .065, 1.], [.16, .12, .095, 1.], [.26, .19, .14, 1.]]
-			return dna
-		_:
-			var dna := EvePdCatalog.load_preset("res://assets/paperdoll/presets/amarrfemaleclothing.json").duplicate(true)
-			dna["skin_tone"] = "c8"
-			for m in dna.get("modifiers", []):
-				if m is Dictionary and String(m.get("path", "")) == "outer/jacketaf01":
-					m["colors"] = [[0.15, 0.12, 0.11, 1.0], [0.09, 0.10, 0.12, 1.0], [0.33, 0.18, 0.12, 1.0]]
-					m.erase("color_variation")
-			return dna
-
-
 func _load_officer(idx: int) -> void:
 	if _root_3d == null or DisplayServer.get_name() == "headless":
 		return
 	if is_instance_valid(_char):
+		if _char.get_parent() == _root_3d:
+			_root_3d.remove_child(_char)
 		_char.queue_free()
 		_char = null
 	_char_ready = false
 	var ch := EvePdCharacter.new()
 	ch.name = "VisorOfficer"
+	ch.set_cloth_enabled(false)
 	ch.atlas_size = Vector2i(512, 256)
 	ch.mask_size = Vector2i(256, 128)
 	ch.rotation.y = -0.22
 	_root_3d.add_child(ch)
 	_char = ch
-	ch.rebuilt.connect(_on_officer_rebuilt, CONNECT_ONE_SHOT)
-	var dna := _commander_dna(idx)
+	ch.rebuilt.connect(_on_officer_rebuilt.bind(ch), CONNECT_ONE_SHOT)
+	var dna := OFFICER_STYLE.commander_dna(_roster[idx].id)
 	if not dna.is_empty():
 		ch.load_dna(dna)
 
 
-func _on_officer_rebuilt() -> void:
-	if not is_instance_valid(_char):
+func _on_officer_rebuilt(ch: EvePdCharacter = null) -> void:
+	if not is_instance_valid(_char) or (ch != null and ch != _char):
 		return
 	_char_ready = true
 	_apply_camera_framing()

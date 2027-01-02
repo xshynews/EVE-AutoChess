@@ -112,6 +112,11 @@ static func _session_path() -> String:
 	return env if not env.is_empty() else SESSION_FILE
 
 
+static func _parse_json_quiet(raw: String) -> Variant:
+	var j := JSON.new()
+	return j.data if j.parse(raw) == OK else null
+
+
 static func _read_session_file() -> Dictionary:
 	var path := _session_path()
 	if not FileAccess.file_exists(path):
@@ -119,7 +124,7 @@ static func _read_session_file() -> Dictionary:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return {}
-	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	var parsed: Variant = _parse_json_quiet(f.get_as_text())
 	f.close()
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return {}
@@ -178,7 +183,7 @@ func verify_session() -> void:
 	if result != HTTPRequest.RESULT_SUCCESS:
 		return
 	if code == 200:
-		var data: Variant = JSON.parse_string((res[3] as PackedByteArray).get_string_from_utf8())
+		var data: Variant = _parse_json_quiet((res[3] as PackedByteArray).get_string_from_utf8())
 		if typeof(data) == TYPE_DICTIONARY:
 			var user: Variant = (data as Dictionary).get("user", {})
 			if typeof(user) == TYPE_DICTIONARY and not (user as Dictionary).is_empty():
@@ -253,7 +258,7 @@ func _call(method: String, path: String, body: Variant = null, token := "") -> D
 	var raw := (res[3] as PackedByteArray).get_string_from_utf8()
 	if result != HTTPRequest.RESULT_SUCCESS:
 		return {"ok": false, "status": 0, "error": _net_error(result)}
-	var parsed: Variant = JSON.parse_string(raw)
+	var parsed: Variant = _parse_json_quiet(raw)
 	var data: Dictionary = parsed as Dictionary if typeof(parsed) == TYPE_DICTIONARY else {}
 	if code >= 200 and code < 300:
 		return {"ok": true, "status": code, "data": data}
@@ -288,7 +293,7 @@ func _invite_call(method: String, path: String, body: Variant = null, token := "
 	var raw := (res[3] as PackedByteArray).get_string_from_utf8()
 	if result != HTTPRequest.RESULT_SUCCESS:
 		return {"ok": false, "status": 0, "error": _net_error(result)}
-	var parsed: Variant = JSON.parse_string(raw)
+	var parsed: Variant = _parse_json_quiet(raw)
 	var data: Dictionary = parsed as Dictionary if typeof(parsed) == TYPE_DICTIONARY else {}
 	if code >= 200 and code < 300:
 		return {"ok": true, "status": code, "data": data}
@@ -1004,10 +1009,12 @@ func _on_save_display() -> void:
 	_say("正在保存玩家 ID…", "info")
 	var token := CONTEXT.account_token
 	var res: Dictionary = await _call("POST", "/profile", {"display_id": new_id}, token)
+	if not is_inside_tree() or token != CONTEXT.account_token:
+		return
 	if bool(res.get("ok", false)):
 		var d: Dictionary = res.get("data", {}) as Dictionary
 		var user: Variant = d.get("user", {})
-		if typeof(user) == TYPE_DICTIONARY:
+		if user is Dictionary and not user.is_empty():
 			save_session(token, user as Dictionary)
 		_render_profile()
 		changed.emit()
@@ -1041,11 +1048,14 @@ func _on_change_password() -> void:
 	_say("正在修改密码…", "info")
 	var token := CONTEXT.account_token
 	var res: Dictionary = await _call("POST", "/password", {"old_password": old_pwd, "new_password": new_pwd}, token)
+	if not is_inside_tree() or token != CONTEXT.account_token:
+		return
 	if bool(res.get("ok", false)):
 		var d: Dictionary = res.get("data", {}) as Dictionary
 		var user: Variant = d.get("user", {})
-		if typeof(user) == TYPE_DICTIONARY:
-			save_session(str(d.get("token", token)), user as Dictionary)
+		var next_user: Dictionary = user if user is Dictionary and not user.is_empty() else CONTEXT.account_user
+		var next_token := str(d.get("token", ""))
+		save_session(token if next_token.is_empty() else next_token, next_user)
 		_old_pwd.text = ""
 		_new_pwd.text = ""
 		_confirm_pwd.text = ""
@@ -1066,6 +1076,8 @@ func _on_logout() -> void:
 	if not token.is_empty():
 		_say("正在退出登录…", "info")
 		await _call("POST", "/logout", null, token)
+		if not is_inside_tree() or token != CONTEXT.account_token:
+			return
 	clear_session()
 	_regen_timer.stop()
 	_disarm_regen()

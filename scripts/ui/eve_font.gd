@@ -59,28 +59,28 @@ const HAN_REGULAR := "res://assets/fonts/XingjianSansSC-Regular.otf"
 const HAN_BOLD := "res://assets/fonts/XingjianSansSC-Bold.otf"
 const NOTO_REGULAR := "res://assets/fonts/NotoSansSC-Regular.ttf"
 const NOTO_BOLD := "res://assets/fonts/NotoSansSC-Bold.ttf"
+static var _regular: Font = null
 static var _heavy: Font = null
 
 
-## 在 EveBoot 之后、首个场景之前执行。网页版的根窗口也有逐控件的字体覆盖。
-func _ready() -> void:
-	var regular := _face([HAN_REGULAR, HAN_BOLD], NOTO_REGULAR, 400)
-	var medium := regular
-	ThemeDB.fallback_font = regular
-	_apply_theme(ThemeDB.get_default_theme(), regular, medium)
-	_apply_theme(get_tree().root.theme, regular, medium)
+## 主菜单在构建控件前安装。网页版的根窗口也有逐控件的字体覆盖。
+static func install_theme(tree: SceneTree) -> void:
+	var face := regular()
+	ThemeDB.fallback_font = face
+	_apply_theme(ThemeDB.get_default_theme(), face)
+	_apply_theme(tree.root.theme, face)
 
 
-static func _apply_theme(theme: Theme, regular: Font, medium: Font) -> void:
+static func _apply_theme(theme: Theme, face: Font) -> void:
 	if theme == null:
 		return
-	theme.default_font = regular
+	theme.default_font = face
 	for type_name in theme.get_type_list():
 		if theme.has_font("font", type_name):
-			theme.set_font("font", type_name, regular)
+			theme.set_font("font", type_name, face)
 	for type_name in ["Button", "OptionButton", "MenuButton", "TabBar", "TabContainer"]:
-		theme.set_font("font", type_name, medium)
-	theme.set_font("normal_font", "RichTextLabel", regular)
+		theme.set_font("font", type_name, face)
+	theme.set_font("normal_font", "RichTextLabel", face)
 	theme.set_font("bold_font", "RichTextLabel", heavy())
 
 
@@ -115,6 +115,12 @@ static func _face(paths: Array[String], subset_path: String, weight: int) -> Fon
 	])
 	system.font_weight = weight
 	return system
+
+
+static func regular() -> Font:
+	if _regular == null:
+		_regular = _face([HAN_REGULAR, HAN_BOLD], NOTO_REGULAR, 400)
+	return _regular
 
 
 static func heavy() -> Font:

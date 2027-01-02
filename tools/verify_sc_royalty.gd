@@ -193,14 +193,14 @@ func _run() -> void:
 	for layer in vic_ex.hp:
 		vic_ex.hp[layer] = float(vic_ex.max_hp.get(layer, 0.0)) * 0.03
 	print("INFO  execute test pre hp ratio=", vic_ex.total_hp() / vic_ex.total_max_hp())
-	Gear.hit(k_ex, am_atk, vic_ex, 5.0, false)
+	k_ex._hit(k_ex._proc(am_atk, &"skill"), vic_ex, 5.0, "impact", true)
 	_ok(not vic_ex.alive or vic_ex.total_hp() <= 0.01, "星源狩枪 skill execute kills <=10% HP enemy for Amarr wearer", "alive=%s hp=%.1f" % [str(vic_ex.alive), vic_ex.total_hp()])
 	non_am_atk.set_meta(&"royal_all_factions", false)
 	var vic_ex2: EveShip = t1ships[1]
 	for layer in vic_ex2.hp:
 		vic_ex2.hp[layer] = float(vic_ex2.max_hp.get(layer, 0.0)) * 0.05
 	var hp_before2: float = vic_ex2.total_hp()
-	Gear.hit(k_ex, non_am_atk, vic_ex2, 0.5, false)
+	k_ex._hit(k_ex._proc(non_am_atk, &"skill"), vic_ex2, 0.5, "impact", true)
 	_ok(vic_ex2.alive and vic_ex2.total_hp() > 0.0, "星源狩枪 non-Amarr without 全域共鸣 does NOT execute 5% HP target", "alive=%s hp=%.1f" % [str(vic_ex2.alive), vic_ex2.total_hp()])
 
 	# cast immune

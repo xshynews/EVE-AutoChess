@@ -172,8 +172,10 @@ vec4 blueprint_backdrop(vec2 c, vec2 ptr, float lft) {
 	// Zero-haze crystal optical glass (no milky acrylic tint; pure crisp transparency + pointer-driven razor glint).
 	float d_ar = (c.x + c.y * 0.58) - dot(ptr, vec2(46.0, 28.0));
 	float lft_boost = 1.0 + 0.55 * lft;
-	float ar_sheen = (exp(-pow((d_ar - 118.0) / 13.0, 2.0)) * 0.042
-			+ exp(-pow((d_ar - 242.0) / 6.5, 2.0)) * 0.030) * lft_boost;
+	float ar_a = (d_ar - 118.0) / 13.0;
+	float ar_b = (d_ar - 242.0) / 6.5;
+	float ar_sheen = (exp(-(ar_a * ar_a)) * 0.042
+			+ exp(-(ar_b * ar_b)) * 0.030) * lft_boost;
 	vec3 col = mix(vec3(0.45, 0.60, 0.72), vec3(0.94, 0.98, 1.0), clamp(ar_sheen * 14.0, 0.0, 1.0));
 
 	float base_rule = (1.0 - smoothstep(0.0, 0.75, abs(c.y - nameplate_y)))

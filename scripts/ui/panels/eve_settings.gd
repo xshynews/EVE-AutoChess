@@ -350,7 +350,7 @@ func _build_vertical() -> void:
 		content.add_child(make_divider())
 	if not _is_menu():
 		_sec_action(content)         # ⑥
-	_sec_debug(content)              # ⑦（内部含首部分隔线；发布版整块跳过）
+	_sec_debug(content)              # ⑦（由 SHOW_DEBUG_COINS 控制）
 	_sec_reset(content)              # ⑧（内部含首部分隔线）
 	_sec_hint(content)
 
@@ -410,8 +410,7 @@ func _build_tabbed() -> void:
 	if _is_battle():
 		# ── 游戏页：操作（不含返回——回底栏）+ DEBUG + 快捷键 ──
 		_sec_action(_tab_boxes["game"], false)
-		if not OS.has_feature("release"):
-			_sec_debug(_tab_boxes["game"])
+		_sec_debug(_tab_boxes["game"])
 		_sec_hint(_tab_boxes["game"])             # 快捷键备忘
 	else:
 		# 牌桌 / 主菜单：说明行跟着界面页（牌桌操作区只剩返回 ⇒ 无游戏页）
@@ -469,36 +468,24 @@ func _build_tabbed() -> void:
 	_show_tab(String(_tab_btns[0]["key"]) if not _tab_btns.is_empty() else "video")
 
 
-## 移动端栏目结构：左侧大标签栏 + 右侧滚动内容 + 底部固定操作栏。
-##
-## ★ 为什么不是「把桌面 tab 行拉宽」：手机上顶部横排 tab 离拇指远、字号小；
-##   竖排标签在左手拇指弧内，且能做得很大。内容区独立滚动，底部「完成」常驻。
+## 移动端栏目结构：顶部标签和底部操作常驻，只有中间内容滚动。
 func _build_tabbed_mobile() -> void:
 	content.add_theme_constant_override("separation", 16)
 	if _is_battle():
 		_sec_pause(content)
 
-	var body := HBoxContainer.new()
-	body.name = "MobileBody"
-	body.add_theme_constant_override("separation", 24)
-	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	content.add_child(body)
-
-	var rail := VBoxContainer.new()
+	# 横向标签给内容留整行宽度，底部操作独立于滚动区。
+	var rail := HBoxContainer.new()
 	rail.name = "TabRail"
-	rail.custom_minimum_size = Vector2(300, 0)
-	rail.add_theme_constant_override("separation", 12)
-	rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	body.add_child(rail)
+	rail.add_theme_constant_override("separation", 8)
+	content.add_child(rail)
 
 	var scroll := ScrollContainer.new()
 	scroll.name = "TabScroll"
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(scroll)
+	content.add_child(scroll)
 	widen_scrollbar(scroll)
 
 	for key in TAB_ORDER:
@@ -520,22 +507,20 @@ func _build_tabbed_mobile() -> void:
 		_sec_interface(_tab_boxes["ui"])
 	if _is_battle():
 		_sec_action(_tab_boxes["game"], false)
-		if not OS.has_feature("release"):
-			_sec_debug(_tab_boxes["game"])
+		_sec_debug(_tab_boxes["game"])
 		_sec_hint(_tab_boxes["game"])
 	else:
 		_sec_hint(_tab_boxes["ui"])
 
-	# 左侧标签：大按钮，选中态 hud_main。
+	# 顶部标签：大按钮，选中态 hud_main。
 	_tab_btns.clear()
 	for key in TAB_ORDER:
 		var bx: VBoxContainer = _tab_boxes[key]
 		if bx.get_child_count() == 0:
 			continue
 		var b := _mk_btn(_tab_label(key))
-		b.custom_minimum_size = Vector2(300, 98)
-		b.size_flags_horizontal = Control.SIZE_FILL
-		FONT.fs(b, 27)
+		b.custom_minimum_size = Vector2(0, 64)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.set_meta(&"tab", key)
 		b.pressed.connect(_on_tab_pressed.bind(key))
 		rail.add_child(b)
@@ -551,25 +536,27 @@ func _build_tabbed_mobile() -> void:
 		var back_btn := _mk_btn(T.t("SET_ACT_BACK_BATTLE", "放弃本局 · 回主界面")
 				if _is_battle() else T.t("SET_ACT_BACK_LOUNGE", "返回主界面"))
 		EveButtonTheme.apply(back_btn, "hud_warn")
-		back_btn.custom_minimum_size = Vector2(300, 88)
-		back_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		back_btn.custom_minimum_size = Vector2(0, 80)
+		back_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		back_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		back_btn.size_flags_stretch_ratio = 1.6
+		FONT.fs(back_btn, 18)
 		back_btn.pressed.connect(func(): back_to_menu_requested.emit())
 		foot.add_child(back_btn)
 	var reset_btn := _mk_btn(T.t(&"SETTINGS_RESET", "恢复默认设置"))
-	reset_btn.custom_minimum_size = Vector2(300, 88)
-	FONT.fs(reset_btn, 24)
-	reset_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	reset_btn.custom_minimum_size = Vector2(0, 80)
+	reset_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	reset_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reset_btn.size_flags_stretch_ratio = 1.3
+	FONT.fs(reset_btn, 18)
 	reset_btn.pressed.connect(reset_to_defaults)
 	foot.add_child(reset_btn)
-	# ⚠️ `reset_to_defaults()` 会回写 `_reset_note`；移动端不显示 Ctrl+F11 提示，
-	#   但字段必须存在（否则空指针）。建一个隐藏 Label 兜住。
-	_reset_note = Label.new()
-	_reset_note.visible = false
+	_reset_note = null # 手机没有 Ctrl+F11 提示
 	var done_btn := _mk_btn(T.t("SET_DONE", "完成"))
-	done_btn.custom_minimum_size = Vector2(0, 88)
-	FONT.fs(done_btn, 24)
+	done_btn.custom_minimum_size = Vector2(82, 80)
 	done_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	EveButtonTheme.apply(done_btn, "hud_main")
+	FONT.fs(done_btn, 21)
 	done_btn.pressed.connect(func(): closed.emit())
 	foot.add_child(done_btn)
 
@@ -587,7 +574,7 @@ func _tab_label(key: String) -> String:
 
 func _on_tab_pressed(key: String) -> void:
 	if key != _cur_tab:
-		EveUiAudio.play("ui.tab")
+		get_node("/root/EveUiAudio").play("ui.tab")
 	_show_tab(key)
 
 
@@ -603,6 +590,8 @@ func _show_tab(key: String) -> void:
 		var b: Button = it["btn"]
 		var on := String(it["key"]) == key
 		EveButtonTheme.apply(b, "hud_main" if on else "hud")
+		if UI_SCALE_SCRIPT.is_mobile():
+			FONT.fs(b, 21)
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -621,8 +610,6 @@ func _sec_pause(t: VBoxContainer) -> void:
 	var mobile := UI_SCALE_SCRIPT.is_mobile()
 	_pause_btn.custom_minimum_size = Vector2(0, 72 if mobile else 40)
 	_pause_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if mobile:
-		FONT.fs(_pause_btn, 20)
 	_pause_btn.pressed.connect(func(): pause_toggled.emit(not _paused))
 	t.add_child(_pause_btn)
 	t.add_child(make_divider())
@@ -749,8 +736,6 @@ func _sec_debug(t: VBoxContainer) -> void:
 	_dbg_btn = Button.new()
 	_dbg_btn.custom_minimum_size = Vector2(0, 64 if UI_SCALE_SCRIPT.is_mobile() else 20)
 	_dbg_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if UI_SCALE_SCRIPT.is_mobile():
-		FONT.fs(_dbg_btn, 18)
 	_dbg_btn.pressed.connect(func():
 		_set_debug_open(_dbg_box == null or not _dbg_box.visible))
 	t.add_child(_dbg_btn)
@@ -872,12 +857,9 @@ func _build_display_rows() -> Array:
 				func(i: int): _pick_resolution(i))
 		var btns: Array = blk["btns"]
 		for i in btns.size():
-			var rb := btns[i] as Button
-			# 当前屏幕放不下的档位置灰（选了也会被退回自动档）
-			if not RESOLUTION_SCRIPT.fits_screen(i):
-				rb.disabled = true
-				rb.tooltip_text = "超出当前屏幕"
-			_res_btns.append(rb)
+			_res_btns.append(btns[i] as Button)
+		if not get_window().size_changed.is_connected(_refresh_res_note):
+			get_window().size_changed.connect(_refresh_res_note)
 		var blk_rows: Array = blk["rows"]
 		for r in blk_rows:
 			rows.append(r)
@@ -948,7 +930,7 @@ func _build_slider_row(label: String, value: float, on_change: Callable,
 	k.text = label
 	k.add_theme_color_override("font_color", C_TEXT_DIM)
 	FONT.fs(k, 27 if mobile else 11)
-	k.custom_minimum_size = Vector2(230 if mobile else 42, 0)
+	k.custom_minimum_size = Vector2(92 if mobile else 42, 0)
 	k.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(k)
 
@@ -957,14 +939,14 @@ func _build_slider_row(label: String, value: float, on_change: Callable,
 	s.max_value = max_v
 	s.step = step_v
 	s.value = clampf(value, min_v, max_v)
-	s.custom_minimum_size = Vector2(200 if mobile else 90, 62 if mobile else 14)
+	s.custom_minimum_size = Vector2(110 if mobile else 90, 62 if mobile else 14)
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_style_slider(s)
 	row.add_child(s)
 
 	var num := Label.new()
-	num.custom_minimum_size = Vector2(140 if mobile else 36, 0)
+	num.custom_minimum_size = Vector2(82 if mobile else 36, 0)
 	num.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	num.add_theme_color_override("font_color", C_TEXT)
 	FONT.fs(num, 27 if mobile else 11)
@@ -1029,10 +1011,17 @@ func _mk_btn(text: String) -> Button:
 	b.custom_minimum_size = Vector2(0, 64 if UI_SCALE_SCRIPT.is_mobile() else 22)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	EveButtonTheme.apply(b, "hud")
-	if UI_SCALE_SCRIPT.is_mobile():
-		FONT.fs(b, 18)
+	_skin_button(b, "hud")
 	return b
+
+
+## 皮肤会重设字号，每次切换后都要恢复手机档的设计字号。
+func _skin_button(btn: Button, skin: String) -> void:
+	EveButtonTheme.apply(btn, skin)
+	if UI_SCALE_SCRIPT.is_mobile():
+		FONT.fs(btn, 20 if btn == _pause_btn else 18)
+	elif btn == _pause_btn:
+		FONT.fs(btn, 14)
 
 
 ## 二态开关按钮。
@@ -1059,7 +1048,7 @@ func _refresh_toggle(key: String) -> void:
 	var b: Button = st["btn"]
 	b.text = "%s %s" % [T.t("TOGGLE_ON", "[开]") if on else T.t("TOGGLE_OFF", "[关]"),
 			String(st["label"])]
-	EveButtonTheme.apply(b, "hud_main" if on else "hud")
+	_skin_button(b, "hud_main" if on else "hud")
 
 
 ## DEBUG 折叠。收起时那三个加币按钮连最小高度都不占（VBox 不计隐藏子节点）。
@@ -1072,7 +1061,7 @@ func _set_debug_open(open: bool, refit: bool = true) -> void:
 		_dbg_box.visible = open
 	if _dbg_btn != null:
 		_dbg_btn.text = "%s DEBUG（发布时删除）" % ["▾" if open else "▸"]
-		EveButtonTheme.apply(_dbg_btn, "hud")
+		_skin_button(_dbg_btn, "hud")
 	if refit:
 		_fit_height()
 
@@ -1228,6 +1217,10 @@ func set_font_scale(v: float) -> void:
 func _refresh_res_note() -> void:
 	if _res_note == null:
 		return
+	for i in _res_btns.size():
+		var disabled := i > 0 and not RESOLUTION_SCRIPT.fits_screen(i - 1)
+		_res_btns[i].disabled = disabled
+		_res_btns[i].tooltip_text = "超出当前屏幕" if disabled else ""
 	var filled := RESOLUTION_SCRIPT.is_screen_filled(get_window())
 	_res_note.text = "全屏中：只调 3D 清晰度" if filled \
 			else T.t("SET_RES_NOTE", "★ = 推荐档 · 自适应 = 跟随屏幕")
@@ -1247,12 +1240,16 @@ func _pick_resolution(i: int) -> void:
 	var key := RESOLUTION_SCRIPT.AUTO
 	if i > 0:
 		var ci := i - 1
-		if ci >= RESOLUTION_SCRIPT.CHOICES.size():
+		if not RESOLUTION_SCRIPT.fits_screen(ci):
 			return
 		key = String(RESOLUTION_SCRIPT.CHOICES[ci]["key"])
 	STORE.save_one("resolution", key)
 	var idx := RESOLUTION_SCRIPT.resolve_index(key)
-	RESOLUTION_SCRIPT.apply_index(get_window(), idx)
+	RESOLUTION_SCRIPT.apply_index(get_window(), idx, key == RESOLUTION_SCRIPT.AUTO)
+	if i == 0:
+		set_resolution_auto()
+	else:
+		set_resolution(idx)
 	resolution_changed.emit(idx)
 
 
@@ -1319,16 +1316,18 @@ func reset_to_defaults() -> void:
 		set_mood(int(d["mood"]))
 		mood_changed.emit(int(d["mood"]))
 	# ④ 字号（哨兵 0 ⇒ 平台出厂默认：桌面 1.10 / 移动 1.20）
-	FONT.set_scale(FONT.default_scale())
-	FONT.reapply(get_tree().root)
-	set_font_scale(0.0)                 # 回写滑杆显示（0.0 ⇒ 按平台默认算）
-	font_scale_changed.emit(FONT.scale)
-	# ⑤ 界面缩放（只有移动端有控件）
+	# 主菜单有独立的固定字号。战斗设置已写盘，下一次进战斗时再加载。
+	if not _is_menu():
+		FONT.set_scale(FONT.default_scale())
+		FONT.reapply(get_tree().root)
+		set_font_scale(0.0)
+		font_scale_changed.emit(FONT.scale)
+
 	set_ui_scale(float(d["ui_scale"]))
 	ui_scale_changed.emit(float(d["ui_scale"]))
 	# ⑥ 分辨率（只有桌面端有控件）：哨兵 "" ⇒ 自适应
 	var ri := RESOLUTION_SCRIPT.resolve_index(String(d["resolution"]))
-	RESOLUTION_SCRIPT.apply_index(get_window(), ri)
+	RESOLUTION_SCRIPT.apply_index(get_window(), ri, true)
 	set_resolution_auto()
 	resolution_changed.emit(ri)
 	# ⑦ 反馈 + 窗高可能因文字变化而变 ⇒ 重推一次
@@ -1398,7 +1397,7 @@ func set_background_id(id: String) -> void:
 	_cur_bg = id
 	for i in _bg_btns.size():
 		var on := String(BACKGROUNDS[i]["id"]) == id
-		EveButtonTheme.apply(_bg_btns[i], "hud_main" if on else "hud")
+		_skin_button(_bg_btns[i], "hud_main" if on else "hud")
 	# ★ 2026-10-10 主界面档案**没有天空盒可换** ⇒ 标题栏右侧别挂「加达里 C07」
 	#    这种背景名（会让人以为这里能换背景，其实是块死信息）。
 	if not _is_menu():
@@ -1415,14 +1414,14 @@ func set_ui_scale(saved: float) -> void:
 		return
 	var idx := UI_SCALE_SCRIPT.choice_index(saved)
 	for i in _scale_btns.size():
-		EveButtonTheme.apply(_scale_btns[i], "hud_main" if i == idx else "hud")
+		_skin_button(_scale_btns[i], "hud_main" if i == idx else "hud")
 
 
 func set_mood(mode: int) -> void:
 	_cur_mood = mode
 	for i in _mood_btns.size():
 		var on := int(MOODS[i]["v"]) == mode
-		EveButtonTheme.apply(_mood_btns[i], "hud_main" if on else "hud")
+		_skin_button(_mood_btns[i], "hud_main" if on else "hud")
 
 
 ## 只改滑杆外观，**不发信号** —— 供主控回写实际状态（避免回环）
@@ -1457,8 +1456,7 @@ func set_paused(on: bool) -> void:
 				else T.t("SET_PAUSE_PAUSE", "‖ 暂停对局"))
 	# 暂停态用警示色（橙）：它表示「当前处于非正常状态」，
 	# 而不是「这是一个危险操作」 —— 恢复态才是常规主操作（青）。
-	EveButtonTheme.apply(_pause_btn, "hud_warn" if on else "hud_main")
-	FONT.fs(_pause_btn, 14)
+	_skin_button(_pause_btn, "hud_warn" if on else "hud_main")
 
 
 func is_paused() -> bool:
@@ -1512,9 +1510,14 @@ func _rebuild_contents() -> void:
 		set_state(_last_state)
 	if not _tabbed:
 		# 等两帧让布局稳定再量高（与 `_ready` 同款理由：宽度没定时量出垃圾值）
+		if not is_inside_tree():
+			return
 		await get_tree().process_frame
+		if not is_inside_tree():
+			return
 		await get_tree().process_frame
-		_fit_height()
+		if is_inside_tree():
+			_fit_height()
 
 
 func get_toggle(key: String) -> bool:

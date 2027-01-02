@@ -7,7 +7,7 @@ uniform float opacity = 1.0;
 uniform vec2 offset = vec2(0.0);
 float segment(vec2 p, vec2 a, vec2 b) {
 	vec2 d = b - a;
-	return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0));
+	return length(p - a - d * clamp(dot(p - a, d) / max(dot(d, d), 0.000001), 0.0, 1.0));
 }
 void vertex() {
 	float scale = fx_pixel_scale(MODEL_MATRIX[3].xyz, 0.32 * length(MODEL_MATRIX[0].xyz), VIEW_MATRIX, PROJECTION_MATRIX, VIEWPORT_SIZE);

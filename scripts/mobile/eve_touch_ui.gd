@@ -51,6 +51,45 @@ static func enlarge_anchored(btn: Control) -> void:
 	if btn.offset_bottom - btn.offset_top < need.y:
 		btn.offset_top = btn.offset_bottom - need.y
 
+
+class ButtonPad extends Button:
+	var target: Button
+
+	# BaseButton 没有 disabled_changed 信号，重新启用后也要能立即恢复点击。
+	func sync() -> void:
+		if not is_instance_valid(target):
+			return
+		if disabled != target.disabled:
+			disabled = target.disabled
+		var cursor := Control.CURSOR_ARROW if disabled else target.mouse_default_cursor_shape
+		if mouse_default_cursor_shape != cursor:
+			mouse_default_cursor_shape = cursor
+		if tooltip_text != target.tooltip_text:
+			tooltip_text = target.tooltip_text
+
+	func _process(_delta: float) -> void:
+		if is_visible_in_tree():
+			sync()
+
+	func _make_custom_tooltip(for_text: String) -> Object:
+		if is_instance_valid(target):
+			return target._make_custom_tooltip(for_text)
+		return null
+
+	func _gui_input(ev: InputEvent) -> void:
+		if not is_instance_valid(target) or not target.visible or (target.is_inside_tree() and not target.is_visible_in_tree()):
+			return
+		if ev is InputEventMouseMotion or (target.disabled and ev is InputEventMouseButton):
+			target.gui_input.emit(ev.xformed_by(get_transform()))
+
+	func forward_press() -> void:
+		sync()
+		if not disabled and is_instance_valid(target) and target.visible and (not target.is_inside_tree() or target.is_visible_in_tree()):
+			if target.toggle_mode:
+				target.button_pressed = not target.button_pressed
+			target.pressed.emit()
+
+
 ## 固定 Rect2 坐标的按钮：套一层透明热区垫（不挪视觉、不改坐标）。
 ## 只给空间紧张的小按钮用；pad 按实际间隙给，避免盖住邻居。
 static func pad_hit(target: Control, pad := 6.0) -> void:
@@ -59,24 +98,39 @@ static func pad_hit(target: Control, pad := 6.0) -> void:
 	if target.get_node_or_null("TouchPad") != null:
 		return
 	var is_btn := target is Button
-	var overlay: Control = (Button.new() if is_btn else Control.new())
+	var overlay: Control = (ButtonPad.new() if is_btn else Control.new())
 	overlay.name = "TouchPad"
+	overlay.set_meta("ui_audio_wired", true) # 由原按钮唯一触发音效。
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	overlay.focus_mode = Control.FOCUS_NONE
 	overlay.position = Vector2(-pad, -pad)
 	overlay.size = target.size + Vector2(pad * 2.0, pad * 2.0)
 	if is_btn:
-		var ob := overlay as Button
+		var ob := overlay as ButtonPad
+		ob.target = target as Button
 		ob.flat = true
 		ob.modulate = Color(1.0, 1.0, 1.0, 0.0)
-		ob.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		ob.disabled = (target as Button).disabled
-		ob.pressed.connect(func() -> void: target.pressed.emit())
+		ob.sync()
+		ob.pressed.connect(ob.forward_press)
+		ob.button_down.connect(func() -> void:
+			if is_instance_valid(ob.target) and not ob.disabled:
+				ob.target.button_down.emit())
+		ob.button_up.connect(func() -> void:
+			if is_instance_valid(ob.target):
+				ob.target.button_up.emit())
+		ob.mouse_entered.connect(func() -> void:
+			if is_instance_valid(ob.target):
+				ob.target.mouse_entered.emit())
+		ob.mouse_exited.connect(func() -> void:
+			if is_instance_valid(ob.target):
+				ob.target.mouse_exited.emit())
 	else:
 		overlay.mouse_default_cursor_shape = target.mouse_default_cursor_shape
 		overlay.gui_input.connect(func(ev: InputEvent) -> void:
-			if is_instance_valid(target):
-				target.call("_gui_input", ev))
+			if is_instance_valid(target) and target.visible and (not target.is_inside_tree() or target.is_visible_in_tree()):
+				# TouchPad 是 target 的子节点，事件坐标从热区局部转换到父控件。
+				var ev_copy := ev.xformed_by(overlay.get_transform())
+				target.gui_input.emit(ev_copy))
 	target.add_child(overlay)
 	target.resized.connect(func() -> void:
 		if is_instance_valid(overlay):

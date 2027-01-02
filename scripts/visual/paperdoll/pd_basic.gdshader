@@ -25,8 +25,9 @@ void fragment() {
 
 void light() {
 	float nol = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
-	vec3 H = normalize(VIEW + LIGHT);
-	float s = pow(clamp(dot(NORMAL, H), 0.0, 1.0), 40.0) * nol;
+	vec3 H = VIEW + LIGHT;
+	H /= max(length(H), 1e-6);
+	float s = pow(clamp(dot(NORMAL, H), 1e-6, 1.0), 40.0) * nol;
 	vec3 lc = LIGHT_COLOR * ATTENUATION * direct_intensity;
 	DIFFUSE_LIGHT += vec3(nol) * lc * 0.31830989;
 	SPECULAR_LIGHT += BACKLIGHT * s * lc * 0.12;

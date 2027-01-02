@@ -76,7 +76,7 @@ func arrange() -> void:
 func _node(p: Vector3, dt: float, k: int) -> void:
 	if dt < 0. or dt >= 1.14:
 		return
-	var g := (1.-smoothstep(.08,1.14,dt))*float(DEST[k])
+	var g := (1.-smoothstep(.08,1.14,dt))*float(DEST[mini(k, DEST.size()-1)])
 	var size := _curve(FLASH,.7+dt)
 	var mat := f.layer(NODE,p,f.view.basis,Vector3.ONE*(1.15+.17*size),g)
 	mat.set_shader_parameter("atlas",ATLAS)
@@ -98,7 +98,7 @@ func _chain(a: Vector3, b: Vector3, age: float, k: int) -> void:
 	# Compress Firing_CS's active interval for the board. Keep the leader,
 	# the hotter restrike and the stepped tail at their source ratios.
 	var play := .7+age*1.4
-	var energy := _curve(POWER,play)*float(BRIGHTNESS[k])/29.7054
+	var energy := _curve(POWER,play)*float(BRIGHTNESS[mini(k, BRIGHTNESS.size()-1)])/29.7054
 	var end := a.lerp(b,minf(age/TRANSIT,1.))
 	var axes := along(a,end)
 	var m := f.layer(ARC,(a+end)*.5,axes,Vector3(a.distance_to(end)*.5,.93,1.),energy*.82)
@@ -128,6 +128,9 @@ func draw(t: float) -> void:
 			route.append(f.combat.ids.find(id))
 			conductors.append(f.combat.contact(route.size()-1,Vector3(-.31,.87,.32))+Y*.034)
 			f.enemies.append(f.combat.point(id))
+	if route.is_empty():
+		corona.visible = false
+		return
 	for i in 3:
 		hulls[i+1].position = rest[i+1]+_offset(i,t)
 	var launch := f.window(t,.03,.46,.52,1.03)
@@ -154,7 +157,8 @@ func draw(t: float) -> void:
 	f.flash(a+Y*.31,BLUE,residual*1.56,2.71)
 	f.flare(a,1.39,BLUE,residual*.74)
 	_node(b,t-FIRST,0)
-	var visits := [0,0,0,0,0]
+	var visits := PackedInt32Array()
+	visits.resize(maxi(5, f.enemies.size()))
 	visits[route[0]] = 1
 	corona.visible = false
 	for k in range(1,route.size()):

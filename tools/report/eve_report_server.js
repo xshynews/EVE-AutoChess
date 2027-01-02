@@ -8,26 +8,108 @@
 //   · 只监听 127.0.0.1，对外由 Caddy 反代（同 /relay 的做法）
 //   · 落盘目录按日期分桶：/var/lib/eve-reports/2026-11-07/141233-a1b2c3.json
 //
-// ── 三道闸，缺一不可 ────────────────────────────────────────────────
+// ── 四道闸，缺一不可 ────────────────────────────────────────────────
 //  1. **体积**：超过 MAX_BODY 直接 413。游戏那边日志尾部 64KB 封顶，
 //     300KB 足够，再大多半是有人在拿它当网盘。
 //  2. **频率**：同一 IP 每分钟 20 条。公网上没限速的写接口，一晚上就能被塞满磁盘。
 //  3. **方法**：只认 POST /report，其余一律 404（不给探测者任何信息）。
 //
-// ⚠️ 磁盘会一直长：一条典型上报 20~60KB。自己看着点 df，别把热更通道挤没了。
+//  4. **存储**：达到文件数或字节配额后拒收（507），保留已有报告供归档。
 
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { isIP } = require('net');
+const { TextDecoder } = require('util');
 
 const port = parseInt(process.argv[2] || process.env.PORT || '27102', 10);
 const OUT_DIR = process.env.OUT_DIR || '/var/lib/eve-reports';
 const MAX_BODY = 300 * 1024;
 const RATE_PER_MIN = 20;
+const MAX_FILES = positiveLimit('REPORT_MAX_FILES', 50000);
+const MAX_BYTES = positiveLimit('REPORT_MAX_BYTES', 2 * 1024 * 1024 * 1024);
+const utf8 = new TextDecoder('utf-8', { fatal: true });
+
+function positiveLimit(key, fallback) {
+  const n = Number(process.env[key] || fallback);
+  if (!Number.isSafeInteger(n) || n < 1) throw new Error('Invalid ' + key);
+  return n;
+}
+
+function clientIp(req) {
+  const peer = req.socket.remoteAddress || '?';
+  if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer)) return peer;
+  // Only trust the address appended by the local reverse proxy.
+  const chain = String(req.headers['x-forwarded-for'] || '');
+  const ip = chain.slice(chain.lastIndexOf(',') + 1).trim();
+  return isIP(ip) ? ip : peer;
+}
+
+async function entries(dir) {
+  try {
+    return await fs.promises.readdir(dir, { withFileTypes: true });
+  } catch (err) {
+    if (err.code === 'ENOENT') return [];
+    throw err;
+  }
+}
+
+// A report or an entire day may be archived while the scan is running.
+async function diskUsage(writes) {
+  const usage = { files: 0, bytes: 0 };
+  for (const day of await entries(OUT_DIR)) {
+    if (!day.isDirectory() || !/^\d{4}-\d{2}-\d{2}$/.test(day.name)) continue;
+    const dir = path.join(OUT_DIR, day.name);
+    for (const entry of await entries(dir)) {
+      if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+      const file = path.join(dir, entry.name);
+      if (writes.has(file)) continue;
+      try {
+        usage.bytes += (await fs.promises.stat(file)).size;
+      } catch (err) {
+        if (err.code === 'ENOENT') continue;
+        throw err;
+      }
+      usage.files++;
+    }
+  }
+  return usage;
+}
+
+let usage;
+let scanWrites = null;
+
+async function refreshUsage() {
+  if (scanWrites) return;
+  scanWrites = new Map();
+  try {
+    const next = await diskUsage(scanWrites);
+    // Count concurrent saves once, even if readdir already saw them.
+    next.files += scanWrites.size;
+    for (const bytes of scanWrites.values()) next.bytes += bytes;
+    usage = next;
+  } finally {
+    scanWrites = null;
+  }
+}
 
 const buckets = new Map(); // ip -> { n, resetAt }
 let total = 0;
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, bucket] of buckets) {
+    if (bucket.resetAt <= now) buckets.delete(ip);
+  }
+}, 60000).unref();
+
+setInterval(async () => {
+  try {
+    await refreshUsage();
+  } catch (err) {
+    console.error('[report] quota refresh failed:', err.message);
+  }
+}, 15 * 60 * 1000).unref();
 
 function rate_ok(ip) {
   const now = Date.now();
@@ -51,16 +133,19 @@ function stamp(d) {
 function save(raw) {
   const now = new Date();
   const dir = path.join(OUT_DIR, stamp(now));
-  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const name = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
     + `-${crypto.randomBytes(3).toString('hex')}.json`;
   const file = path.join(dir, name);
-  fs.writeFileSync(file, raw, 'utf8');
+  fs.writeFileSync(file, raw, { flag: 'wx', mode: 0o600 });
+  if (scanWrites) scanWrites.set(file, raw.length);
+  usage.files++;
+  usage.bytes += raw.length;
   return file;
 }
 
 const server = http.createServer((req, res) => {
-  const ip = req.socket.remoteAddress || '?';
+  const ip = clientIp(req);
 
   if (req.method === 'GET' && req.url === '/report/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -81,28 +166,35 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  let body = '';
-  let over = false;
+  const parts = [];
+  let bytes = 0;
   req.on('data', (chunk) => {
-    if (over) return;
-    body += chunk;
-    if (body.length > MAX_BODY) {
-      over = true;
-      res.writeHead(413, { 'Content-Type': 'text/plain' });
+    if (res.writableEnded) return;
+    bytes += chunk.length;
+    if (bytes > MAX_BODY) {
+      parts.length = 0;
+      res.writeHead(413, { 'Content-Type': 'text/plain', Connection: 'close' });
       res.end('too large');
-      req.destroy();
+      return;
     }
+    parts.push(chunk);
   });
 
   req.on('end', () => {
-    if (over) return;
+    if (res.writableEnded) return;
+    const body = Buffer.concat(parts, bytes);
     // 必须能解析成对象：否则就是把这儿当网盘了。
     try {
-      const obj = JSON.parse(body);
-      if (typeof obj !== 'object' || obj === null) throw new Error('not object');
+      const obj = JSON.parse(utf8.decode(body));
+      if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) throw new Error('not object');
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'text/plain' });
       res.end('bad json');
+      return;
+    }
+    if (usage.files >= MAX_FILES || usage.bytes + body.length > MAX_BYTES) {
+      res.writeHead(507, { 'Content-Type': 'text/plain' });
+      res.end('storage full');
       return;
     }
     try {
@@ -118,6 +210,12 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(port, '127.0.0.1', () => {
-  console.log(`[report] listening 127.0.0.1:${port} -> ${OUT_DIR}`);
+// Enforce the initial quota before accepting the first request.
+refreshUsage().then(() => {
+  server.listen(port, '127.0.0.1', () => {
+    console.log(`[report] listening 127.0.0.1:${port} -> ${OUT_DIR}`);
+  });
+}).catch((err) => {
+  console.error('[report] initial quota scan failed:', err.message);
+  process.exitCode = 1;
 });

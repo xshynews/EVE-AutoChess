@@ -36,13 +36,14 @@ var _atlases: Dictionary = {} # diffuse, specular, normal, mask -> ImageTexture
 var _rebuild_gen := 0
 var _rebuild_queued := false
 ## 同一进程内复用烘焙结果：大厅每次重进都会重新实例化角色，但图集只由 DNA 决定。
+const ATLAS_CACHE_LIMIT := 8
 static var _atlas_cache: Dictionary = {}
 
 
 func _ready() -> void:
 	if OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"):
-		atlas_size = Vector2i(512, 256)
-		mask_size = Vector2i(512, 256)
+		atlas_size = Vector2i(mini(atlas_size.x, 512), mini(atlas_size.y, 256))
+		mask_size = Vector2i(mini(mask_size.x, 512), mini(mask_size.y, 256))
 	_ensure_nodes()
 
 
@@ -255,11 +256,16 @@ func rebuild_deferred() -> void:
 
 func _run_queued_rebuild() -> void:
 	_rebuild_queued = false
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+		return
 	await rebuild()
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion(): return
 
 
 ## 完整异步重建：解析规则 -> 烘焙 4 张图集 -> 加载主骨架与蒙皮网格 -> 绑定材质。
 func rebuild() -> void:
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+		return
 	_ensure_nodes()
 	_rebuild_gen += 1
 	var my_gen := _rebuild_gen
@@ -270,9 +276,16 @@ func rebuild() -> void:
 	if baked.is_empty():
 		var steps := EvePdRules.build_all_composite_steps(gender, _active_modifiers, hair_darkness)
 		baked = await _compositor.bake_all(steps, atlas_size, mask_size)
+		if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion(): return
 		if my_gen != _rebuild_gen or baked.is_empty():
 			return
-		_atlas_cache[cache_key] = baked
+	else:
+		_compositor.cancel()
+	# Dictionary preserves insertion order. Refresh recency even on a hit.
+	_atlas_cache.erase(cache_key)
+	_atlas_cache[cache_key] = baked
+	if _atlas_cache.size() > ATLAS_CACHE_LIMIT:
+		_atlas_cache.erase(_atlas_cache.keys().front())
 	_atlases = baked
 	_rebuild_skeleton()
 	_rebuild_meshes()
@@ -284,6 +297,8 @@ func _rebuild_skeleton() -> void:
 		_cloth.clear()
 		_cloth = null
 	if is_instance_valid(_skel_root):
+		if _skel_root.get_parent() == self:
+			remove_child(_skel_root)
 		_skel_root.queue_free()
 		_skel_root = null
 		_skeleton = null
@@ -311,6 +326,7 @@ func _find_skeleton(n: Node) -> Skeleton3D:
 
 func _rebuild_meshes() -> void:
 	for c in _parts_root.get_children():
+		_parts_root.remove_child(c)
 		c.queue_free()
 
 	# 仅实例化最后一个带网格的 head 部件，避免 head_generic 与血统头重叠

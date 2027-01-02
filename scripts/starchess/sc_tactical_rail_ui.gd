@@ -19,6 +19,7 @@ signal armory_dragged(point: Vector2, released: bool, origin: Vector2)
 signal armory_cancelled()
 
 const SC_ICONS := preload("res://scripts/starchess/sc_icons.gd")
+const HUD := preload("res://scripts/starchess/sc_instruments.gd")
 const SHIP_CARD := preload("res://scripts/starchess/sc_shop_card.gd")
 ## 本脚本自己取缩放助手，不依赖 sc_surface.gd 的未提交改动（热更干净打包时也能编译）。
 const UI_SCALE_MOBILE := preload("res://scripts/ui/eve_ui_scale.gd")
@@ -214,6 +215,7 @@ var _mode: Mode = Mode.IDLE
 var _selected: int = -1
 var _minimized: bool = false
 var _combat_locked: bool = false
+var _game: Node
 var _shop: Control
 var _snapshot: Dictionary = {}
 var _draft: Dictionary = {}
@@ -297,6 +299,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	_game = get_parent().owner
 	get_window().focus_exited.connect(cancel_rack_drag)
 	get_viewport().size_changed.connect(_chassis.queue_redraw)
 	_shop = get_node_or_null("../CommandDeck/Shop")
@@ -320,7 +323,7 @@ func _mobile_draft() -> bool:
 
 ## 手机端：点选一张支援牌，只更新高亮与确认按钮，不立即发 support_picked。
 func _select_support_offer(index: int) -> void:
-	if _combat_locked or not _mobile_draft() or index < 0 or index >= _offers.size():
+	if _step < 3 or _combat_locked or not _mobile_draft() or index < 0 or index >= _offers.size():
 		return
 	_draft_selected = index
 	_audio_select()
@@ -332,7 +335,7 @@ func _select_support_offer(index: int) -> void:
 
 ## 手机端：确认指定下标的那张支援牌（每张卡下方各有一枚确定按钮，直接点哪张就选哪张）。
 func _confirm_support_offer(index: int) -> void:
-	if _combat_locked or not _mobile_draft() or index < 0 or index >= _offers.size():
+	if _step < 3 or _combat_locked or not _mobile_draft() or index < 0 or index >= _offers.size():
 		return
 	_draft_selected = -1
 	support_picked.emit(index)
@@ -367,7 +370,7 @@ func get_occluder_rects() -> Array[Rect2]:
 		if key.begins_with("supports") or key.begins_with("armory") or key in ["Royalty", "Pagesupports", "Pagearmory"]:
 			rects.append(xf * _rect(key))
 	if _expanded():
-		rects.append(xf * THEATER.grow_individual(24, 18, 24, 44))
+		rects.append(xf * THEATER.grow_individual(24, 18, 24, 108 if _mobile_draft() else 44))
 	elif _hits.has("Restore"):
 		rects.append(xf * PILL)
 	if _mode != Mode.IDLE:
@@ -388,9 +391,9 @@ func sync_state(snapshot: Dictionary) -> void:
 		_draft_selected = -1
 	var new_draft: bool = offers.size() == 3 and (_offers.is_empty() or draft.get("level") != _draft.get("level"))
 	var queued := int(draft.get("queued_count", 0)) > int(_draft.get("queued_count", 0))
-	if new_draft or queued:
-		_minimized = false
 	_minimized = next.get("support_minimized", draft.get("minimized", _minimized))
+	if (new_draft or queued) and not _combat_locked:
+		_minimized = false
 	if offers.size() == 3 and not _minimized and (new_draft or queued):
 		_clear_binding()
 		_mode = Mode.IDLE
@@ -487,13 +490,17 @@ func cancel_rack_drag() -> void:
 	if _rack_idx < 0:
 		return
 	_rack_idx = -1
-	_suppress_click = true
+	_suppress_click = false
 	_rack_dragging = false
 	_proxy.hide()
 	armory_cancelled.emit()
 
 
 func _input(event: InputEvent) -> void:
+	if (event is InputEventKey or event.is_action_pressed("ui_cancel") or event is InputEventMouseButton) \
+			and HUD.modal_blocks_input(_game, self):
+		cancel_rack_drag()
+		return
 	if is_visible_in_tree() and _expanded():
 		if event.is_action_pressed("ui_cancel"):
 			get_viewport().set_input_as_handled()
@@ -522,6 +529,8 @@ func _input(event: InputEvent) -> void:
 				_proxy.hide()
 				queue_redraw()
 				armory_dragged.emit(event.position, true, _rack_origin)
+				# Suppress only the synthetic click from this release.
+				set_deferred("_suppress_click", false)
 			# Let the original Button receive its release and clear its pressed state.
 			return
 	if _mode == Mode.IDLE or not is_visible_in_tree():
@@ -604,6 +613,12 @@ func _blocked(i: int) -> String:
 		var item: Dictionary = _records("armory")[_selected]
 		if unit.get("no_equipment",false):
 			return "不可挂载"
+		# Match snapshots use the hull ID drone_nest for the Motherhive.
+		var hive: bool = unit.get("id") in ["motherhive", "drone_nest"]
+		if item.get("id") == "stasis_web" and not hive:
+			return "仅无人机母巢可穿戴"
+		if item.get("id") == "damage_split_link" and hive:
+			return "请选择其他舰船"
 		match item.get("restrict",""):
 			"仅加达里", "仅三分":
 				if unit.get("faction_cn",unit.get("faction","加达里")) != "加达里":
@@ -666,6 +681,16 @@ func _slot(key: String, rect: Rect2, caption: String, action: Callable = Callabl
 	var b: Trigger = _hits[key]
 	b.position = rect.position
 	b.size = rect.size
+	b.disabled = not action.is_valid()
+	b.focus_mode = Control.FOCUS_NONE if b.disabled else Control.FOCUS_ALL
+	b.mouse_default_cursor_shape = CURSOR_ARROW if b.disabled else CURSOR_POINTING_HAND
+	if (rect.size.x < 64.0 or rect.size.y < 44.0) and not b.has_node("TouchPad"):
+		TOUCH.pad_hit(b, 6.0)
+		var pad := b.get_node_or_null("TouchPad") as Control
+		if pad and key.begins_with("armory"):
+			# The pad forwards clicks, but a rack drag also needs the original press.
+			pad.gui_input.connect(func(event: InputEvent) -> void:
+				_motion(event.xformed_by(pad.get_transform()), key))
 	b.accessibility_name = caption
 	if not (key.begins_with("Offer") or key.begins_with("supports") \
 			or key.begins_with("armory") or key.begins_with("Remove")):
@@ -676,9 +701,6 @@ func _slot(key: String, rect: Rect2, caption: String, action: Callable = Callabl
 			or key.begins_with("armory") or key.begins_with("Remove")
 	b.tooltip_text = tip if card_tip else ""
 	b.accessibility_description = "" if card_tip else tip
-	b.disabled = not action.is_valid()
-	b.focus_mode = Control.FOCUS_NONE if b.disabled else Control.FOCUS_ALL
-	b.mouse_default_cursor_shape = CURSOR_ARROW if b.disabled else CURSOR_POINTING_HAND
 	_actions[key] = action
 	if metal.a == 0.:
 		return
@@ -708,7 +730,41 @@ func _slot(key: String, rect: Rect2, caption: String, action: Callable = Callabl
 	_set_heat(key)
 
 
+# Adjacent pads share the gap equally, without changing the drawn slot rects.
+func _fit_touch_pads() -> void:
+	var hits := _hits.values()
+	for hit: Trigger in hits:
+		var pad := hit.get_node_or_null("TouchPad") as Control
+		if not pad:
+			continue
+		var rect := hit.get_rect()
+		var padded := rect.grow(6.0)
+		var start := padded.position
+		var end := padded.end
+		# Leave the fleet entry above the support row (ends at y=114) clear.
+		if String(hit.name).begins_with("supports"):
+			start.y = maxf(start.y, 114.0)
+		for other: Trigger in hits:
+			if other == hit:
+				continue
+			var neighbor := other.get_rect()
+			if not padded.intersects(neighbor.grow(6.0)):
+				continue
+			if rect.end.x <= neighbor.position.x:
+				end.x = minf(end.x, (rect.end.x + neighbor.position.x) * .5)
+			elif neighbor.end.x <= rect.position.x:
+				start.x = maxf(start.x, (rect.position.x + neighbor.end.x) * .5)
+			elif rect.end.y <= neighbor.position.y:
+				end.y = minf(end.y, (rect.end.y + neighbor.position.y) * .5)
+			elif neighbor.end.y <= rect.position.y:
+				start.y = maxf(start.y, (rect.position.y + neighbor.end.y) * .5)
+		pad.position = start - rect.position
+		pad.size = end - start
+
+
 func _activate(key: String) -> void:
+	if _step < 3 and (key.begins_with("Offer") or key.begins_with("ConfirmSupport") or key == "Refresh"):
+		return
 	if key.begins_with("armory") and _suppress_click:
 		return
 	if _combat_locked or not _actions.has(key) or not _actions[key].is_valid():
@@ -878,6 +934,8 @@ func _layout() -> void:
 				_focus = ""
 			if _hot == key:
 				_hot = ""
+	if TOUCH.enabled():
+		_fit_touch_pads()
 	# Only draft buttons remain above the full-screen guard while choosing.
 	z_index = 16 if sequence == "draft" else (4 if _mode == Mode.FORGING else 0)
 	_guard.visible = sequence == "draft" or _mode != Mode.IDLE
@@ -1212,7 +1270,7 @@ func _draw_chassis() -> void:
 		_chassis.draw_texture_rect(_veil, _popup().grow(48.).intersection(space), false)
 	elif _expanded():
 		_chassis.draw_rect(_guard.get_rect(), Color("060a10", .90))
-		_chassis.draw_texture_rect(_veil, THEATER.grow_individual(116, 60, 116, 80),
+		_chassis.draw_texture_rect(_veil, THEATER.grow_individual(116, 60, 116, 156 if _mobile_draft() else 80),
 				false, Color(Color.WHITE, .97))
 
 
@@ -1434,7 +1492,7 @@ func _draw_draft() -> void:
 		draw_set_transform(_rect(key).position)
 		_draw_offer(_offers[i], _lit(key))
 		draw_set_transform(Vector2.ZERO)
-	if _mobile_draft():
+	if _mobile_draft() and _step >= 3:
 		# 手机端：每张卡下方各一枚确认按钮；选中态或悬停时高亮该卡对应的按钮。
 		for ci in 3:
 			var ck := "ConfirmSupport%d" % ci

@@ -116,10 +116,12 @@ var _hits: Dictionary[int, Dictionary] = {}
 var _occupied: Array[Rect2] = []
 var _sim: EveBattleSimulator
 var _last_tick := 0
+var local_team := 0
 
 
-func bind_combat(sim: EveBattleSimulator) -> void:
+func bind_combat(sim: EveBattleSimulator, p_local_team := 0) -> void:
 	clear()
+	local_team = p_local_team
 	_sim = sim
 	sim.attack_resolved.connect(on_attack)
 	sim.skill_event.connect(on_skill)
@@ -170,7 +172,7 @@ func sync_combat(sim: EveBattleSimulator) -> void:
 
 func _damage_tint(target_id: int, layer: StringName) -> Color:
 	var state := _recovery.get(target_id) as Recovery
-	var incoming := state != null and state.ship.team == 0
+	var incoming := state != null and state.ship.team == local_team
 	if incoming:
 		return ENEMY_SHIELD if layer == &"shield" else ENEMY_ARMOR
 	return SHIELD if layer == &"shield" else ARMOR
@@ -380,7 +382,7 @@ func _text(pos: Vector2, text: String, size: int, tint: Color, etch: Color, outl
 
 
 func _draw() -> void:
-	if active.is_empty(): return
+	if active.is_empty() or not is_instance_valid(_hud) or not is_instance_valid(_hud.camera): return
 	project()
 	for p in active:
 		if not p.box.has_area(): continue

@@ -81,6 +81,8 @@ func draw(f: Field, t: float) -> void:
 	var pos := escort.position
 	var stop := spot + spot.direction_to(enemy)*.96
 	var normal := stop.direction_to(enemy)
+	if normal.is_zero_approx(): normal = spot.direction_to(enemy)
+	if normal.is_zero_approx(): normal = Vector3.RIGHT
 	var up := Vector3.UP if absf(normal.y) < .999 else Vector3.BACK
 	var facing := Basis.looking_at(normal, up, true)
 	var absorb := exp(-age*5.3)

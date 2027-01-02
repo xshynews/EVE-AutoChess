@@ -218,7 +218,9 @@ func _read_context() -> void:
 	_read_standings()
 	_won = bool(_report.get("won", _rank == 1))
 	_read_supports()
-	var ships: Variant = _report.get("final_fleet", _report.get("fleet", []))
+	var ships: Variant = _report.get("final_fleet", null)
+	if not (ships is Array):
+		ships = _report.get("fleet", [])
 	if ships is Array:
 		_read_fleet(ships)
 
@@ -240,7 +242,8 @@ static func _seat_precedes(a: Dictionary, b: Dictionary) -> bool:
 
 
 func _read_standings() -> void:
-	var rows: Array = _report.get("standings", [])
+	var rows_v: Variant = _report.get("standings", [])
+	var rows: Array = rows_v if rows_v is Array else []
 	var placed: Dictionary[int, Dictionary] = {}
 	var unranked: Array[Dictionary] = []
 	if _rank == 0 and rows.is_empty() and CONTEXT.won:
@@ -283,7 +286,10 @@ func _read_standings() -> void:
 
 
 func _read_supports() -> void:
-	var picks: Array = _report.get("supports", _report.get("protocols", []))
+	var picks_v: Variant = _report.get("supports", null)
+	if not (picks_v is Array):
+		picks_v = _report.get("protocols", [])
+	var picks: Array = picks_v if picks_v is Array else []
 	for pick in picks:
 		var record: Dictionary = pick if pick is Dictionary else {"id": str(pick)}
 		var id := str(record.get("id", ""))
@@ -336,7 +342,10 @@ func _read_fleet(ships: Array) -> void:
 		for milestone: int in MILESTONES:
 			if ship.level >= milestone:
 				ship.evolution = milestone
-		ship.equips = _equipment(entry.get("equips", entry.get("equipment", [])))
+		var eq_v: Variant = entry.get("equips", null)
+		if not (eq_v is Array):
+			eq_v = entry.get("equipment", [])
+		ship.equips = _equipment(eq_v if eq_v is Array else [])
 		var dealt: Variant = entry.get("damage", entry.get("damage_dealt", entry.get("total", 0)))
 		ship.damage = maxf(0., float(dealt))
 		peak = maxi(peak, ship.level)

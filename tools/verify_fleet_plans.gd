@@ -35,7 +35,7 @@ func _sample_plan() -> Dictionary:
 	return {
 		"name": "测试构成",
 		"source": "official",
-		"commander_id": "amarr_stargate",
+		"commander_id": "cm_my1952uz0k3h",
 		"summary": "一句话简介",
 		"cover": "condor",
 		"phase_bounds": [3, 11],
@@ -59,7 +59,7 @@ func _sample_plan() -> Dictionary:
 
 
 func _cleanup(path: String) -> void:
-	for suffix in ["", ".tmp", ".bad"]:
+	for suffix in ["", ".tmp", ".bad", ".bak"]:
 		var p := ProjectSettings.globalize_path(path + suffix)
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(p)
@@ -69,7 +69,7 @@ func _run() -> void:
 	print("=== Fleet Plans Base Verification ===")
 
 	# ── 1. 表 id 校验 ──────────────────────────────────────────────
-	_ok(Schema.is_valid_commander_id("amarr_stargate"), "旧 4 指挥官 id 有效")
+	_ok(not Schema.is_valid_commander_id("amarr_stargate"), "旧 4 指挥官 id 被拒（仅允许 NAMED）")
 	_ok(Schema.is_valid_commander_id("cm_my17pywdf9cv"), "NAMED 指挥官 id 有效")
 	_ok(not Schema.is_valid_commander_id("nope"), "非法指挥官 id 被拒")
 	_ok(Schema.is_valid_ship_id("condor") and not Schema.is_valid_ship_id("nope"), "舰船 id 校验")
@@ -122,7 +122,7 @@ func _run() -> void:
 	_ok(not Schema.validate_plan(bad, {"require_commander_note": true}).is_empty(), "分享时指挥官描述必填")
 	_ok(Schema.validate_plan(bad, {"require_commander_note": false}).is_empty(), "本地保存允许指挥官描述为空")
 
-	var norm := Schema.normalize_plan({"name": " 草稿 ", "commander_id": "amarr_stargate"})
+	var norm := Schema.normalize_plan({"name": " 草稿 ", "commander_id": "cm_my1952uz0k3h"})
 	_ok(norm["source"] == "mine" and norm["phases"].size() == 3, "归一补全 source/phases")
 	_ok(norm["phases"][0]["rounds"] == "1-3 回合" and norm["phases"][1]["rounds"] == "4-11 回合" and norm["phases"][2]["rounds"] == "12 回合以上", "默认阶段回合文本")
 	var reb := Schema.apply_phase_bounds(norm, [4, 12])
@@ -170,33 +170,34 @@ func _run() -> void:
 	var store = Store.new(tmp_path)
 	_ok(store.slot_limit() == 10, "每指挥官菜单板上限 10")
 	var all_ok := true
+	const TEST_CMD := "cm_my1952uz0k3h"
 	for i in 10:
-		var r: Dictionary = store.add_plan("amarr_stargate", plan, "mine_new")
+		var r: Dictionary = store.add_plan(TEST_CMD, plan, "mine_new")
 		if not bool(r.get("ok", false)):
 			all_ok = false
 			print("  add #%d failed: %s" % [i + 1, str(r)])
-	_ok(all_ok and store.slot_count("amarr_stargate") == 10, "同一指挥官可贴满 10 张菜单")
-	var r11: Dictionary = store.add_plan("amarr_stargate", plan, "mine_new")
+	_ok(all_ok and store.slot_count(TEST_CMD) == 10, "同一指挥官可贴满 10 张菜单")
+	var r11: Dictionary = store.add_plan(TEST_CMD, plan, "mine_new")
 	_ok(not bool(r11.get("ok", true)) and r11.get("reason", "") == "slots_full", "第 11 张被槽满拒绝")
 	var r_other: Dictionary = store.add_plan("cm_my17pywdf9cv", plan, "mine_new")
 	_ok(bool(r_other.get("ok", false)) and store.slot_count("cm_my17pywdf9cv") == 1, "另一位指挥官有独立 10 槽")
-	var first: Dictionary = store.my_plans("amarr_stargate")[0]
+	var first: Dictionary = store.my_plans(TEST_CMD)[0]
 	var lid := str(first.get("local_id", ""))
 	var p2 := plan.duplicate(true)
 	p2["name"] = "改名测试"
-	var upd: Dictionary = store.update_plan("amarr_stargate", lid, p2)
-	_ok(bool(upd.get("ok", false)) and store.slot_count("amarr_stargate") == 10 and store.find_plan("amarr_stargate", lid).get("name", "") == "改名测试", "编辑已有条目不新增槽位")
-	var fupd: Dictionary = store.set_follows("amarr_stargate", lid, ["omen", SAMPLE_EFFECT])
-	_ok(bool(fupd.get("ok", false)) and store.find_plan("amarr_stargate", lid).get("follows", []) == ["omen", SAMPLE_EFFECT], "set_follows 更新关注牌")
-	_ok(not bool(store.add_plan("amarr_stargate", {"name": "坏", "commander_id": "amarr_stargate", "phases": [{}, {}, {}]}, "mine_new").get("ok", true)), "非法构成被拒")
+	var upd: Dictionary = store.update_plan(TEST_CMD, lid, p2)
+	_ok(bool(upd.get("ok", false)) and store.slot_count(TEST_CMD) == 10 and store.find_plan(TEST_CMD, lid).get("name", "") == "改名测试", "编辑已有条目不新增槽位")
+	var fupd: Dictionary = store.set_follows(TEST_CMD, lid, ["omen", SAMPLE_EFFECT])
+	_ok(bool(fupd.get("ok", false)) and store.find_plan(TEST_CMD, lid).get("follows", []) == ["omen", SAMPLE_EFFECT], "set_follows 更新关注牌")
+	_ok(not bool(store.add_plan(TEST_CMD, {"name": "坏", "commander_id": TEST_CMD, "phases": [{}, {}, {}]}, "mine_new").get("ok", true)), "非法构成被拒")
 	_ok(not bool(store.add_plan("nope", plan).get("ok", true)), "非法指挥官被拒")
-	_ok(store.set_active("amarr_stargate", lid) and store.get_active_plan().get("name", "") == "改名测试", "设为当前使用构成")
+	_ok(store.set_active(TEST_CMD, lid) and store.get_active_plan().get("name", "") == "改名测试", "设为当前使用构成")
 	store.set_last_tab("mine")
-	_ok(store.is_active("amarr_stargate", lid), "is_active 判断")
+	_ok(store.is_active(TEST_CMD, lid), "is_active 判断")
 	var store2 = Store.new(tmp_path)
-	_ok(store2.slot_count("amarr_stargate") == 10 and store2.get_active_plan().get("name", "") == "改名测试" and store2.get_last_tab() == "mine", "重新加载后持久化正确")
-	_ok(store.remove_plan("amarr_stargate", lid) and store.slot_count("amarr_stargate") == 9 and not store.is_active("amarr_stargate", lid), "删除后释放槽位并清空当前")
-	_ok(bool(store.add_plan("amarr_stargate", plan, "mine_import", CODE).get("ok", false)) and store.slot_count("amarr_stargate") == 10, "删除后又可补回 1 张")
+	_ok(store2.slot_count(TEST_CMD) == 10 and store2.get_active_plan().get("name", "") == "改名测试" and store2.get_last_tab() == "mine", "重新加载后持久化正确")
+	_ok(store.remove_plan(TEST_CMD, lid) and store.slot_count(TEST_CMD) == 9 and not store.is_active(TEST_CMD, lid), "删除后释放槽位并清空当前")
+	_ok(bool(store.add_plan(TEST_CMD, plan, "mine_import", CODE).get("ok", false)) and store.slot_count(TEST_CMD) == 10, "删除后又可补回 1 张")
 	_cleanup(tmp_path)
 
 	# 损坏存档回退 + .bad 备份
@@ -206,7 +207,7 @@ func _run() -> void:
 	wf.store_string("{ this is not json")
 	wf.close()
 	var store_bad = Store.new(bad_path)
-	_ok(store_bad.slot_count("amarr_stargate") == 0 and FileAccess.file_exists(ProjectSettings.globalize_path(bad_path + ".bad")), "损坏存档回退空档并备份 .bad")
+	_ok(store_bad.slot_count(TEST_CMD) == 0 and FileAccess.file_exists(ProjectSettings.globalize_path(bad_path + ".bad")), "损坏存档回退空档并备份 .bad")
 	_cleanup(bad_path)
 
 	# ── 7. 关注栏（最多 3、新左旧右、满 3 顶最右、不跨局、印量）──

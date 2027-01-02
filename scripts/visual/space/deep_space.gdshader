@@ -77,5 +77,4 @@ void fragment() {
 	}
 	col /= 1.0 + bg_compress * max(col - .85, vec3(0.0));
 	ALBEDO = col * bg_tint * intensity;
-	ALPHA = 1.0;
 }

@@ -383,17 +383,19 @@ func _repair() -> void:
 	overlay(hulls[0],caster,JADE,feed*.68,1.-pulse,false)
 	for i in (combat.ids.size() if live else 3):
 		if live and not combat.is_active(combat.ids[i]): continue
-		var ally := enemies[i]
+		var ally: Vector3 = combat.target(i) if live else enemies[i]
+		var hull = hulls[mini(i+1, hulls.size()-1)]
+		var radii: Vector3 = combat.radii(combat.ids[i]) if live else hull.bounds.size*.5
 		if board_preview and i == 1:
 			# Leave a ship-wide lane between the two hulls for the crossing Brutix.
 			ally = Vector3(2.24,.05,6.1)
-			hulls[i+1].pose(ally)
-		var emitter := mounts[i]+Vector3.UP*.15
+			hull.pose(ally)
+		var emitter := mounts[i % mounts.size()]+Vector3.UP*.15
 		var d := ally+Vector3.UP*.53
 		var b := emitter.lerp(d,1./3.)+Vector3.UP*.22
 		var c := emitter.lerp(d,2./3.)+Vector3.UP*.16
 		var mark := window(t,.05+i*.079,.35+i*.084,2.52,3.16)
-		var reach := hulls[i+1].bounds.get_longest_axis_size()*.57+.34*(1.-mark)
+		var reach := radii[radii.max_axis_index()]*1.14+.34*(1.-mark)
 		sigil(ally,reach,JADE,.58*mark,2,i*.7,view.basis)
 		var head := smoothstep(.55+.068*i,.96+.064*i,t)
 		var tail := smoothstep(2.65,3.24,t)
@@ -402,9 +404,9 @@ func _repair() -> void:
 		var restore := window(t,.87+.066*i,1.13+.071*i,2.72,3.58)
 		var phase := fposmod((t-.89)*1.85-.118*i,1.)
 		var peak := restore*(.69+.62*pow(1.-phase,2.))
-		var shell_size := hulls[i+1].bounds.size*.5+Vector3(.39,.62,.46)
+		var shell_size := radii if live else radii+Vector3(.39,.62,.46)
 		shield(ally,shell_size,JADE,peak,phase,1.,i)
-		overlay(hulls[i+1],ally,JADE,peak*.71,phase,false)
+		overlay(hull,ally,JADE,peak*.71,phase,false,1.,combat.ids[i] if live else -1)
 		ring(ground(ally),1.31+phase*1.06,JADE,restore*(1.-phase)*.92,1)
 		flare(d,1.74,JADE,peak)
 		flash(d+Vector3.UP*.71,JADE,peak*2.2,3.63)
@@ -496,9 +498,10 @@ func _logistics() -> void:
 		var phase := fposmod((t-.82)*1.63+i*.046,1.)
 		var glint := reached*window(t,.72,.9,1.12,1.87)
 		var restored := reached*form
-		var size := hulls[i+1].bounds.size*.5+Vector3(.38,.63,.48)
+		var hull := hulls[mini(i + 1, hulls.size() - 1)]
+		var size := hull.bounds.size*.5+Vector3(.38,.63,.48)
 		shield(p,size,GOLD,glint*1.15+restored*.26,phase,1.,i)
-		overlay(hulls[i+1],p,GOLD,glint*.9+restored*.27,phase,false)
+		overlay(hull,p,GOLD,glint*.9+restored*.27,phase,false,1.,combat.receiver(i) if live else -1)
 		sigil(ground(p),2.17,GOLD,restored*.44,5,t*.11)
 		flash(p+Vector3.UP*1.2,GOLD,glint*3.28,3.7)
 		flare(p+Vector3.UP*.61,1.83,GOLD,glint)

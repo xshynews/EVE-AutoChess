@@ -184,12 +184,14 @@ static func _attach(parent: Node, node: Node) -> void:
 
 
 func _store(key: int, node: Node) -> void:
+	if not is_instance_valid(node): return
 	if not _idle.has(key):
 		_idle[key] = []
 	# A controller used off-tree will never receive _exit_tree() to drain a pool.
 	if not is_inside_tree() or not _alive(arena) or node.is_queued_for_deletion() \
 			or _idle[key].size() >= POOL_LIMIT:
-		node.free()
+		if node is CanvasItem or node is Node3D: node.hide()
+		if not node.is_queued_for_deletion(): node.queue_free()
 		return
 	if node is CanvasItem:
 		if not is_instance_valid(_idle_2d):

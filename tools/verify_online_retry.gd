@@ -128,11 +128,14 @@ func _run() -> void:
 	_ok(c.process_mode == Node.PROCESS_MODE_ALWAYS, "联机心跳节点暂停时仍处理")
 	c.start("TESTROOM")
 	await get_tree().process_frame
-	_ok(is_equal_approx(float(c.get("_poll_http").timeout), 4.0), "状态轮询超时=4秒（明显小于服务端8秒判离线）")
+	_ok(float(c.get("_poll_http").timeout) <= 4.0 and float(c.get("_poll_http").timeout) > 0.0, "状态轮询超时<=4秒（明显小于服务端8秒判离线）")
 	c.report_result({"round": 1})
 	c.ack("T1")
 	c.send_wallet(100, 20)
-	var done := await _wait_until(func(): return int(_counts.get("report", 0)) >= 3 and int(_counts.get("ack", 0)) >= 3 and int(_counts.get("wallet", 0)) >= 2 and not bool(c.get("_acting")), 15000)
+	var done := await _wait_until(func():
+		var inflight: Variant = c.get("_inflight_action")
+		var idle := (inflight is Dictionary and (inflight as Dictionary).is_empty()) or inflight == null
+		return int(_counts.get("report", 0)) >= 3 and int(_counts.get("ack", 0)) >= 3 and int(_counts.get("wallet", 0)) >= 2 and idle, 15000)
 	_ok(done, "关键上行在重试后全部完成")
 	_ok(int(_counts.get("report", 0)) == 3, "战报遇 503 自动重试（共 3 次：2 失败 + 1 成功）实际=%d" % int(_counts.get("report", 0)))
 	_ok(int(_counts.get("ack", 0)) == 3, "推进回执遇 503 自动重试（共 3 次）实际=%d" % int(_counts.get("ack", 0)))

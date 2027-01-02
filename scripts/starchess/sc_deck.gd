@@ -208,6 +208,8 @@ class HandCard extends CARD:
 	func _get_tooltip(_at_position: Vector2) -> String:
 		return ""
 
+	var _last_sell_ms := -1000
+
 	func _gui_input(event: InputEvent) -> void:
 		if read_only:
 			return
@@ -217,6 +219,10 @@ class HandCard extends CARD:
 			if event.button_index == MOUSE_BUTTON_RIGHT and (ship.get("card_kind", "ship") == "ship" \
 					or MATCH_SYSTEMS.can_sell_tactic(ship)):
 				accept_event()
+				var now_ms := Time.get_ticks_msec()
+				if event.double_click or now_ms - _last_sell_ms < 220:
+					return
+				_last_sell_ms = now_ms
 				sell_requested.emit(index)
 				return
 		super._gui_input(event)
@@ -776,34 +782,22 @@ func _part_hand(focus: int) -> void:
 		hand[i].part(shift, hand[focus] if i == focus + 1 else null)
 
 
-func _blank_shop_press(point: Vector2) -> bool:
+func close_shop_on_blank_press() -> void:
 	if not shop_open or game.fighting or game._desk or _auction_exit or not is_visible_in_tree() or sale_zone.visible:
-		return false
-	# Test the actual event in each control's space, including lifted and moving faces.
+		return
+	# The field already owns this press. Don't interrupt another pointer's drag.
 	for row in [offers, hand]:
 		for card: CARD in row:
 			if card._dragging or card._press.is_finite():
-				return false
-			if card.is_visible_in_tree() and card._has_point(card.get_global_transform_with_canvas().affine_inverse() * point):
-				return false
-	for control: Control in [toggle, upgrade, reroll, lock_shop, wallet, start, fleet, previous, next, shop_box, prob_box]:
-		if control.is_visible_in_tree() and Rect2(Vector2.ZERO, control.size).has_point(
-				control.get_global_transform_with_canvas().affine_inverse() * point):
-			return false
-	var field: Control = game._field
-	# Other panels above the board also own their clicks.
-	var hit := get_viewport().gui_get_hovered_control()
-	if hit and hit != field and not is_ancestor_of(hit) and hit.get_global_rect().has_point(point):
-		return false
-	var local := field.get_global_transform_with_canvas().affine_inverse() * point
-	return game._field._pick(local) == null
+				return
+	_set_shop_open(false)
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
-			and _blank_shop_press(event.position):
-		# Leave this press available to the field's GUI, including camera gestures.
-		_set_shop_open(false)
+	if not (event is InputEventKey or (game.fighting and event is InputEventMouse)):
+		return
+	if HUD.modal_blocks_input(game, self):
+		return
 	if game.fighting and event is InputEventMouse:
 		# Keep dispatched positions for emulated pointers and viewport replays.
 		_combat_pointer = event.position
@@ -816,7 +810,7 @@ func _input(event: InputEvent) -> void:
 
 
 func toggle_shop() -> void:
-	if game.fighting or game._desk:
+	if game._prep_blocked():
 		return
 	if game and game._inspector:
 		game._inspector.clear_preview()
@@ -834,7 +828,7 @@ func _set_shop_open(open: bool) -> void:
 
 
 func _sell_hand(index: int) -> void:
-	if game.fighting or game._desk:
+	if game._prep_blocked():
 		return
 	var slot := index - page * PAGE
 	if slot >= 0 and slot < hand.size():
@@ -843,7 +837,7 @@ func _sell_hand(index: int) -> void:
 
 
 func _play(index: int) -> void:
-	if not game.fighting:
+	if not game._prep_blocked():
 		if _at_capacity(index):
 			_cap_age = 0.
 		game.play_hand_card(index)
@@ -1300,8 +1294,11 @@ func _sync_box_state() -> void:
 	box_shop_zone.accessibility_name = "加速轨道开关 · 当前能量 %d" % game._energy
 	box_shop_zone.tooltip_text = "加速轨道（商店）\n当前能量 %d，左侧暗色 +%d 为下回合收入\n点击数字区%s加速轨道  [S]" % [
 			game._energy, _income(), "关闭" if shop_open else "打开"]
-	box_fight_zone.accessibility_name = "开始战斗"
+	box_fight_zone.disabled = game._online_active
+	box_fight_zone.accessibility_name = "自动开战" if game._online_active else "开始战斗"
 	box_fight_zone.tooltip_text = "开始战斗\n点击交叉剑立即开战（准备时间归零也会自动开战）\n剩余准备时间：%d 秒" % maxi(0, ceili(float(game.time_left)))
+	if game._online_active:
+		box_fight_zone.tooltip_text = "联机对局由服务器自动开战"
 	shop_box.queue_redraw()
 	box_shop_zone.queue_redraw()
 	box_fight_zone.queue_redraw()
@@ -1310,7 +1307,7 @@ func _sync_box_state() -> void:
 func _on_box_fight() -> void:
 	if not is_instance_valid(game) or game.fighting:
 		return
-	if game._prep_blocked():
+	if game._online_active or game._prep_blocked():
 		return
 	game._on_battle()
 
@@ -1356,7 +1353,8 @@ func _opponent_ready_hint() -> bool:
 func show_result() -> void:
 	# Lift the compact row clear of the bottom-centre combat result.
 	_settling = true
-	_hand_motion.kill()
+	if is_instance_valid(_hand_motion):
+		_hand_motion.kill()
 	_hand_motion = create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_hand_motion.tween_method(_layout_hand, hand_layer.scale.x, COMBAT_SCALE, .26)
 	_hand_motion.tween_property(hand_layer, "position:y", DOCK.position.y, .26)
@@ -1586,7 +1584,7 @@ func _draw_sale_quote(canvas: SURFACE, left: float, cy: float, amount: int, ink:
 
 func stage_hand_salvage(index: int, release_global: Vector2) -> void:
 	var cards_all: Array = game.hand_cards()
-	if game.fighting or game._desk or index < 0 or index >= cards_all.size():
+	if game._prep_blocked() or index < 0 or index >= cards_all.size():
 		return
 	var data: Dictionary = cards_all[index]
 	var quote: int = game.salvage_value(data)
@@ -1612,7 +1610,7 @@ func stage_hand_salvage(index: int, release_global: Vector2) -> void:
 
 
 func stage_board_salvage(unit_idx: int, release_global: Vector2) -> void:
-	if game.fighting or game._desk or unit_idx < 0 or unit_idx >= game._units.size():
+	if game._prep_blocked() or unit_idx < 0 or unit_idx >= game._units.size():
 		return
 	var unit: Dictionary = game._units[unit_idx]
 	var quote: int = game.salvage_value(unit)
@@ -1768,16 +1766,18 @@ func refunded(amount: int) -> void:
 	_salvage_last_amount = amount
 	var payload := _staged_salvage
 	_staged_salvage = {}
+	_sale_card = payload.get("data", {})
+	_quote = amount
+	_salvage_bay_hold = .48
+	_salvage_bay_age = 0.
+	if _sale_face._slide and _sale_face._slide.is_valid():
+		_sale_face._slide.kill()
+	_sale_face.reveal = 1.
+	_sale_face.position = SALE_FACE.position
+	_sale_face.modulate.a = 1.
+	_sale_face.show()
+	_sale_face.queue_redraw()
 	if not payload.is_empty():
-		_sale_card = payload["data"]
-		_quote = amount
-		_salvage_bay_hold = .48
-		_salvage_bay_age = 0.
-		if not _sale_face.visible:
-			_sale_face.position = SALE_FACE.position
-			_sale_face.modulate.a = 1.
-			_sale_face.show()
-		_sale_face.queue_redraw()
 		_spawn_salvage_dismantle(payload, amount)
 	_effect(.54, _draw_salvage.bind(amount), 9)
 

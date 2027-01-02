@@ -210,6 +210,8 @@ func configure(fx: Node3D, source: Node3D, target: Node3D, selected_model: int =
 	_target = weakref(target)
 	_anchor = target.fx_center_world()
 	_axis = (_anchor - source.fx_center_world()).normalized()
+	if _axis.is_zero_approx() or absf(_axis.y) > .999:
+		_axis = Vector3.RIGHT
 	_side = _axis.cross(Vector3.UP).normalized()
 	_radius = clampf(target.fx_hull_span() * 0.50 + 1.25, 3.8, 4.6)
 	for i in range(3):
@@ -255,7 +257,8 @@ func configure(fx: Node3D, source: Node3D, target: Node3D, selected_model: int =
 		drone.last_pos = drone.start
 		drone.node.position = drone.start
 		var initial_forward:Vector3=(_sample(drone,float(drone.delay)+0.08)-drone.start).normalized()
-		drone.node.quaternion = Quaternion(Basis.looking_at(initial_forward,Vector3.UP))
+		if initial_forward.is_zero_approx(): initial_forward = _axis
+		drone.node.quaternion = _flight_rotation(initial_forward)
 		drone.forward=initial_forward
 		for lap in range(3):
 			for pulse in range(6):
@@ -265,6 +268,11 @@ func configure(fx: Node3D, source: Node3D, target: Node3D, selected_model: int =
 					if pulse == 0: drone.volleys.append(at)
 		drones.append(drone)
 	advance(0.0)
+
+static func _flight_rotation(forward: Vector3) -> Quaternion:
+	var up := Vector3.UP if absf(forward.y) < .999 else Vector3.BACK
+	return Quaternion(Basis.looking_at(forward, up))
+
 
 func _vector(local_vector:Vector3) -> Vector3:
 	return _axis*local_vector.x+Vector3.UP*local_vector.y+_side*local_vector.z
@@ -294,6 +302,7 @@ func _build_arc_table(drone:Dictionary) -> void:
 			var midpoint:=_geometry(drone,q-0.5/64.0)
 			distance+=(previous_speed+4.0*float(midpoint.v.length())+speed)/(6.0*64.0)
 		previous_speed=speed
+		speed = maxf(speed, 1e-4)
 		table.append({"s":distance,"q":q,"v":1.0/speed,"a":-float(geometry.v.dot(geometry.a))/pow(speed,4.0)})
 	drone.arc_table=table
 	drone.path_length=distance
@@ -301,6 +310,7 @@ func _build_arc_table(drone:Dictionary) -> void:
 func _curve_point(drone:Dictionary,distance:float) -> Vector3:
 	# Evaluate the actual periodic Bezier, not clamped baked interpolation at
 	# the duplicated endpoint (which creates a curvature kick at each lap).
+	if drone.path_length <= 0.0: return drone.curve.get_point_position(0)
 	var s:=fposmod(distance,float(drone.path_length))
 	var table:Array=drone.arc_table
 	var lo:=0
@@ -311,7 +321,7 @@ func _curve_point(drone:Dictionary,distance:float) -> Vector3:
 		else: hi=middle
 	var a:Dictionary=table[lo]
 	var b:Dictionary=table[hi]
-	var span:float=b.s-a.s
+	var span := maxf(b.s - a.s, 1e-8)
 	var q:=_blend(Vector3(a.q,0,0),Vector3(a.v,0,0),Vector3(a.a,0,0),
 		Vector3(b.q,0,0),Vector3(b.v,0,0),Vector3(b.a,0,0),(s-float(a.s))/span,span).x
 	var curve:Curve3D=drone.curve
@@ -335,7 +345,7 @@ static func _arc(u:float) -> float:
 	return 64.0*pow(u*(1.0-u),3.0)
 
 func _loop_distance(drone:Dictionary,seconds:float) -> float:
-	return fposmod(seconds*float(drone.cruise_speed),float(drone.path_length))
+	return fposmod(seconds*float(drone.cruise_speed),maxf(drone.path_length, 1e-8))
 
 func _loop_motion(drone:Dictionary,seconds:float) -> Dictionary:
 	var p:=_curve_point(drone,_loop_distance(drone,seconds))
@@ -429,7 +439,9 @@ func advance(age: float) -> void:
 	var source: Node3D = _source.get_ref()
 	var target: Node3D = _target.get_ref()
 	var fx: Node3D = _fx.get_ref()
-	if not is_instance_valid(source) or not is_instance_valid(target) or not is_instance_valid(fx):
+	if not is_instance_valid(source) or not source.is_inside_tree() \
+			or not is_instance_valid(target) or not target.is_inside_tree() \
+			or not is_instance_valid(fx) or not fx.is_inside_tree():
 		for drone in drones:
 			drone.node.hide()
 			drone.particles.hide()
@@ -461,7 +473,7 @@ func advance(age: float) -> void:
 		var decay:=exp(-11.0*dt)
 		drone.bank=(error+spring)*decay+desired_bank
 		drone.bank_velocity=(float(drone.bank_velocity)-11.0*spring)*decay
-		var orientation := Quaternion(Basis.looking_at(forward, Vector3.UP)) * Quaternion(Vector3.FORWARD, float(drone.bank))
+		var orientation := _flight_rotation(forward) * Quaternion(Vector3.FORWARD, float(drone.bank))
 		drone.node.quaternion = drone.node.quaternion.slerp(orientation, 1.0 - exp(-dt * 18.0))
 		drone.node.position = p
 		var acceleration:float=(speed-float(drone.speed))/maxf(dt,0.001) if dt>0.0 else 0.0

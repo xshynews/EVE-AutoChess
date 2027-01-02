@@ -49,7 +49,8 @@ void fragment() {
 		float release=1.0-smoothstep(0.12+seed*0.12,0.34+seed*0.14,break_age);
 		float broken=step(break_age,0.60);
 		lost*=mix(1.0,release*(1.0-crack*fracture),broken);
-		float tip=exp(-pow((x-fill)*85.0,2.0))*step(0.001,fill);
+		float tip_d=(x-fill)*85.0;
+		float tip=exp(-tip_d*tip_d)*step(0.001,fill);
 		float divisions=1.0-smoothstep(0.025,0.06,abs(fract(x*10.0)-0.5));
 		float top=1.0-smoothstep(0.30,0.40,UV.y);
 		float bottom=smoothstep(0.56,0.69,UV.y);
@@ -61,7 +62,8 @@ void fragment() {
 		face=mix(face,vec3(0.92,0.98,1.0),flash*(live+lost)*0.72);
 		vec3 trough=vec3(0.016,0.026,0.039);
 		face+=trough*max(0.0,1.0-live-lost);
-		float halo=exp(-pow(y*4.6,2.0))*ends*step(x,max(fill,trail))*(hit_pulse+break_pulse*0.9);
+		float halo_d=y*4.6;
+		float halo=exp(-halo_d*halo_d)*ends*step(x,max(fill,trail))*(hit_pulse+break_pulse*0.9);
 		ALBEDO=mix(trough,face,inner)*track;
 		EMISSION=(tint.rgb*halo*0.90+vec3(0.76,0.91,1.0)*tip*inner*hit_pulse*1.7)*opacity;
 		ALPHA=clamp(track*0.94+halo*0.25,0.0,1.0)*opacity;

@@ -31,6 +31,29 @@ static var _font_num: FontVariation
 static var _obsidian: GradientTexture1D
 
 
+# Some previews and older battle hosts don't implement the shared modal query.
+static func modal_blocks_input(battle: Node, receiver: Control) -> bool:
+	if is_instance_valid(battle):
+		var has_modal_query := battle.has_method("is_modal_blocking_input")
+		if has_modal_query and battle.is_modal_blocking_input():
+			return true
+		if battle.get("_fleet_panel_open"):
+			return true
+		# The local card popup must still receive its own Escape and follow action.
+		var fleet_hud: Variant = battle.get("_fleet_hud")
+		if is_instance_valid(fleet_hud) and receiver != fleet_hud and fleet_hud.get("_detail_open"):
+			return true
+		if not has_modal_query:
+			var settings: Variant = battle.get("_settings")
+			if (is_instance_valid(settings) and settings.visible) or battle.get("_picker") or battle.get("_online_exiting"):
+				return true
+	if SEAT_PROFILE_PANEL.is_open():
+		return true
+	var viewport := receiver.get_viewport()
+	var fo := viewport.gui_get_focus_owner() if viewport else null
+	return fo is LineEdit or fo is TextEdit
+
+
 static func _ensure_hud_fonts() -> void:
 	if _font_title != null:
 		return
@@ -467,13 +490,17 @@ func refresh() -> void:
 		var role := "我方" if i == 0 else ("本轮对手" if i == game.opponent else "")
 		var cmd_name := String(game.commanders[i].get("name", "")) if i < game.commanders.size() else ""
 		var cmd_emp := String(game.commanders[i].get("empire_cn", "")) if i < game.commanders.size() else ""
-		var info := "%s    %s    %d本\n%s  ·  %s    生命 %d / 60\n点击修改该席位 ID 与头像（仅本地）" % [CONTEXT.seat_name(i), role,
+		var info := "%s    %s    %d本\n%s  ·  %s    生命 %d / 60\n点击修改该席位 ID 与头像（仅本地）" % [_seat_name(i), role,
 				game.shop_tier(i), cmd_name, cmd_emp, game._life[i]]
 		if i == 0 or i == game.opponent:
 			_seats[0 if i == 0 else 1].accessibility_name = info
 		_rows[i].update_hp(game._life[i])
 		_pilots[i].accessibility_name = info
 	queue_redraw()
+
+
+func _seat_name(i: int) -> String:
+	return game.seat_display_name(i) if game.has_method("seat_display_name") else CONTEXT.seat_name(i)
 
 
 func _on_pilot_row_input(event: InputEvent, seat: int) -> void:
@@ -483,6 +510,8 @@ func _on_pilot_row_input(event: InputEvent, seat: int) -> void:
 
 
 func _open_seat_profile(seat := 0) -> void:
+	if is_instance_valid(game.get("_inspector")):
+		game._inspector.dismiss()
 	var panel = SEAT_PROFILE_PANEL.open_for(get_tree(), seat, game)
 	if is_instance_valid(panel) and panel.has_signal("changed") and not panel.changed.is_connected(_on_seat_profile_changed):
 		panel.changed.connect(_on_seat_profile_changed)
@@ -713,7 +742,7 @@ func _ranking() -> void:
 		var name_ink := TEXT if not is_me else ACCENT.lerp(TEXT, .35)
 		if dead:
 			name_ink = SLATE
-		var pname := CONTEXT.seat_name(i)
+		var pname := _seat_name(i)
 		var pfs := 14
 		var pmeasure := _font_title.get_string_size(pname, LEFT, -1, FONT.s(pfs)).x
 		if pmeasure > 86.:

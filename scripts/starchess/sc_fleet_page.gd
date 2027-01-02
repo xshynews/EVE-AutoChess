@@ -88,6 +88,8 @@ var _detail_scroll: ScrollContainer = null
 var _detail_keep_scroll: bool = false
 var _detail_keep_scroll_restore: int = -1
 var _pending_import: Dictionary = {}
+var _sharing := false
+var _importing := false
 
 var _toast_panel: PanelContainer
 var _toast_label: Label
@@ -104,7 +106,10 @@ static func open_overlay(parent: Node, opts: Dictionary = {}) -> Control:
 	var battle_cid := str(opts.get("commander_id", "")).strip_edges()
 	if not battle_cid.is_empty():
 		screen.set_meta(&"battle_commander_id", battle_cid)
+	screen.set_meta(&"guide_only", bool(opts.get("guide_only", false)))
+	screen.z_index = 40
 	parent.add_child(screen)
+	screen.move_to_front()
 	return screen
 
 
@@ -142,12 +147,20 @@ func _ready() -> void:
 	_build_ui()
 	_layout()
 	resized.connect(_layout)
+	if get_meta(&"guide_only", false):
+		_frame.hide()
+		return
 	_rebuild_commander_col()
 	_select_tab(_tab, true)
 	if _tab == 1:
 		_load_player_plans.call_deferred()
 	if not _tab_buttons.is_empty():
-		_tab_buttons[_tab].grab_focus.call_deferred()
+		_focus_current_tab.call_deferred()
+
+
+func _focus_current_tab() -> void:
+	if is_inside_tree() and not is_queued_for_deletion() and not _modal_holder.visible:
+		_tab_buttons[_tab].grab_focus()
 
 
 func _suspend_host() -> void:
@@ -538,7 +551,12 @@ func _update_account_label() -> void:
 
 func _select_tab(index: int, initial: bool = false) -> void:
 	_tab = clampi(index, 0, 2)
-	_store.set_last_tab(str(Schema.TABS[_tab]))
+	if _tab == 2 and _commander_id.is_empty():
+		_commander_id = str(_store.get_active_ref().get("commander_id", ""))
+		if not _commander_by_id.has(_commander_id) and not _commanders.is_empty():
+			_commander_id = str(_commanders[0].get("id", ""))
+	if not _store.set_last_tab(str(Schema.TABS[_tab])):
+		_toast("无法保存上次浏览的页签，请检查本地存档", true)
 	for i in _tab_buttons.size():
 		var b := _tab_buttons[i]
 		var selected := i == _tab
@@ -606,12 +624,13 @@ func _make_commander_btn(cid: String, title: String, subtitle: String, selected:
 		var row: Dictionary = _commander_by_id.get(cid, {})
 		emp = str(row.get("empire_cn", ""))
 	b.setup(title, subtitle, face, emp, selected, all_mode)
+	b.disabled = has_meta(&"battle_commander_id") and cid != _commander_id
 	b.pressed.connect(_select_commander.bind(cid))
 	return b
 
 
 func _select_commander(cid: String) -> void:
-	if _tab == 2 and cid.is_empty():
+	if has_meta(&"battle_commander_id") or (_tab == 2 and cid.is_empty()):
 		return
 	_commander_id = cid
 	_rebuild_commander_col()
@@ -1140,9 +1159,8 @@ func _request_delete(entry: Dictionary) -> void:
 	btns.add_theme_constant_override("separation", 12)
 	root.add_child(btns)
 	btns.add_child(_btn("取消", _close_modal, Vector2(108, 42), false, 16))
-	var ok_btn := _btn("确认删除", _confirm_delete.bind(cid, lid), Vector2(128, 42), false, 16)
-	ok_btn.add_theme_color_override("font_color", Color("ffb4a8"))
-	ok_btn.add_theme_stylebox_override("normal", _box(Color(0.28, 0.08, 0.08, 0.95), Color(0.95, 0.42, 0.36, 0.8), 6, 8, 1))
+	var ok_btn := _btn("确认删除", _confirm_delete.bind(cid, lid), Vector2(128, 42), false, 16) as Holo.HoloBtn
+	ok_btn.danger = true
 	btns.add_child(ok_btn)
 	_modal_holder.show()
 	_place_modal_panel()
@@ -1151,13 +1169,13 @@ func _request_delete(entry: Dictionary) -> void:
 
 func _confirm_delete(cid: String, lid: String) -> void:
 	var name_txt := _entry_title(_entry_for_local(lid))
-	if _store.remove_plan(cid, lid):
+	if _store.delete_plan(cid, lid).ok:
 		_close_modal()
 		_rebuild_commander_col()
 		_refresh_list()
 		_toast("已删除构成（当前构成板 %d/%d）" % [int(_store.slot_count(cid)), _store.slot_limit()])
 	else:
-		_toast("删除失败，未找到该构成", true)
+		_toast("删除失败，请检查本地存档", true)
 
 
 func _entry_for_local(lid: String) -> Dictionary:
@@ -1206,7 +1224,7 @@ func _favorite_entry(entry: Dictionary) -> void:
 		if typeof(raw_v) != TYPE_DICTIONARY:
 			continue
 		var raw: Dictionary = raw_v
-		if str(raw.get("kind", "")) == kind and str(raw.get("source_ref", "")) == ref:
+		if _matches_copy(raw, kind, ref, plan):
 			_toast("已收藏在「%s」的构成板（%d/%d）" % [cmd_name, int(_store.slot_count(cid)), _store.slot_limit()])
 			return
 	var res: Dictionary = _store.add_plan(cid, plan, kind, ref)
@@ -1214,7 +1232,7 @@ func _favorite_entry(entry: Dictionary) -> void:
 		if str(res.get("reason", "")) == "slots_full":
 			_toast("该指挥官的构成板已满（%d/%d），请先删除一个" % [_store.slot_limit(), _store.slot_limit()], true)
 		else:
-			_toast("收藏失败：该构成数据不合法", true)
+			_toast("收藏失败，请检查构成数据和存储空间", true)
 		return
 	_toast("已收藏到「%s」的构成板（%d/%d）" % [cmd_name, int(res.get("slot_count", 0)), _store.slot_limit()])
 	if _tab == 2:
@@ -1222,10 +1240,20 @@ func _favorite_entry(entry: Dictionary) -> void:
 		_rebuild_commander_col()
 
 
+func _matches_copy(raw: Dictionary, kind: String, ref: String, plan: Dictionary) -> bool:
+	if raw.get("kind") != kind or raw.get("source_ref") != ref:
+		return false
+	var original := Schema.normalize_plan(plan)
+	original["source"] = "mine"
+	return Schema.normalize_plan(raw.get("plan", {})) == original
+
+
 func _apply_entry(entry: Dictionary) -> void:
 	var source := str(entry.get("source", ""))
 	var plan := _entry_plan(entry)
 	var cid := str(plan.get("commander_id", ""))
+	if cid != str(get_meta(&"battle_commander_id", cid)):
+		return
 	var pname := str(plan.get("name", "未命名构成"))
 	if source == "mine":
 		var lid := str(entry.get("local_id", ""))
@@ -1237,7 +1265,7 @@ func _apply_entry(entry: Dictionary) -> void:
 			if _modal_holder.visible and _modal_kind == "detail":
 				_open_detail(entry)
 		else:
-			_toast("应用失败：找不到该本地构成", true)
+			_toast("应用失败，请检查本地存档", true)
 		return
 
 	# 官方 / 玩家：先找板上是否已有同一来源收藏，没有则复制入板（占 1 槽）
@@ -1248,7 +1276,7 @@ func _apply_entry(entry: Dictionary) -> void:
 		if typeof(raw_v) != TYPE_DICTIONARY:
 			continue
 		var raw: Dictionary = raw_v
-		if str(raw.get("kind", "")) == kind and str(raw.get("source_ref", "")) == ref:
+		if _matches_copy(raw, kind, ref, plan):
 			existing_lid = str(raw.get("local_id", ""))
 			break
 	if existing_lid.is_empty():
@@ -1257,11 +1285,13 @@ func _apply_entry(entry: Dictionary) -> void:
 			if str(res.get("reason", "")) == "slots_full":
 				_toast("该指挥官的构成板已满（%d/%d），请先删除一个再应用" % [_store.slot_limit(), _store.slot_limit()], true)
 			else:
-				_toast("应用失败：该构成数据不合法", true)
+				_toast("应用失败，请检查构成数据和存储空间", true)
 			return
 		existing_lid = str(res.get("local_id", ""))
-	_store.set_active(cid, existing_lid)
-	plan_applied.emit(plan)
+	if not _store.set_active(cid, existing_lid):
+		_toast("应用失败，无法写入本地存档", true)
+		return
+	plan_applied.emit(_store.find_plan(cid, existing_lid))
 	_commander_id = cid
 	_rebuild_commander_col()
 	_refresh_list()
@@ -1294,11 +1324,13 @@ func _apply_entry(entry: Dictionary) -> void:
 		else:
 			_toast("已应用构成「%s」" % pname)
 	_refresh_list()
-	if _modal_holder.visible and _modal_kind == "detail":
+	if _modal_holder.visible and _modal_kind == "detail" and is_same(_detail_entry, entry):
 		_open_detail(entry)
 
 
 func _share_mine(entry: Dictionary) -> void:
+	if _sharing:
+		return
 	if CONTEXT.account_token.is_empty():
 		_toast("请先登录游戏账号后再分享", true)
 		return
@@ -1307,7 +1339,9 @@ func _share_mine(entry: Dictionary) -> void:
 		_toast("分享前请先填写指挥官描述（我的构成 → 编辑 → 进阶编辑 → 编辑构成说明）", true)
 		return
 	var lid := str(entry.get("local_id", ""))
+	_sharing = true
 	var res: Dictionary = await _api.submit_plan(lid, plan)
+	_sharing = false
 	if not is_inside_tree():
 		return
 	if not bool(res.get("ok", false)):
@@ -1328,7 +1362,7 @@ func _on_edit_pressed(entry: Dictionary) -> void:
 		_toast("编辑失败：找不到该本地构成", true)
 		return
 	_open_editor({
-		"commander_id": _commander_id,
+		"commander_id": str(_entry_plan(entry).get("commander_id", _commander_id)),
 		"local_id": lid,
 		"plan": _entry_plan(entry).duplicate(true),
 	})
@@ -1377,6 +1411,8 @@ func _on_editor_closed() -> void:
 
 
 func _import_from_clipboard() -> void:
+	if _importing:
+		return
 	var clip := DisplayServer.clipboard_get()
 	var parsed := Share.parse_share_text(clip)
 	if not bool(parsed.get("ok", false)):
@@ -1386,7 +1422,9 @@ func _import_from_clipboard() -> void:
 			_toast("构成导入失败，请确认是否复制了正确的构成码", true)
 		return
 	var code := str(parsed.get("code", ""))
+	_importing = true
 	var res: Dictionary = await _api.get_by_code(code)
+	_importing = false
 	if not is_inside_tree():
 		return
 	if not bool(res.get("ok", false)):
@@ -1459,6 +1497,10 @@ func _confirm_import() -> void:
 	var view_v: Variant = _pending_import.get("view", {})
 	var view: Dictionary = view_v if typeof(view_v) == TYPE_DICTIONARY else {}
 	var cid := str(plan.get("commander_id", ""))
+	if cid != str(get_meta(&"battle_commander_id", cid)):
+		_close_modal()
+		_toast("对局中只能导入当前指挥官的构成", true)
+		return
 	if not Schema.is_valid_commander_id(cid):
 		_close_modal()
 		_toast("构成导入失败：所属指挥官不存在", true)
@@ -1494,6 +1536,9 @@ func _on_shade_input(event: InputEvent) -> void:
 
 
 func _close_modal() -> void:
+	if get_meta(&"guide_only", false):
+		_back()
+		return
 	_modal_holder.hide()
 	_modal_kind = ""
 	_detail_entry = {}
@@ -1600,7 +1645,7 @@ func _open_detail(entry: Dictionary) -> void:
 	lhead.add_child(_label("点击阶段标签切换站位（我方半场 4 排 × 11 列）", 12, DIM))
 
 	var pk: Array = Schema.PHASE_KEYS
-	var pbounds: Variant = plan.get("phase_bounds", Schema.DEFAULT_PHASE_BOUNDS)
+	var pbounds: Variant = Schema.safe_phase_bounds(plan.get("phase_bounds"))
 	var phases_v: Variant = plan.get("phases", [])
 	var tab_row := HBoxContainer.new()
 	tab_row.add_theme_constant_override("separation", 8)
@@ -1727,7 +1772,9 @@ func _open_detail(entry: Dictionary) -> void:
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 10)
 	root.add_child(bottom)
-	if source == "official" or source == "player":
+	if get_meta(&"guide_only", false):
+		bottom.add_child(_btn("关闭攻略", _close_modal, Vector2(150, 44), true, 16))
+	elif source == "official" or source == "player":
 		bottom.add_child(_btn("收藏到构成板", _favorite_entry.bind(entry), Vector2(150, 44), false, 15))
 	elif source == "mine":
 		bottom.add_child(_btn("编辑", _on_edit_pressed.bind(entry), Vector2(100, 44), false, 15))
@@ -1739,10 +1786,11 @@ func _open_detail(entry: Dictionary) -> void:
 	var sp := Control.new()
 	sp.size_flags_horizontal = SIZE_EXPAND_FILL
 	bottom.add_child(sp)
-	var applying: bool = source == "mine" and bool(_store.is_active(cid_detail, str(entry.get("local_id", ""))))
-	var apply_btn := _btn("当前使用中" if applying else "应用构成", _apply_entry.bind(entry), Vector2(150, 44), true, 16)
-	apply_btn.disabled = applying
-	bottom.add_child(apply_btn)
+	if not get_meta(&"guide_only", false):
+		var applying: bool = source == "mine" and bool(_store.is_active(cid_detail, str(entry.get("local_id", ""))))
+		var apply_btn := _btn("当前使用中" if applying else "应用构成", _apply_entry.bind(entry), Vector2(150, 44), true, 16)
+		apply_btn.disabled = applying
+		bottom.add_child(apply_btn)
 	_modal_holder.show()
 	_place_modal_panel()
 	_reflow_modal_panel.call_deferred()

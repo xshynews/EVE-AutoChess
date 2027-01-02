@@ -6,6 +6,8 @@ signal portraits_updated
 enum HandPose { REST, PORTRAIT, COMMAND }
 
 const KITS := preload("res://scripts/starchess/sc_commander_kits.gd")
+const OFFICER_STYLE := preload("res://scripts/starchess/sc_officer_style.gd")
+const MAX_OFFICER_BAKES := 2
 const LAYER_DECK_SPACE := 1
 const LAYER_PORTRAIT_BG := 2
 const LAYER_FLAGSHIP := 1 << 2
@@ -168,15 +170,17 @@ const BRIDGE_SHADING := """
 					* (1.0 - smoothstep(0.135, 0.215, rad))
 					* smoothstep(-0.18, -0.02, along)
 					* (1.0 - smoothstep(seg_len - 0.01, seg_len + 0.025, along));
-			if (arm_mask > 0.001) {
+			if (arm_mask > 0.001 && rad > 0.001) {
 				float u_t = along / seg_len;
 				float ang = atan(rad_v.z, rad_v.y * (p.x > 0.0 ? 1.0 : -1.0));
-				float elbow_bunch = exp(-pow(u_t - 0.08, 2.0) / 0.062);
+				float eb_d = u_t - 0.08;
+				float elbow_bunch = exp(-(eb_d * eb_d) / 0.062);
 				float w1 = sin(along * 29.0 + ang * 2.0 + 0.55);
 				float w2 = sin(along * 58.0 - ang * 3.0) * elbow_bunch;
 				float w3 = cos(along * 17.0 + ang * 1.0 - 0.4);
 				float drape = 0.54 * w1 + 0.52 * w2 + 0.28 * w3;
-				vec3 tang = normalize(cross(s_dir, rad_v / max(rad, 0.001)));
+				vec3 tang_raw = cross(s_dir, rad_v / rad);
+				vec3 tang = dot(tang_raw, tang_raw) > 1e-8 ? normalize(tang_raw) : vec3(0.0);
 				vec3 fold_n = s_dir * (0.82 * cos(along * 29.0 + ang * 2.0 + 0.55)
 						+ 0.88 * cos(along * 58.0 - ang * 3.0) * elbow_bunch) + tang * (0.38 * w1);
 				NORMAL = normalize(NORMAL + mat3(model_view) * fold_n * arm_mask);
@@ -575,6 +579,8 @@ var _flagship_root: Node3D
 var _flagships: Array[Node3D] = []
 var _chars: Array[EvePdCharacter] = []
 var _char_ready: Array[bool] = []
+var _officer_queue: Array[int] = []
+var _loading_officers: Array[int] = []
 var _active_idx := 0
 var _locked := false
 var _time := 0.0
@@ -630,6 +636,9 @@ func _resize_view() -> void:
 
 
 func _exit_tree() -> void:
+	_baking = -1
+	_officer_queue.clear()
+	_loading_officers.clear()
 	_thumb_queue.clear()
 	_thumb_busy = false
 	for i in _chars.size():
@@ -1022,119 +1031,8 @@ func _ensure_flagship(idx: int) -> void:
 			_flagships[i].visible = i == idx
 
 
-func _commander_dna(idx: int) -> Dictionary:
-	match _roster[idx].id:
-		KITS.MERCHANT, KITS.MIMIC:
-			return preload("res://scripts/starchess/sc_officer_style.gd").new_officer_dna(_roster[idx].id == KITS.MERCHANT)
-		KITS.WARP, KITS.MOTHERHIVE:
-			# 0: Caldari Fleet Commander — Male Civire Officer in tailored deep navy-slate military jacket & boots.
-			var dna := EvePdCatalog.load_preset("res://assets/paperdoll/presets/civiremaleclothing.json").duplicate(true)
-			for m in dna.get("modifiers", []):
-				if not (m is Dictionary):
-					continue
-				var md := m as Dictionary
-				var p := String(md.get("path", ""))
-				if p == "hair/hair_mohawkcut_01":
-					md.colors = [[.075, .07, .08, 1.], [.12, .11, .12, 1.], [.24, .23, .24, 1.]]
-				elif p == "outer/jacketcm01":
-					md["colors"] = [[0.10, 0.16, 0.24, 1.0], [0.28, 0.39, 0.50, 1.0], [0.16, 0.22, 0.29, 1.0]]
-					md.erase("color_variation")
-				elif p == "topmiddle/shirtcm01":
-					md["colors"] = [[0.16, 0.22, 0.30, 1.0], [0.11, 0.15, 0.21, 1.0], [0.25, 0.35, 0.45, 1.0]]
-					md.erase("color_variation")
-				elif p == "bottomouter/pantscm01":
-					md["colors"] = [[0.10, 0.14, 0.19, 1.0], [0.15, 0.20, 0.26, 1.0], [0.08, 0.11, 0.15, 1.0]]
-					md.erase("color_variation")
-				elif p == "feet/bootscm01":
-					md["colors"] = [[0.07, 0.09, 0.12, 1.0], [0.13, 0.17, 0.21, 1.0], [0.05, 0.06, 0.08, 1.0]]
-					md.erase("color_variation")
-			if _roster[idx].id == KITS.MOTHERHIVE:
-				# Same rig, distinct silver stubble and a dark green fleet coat.
-				dna.modifiers = dna.modifiers.filter(func(part): return part.path != "hair/hair_mohawkcut_01")
-				for part: Dictionary in dna.modifiers:
-					match part.path:
-						"outer/jacketcm01":
-							part.colors = [[.045, .18, .155, 1.], [.33, .45, .38, 1.], [.075, .115, .12, 1.]]
-						"beard/fiveoc/v1", "makeup/eyebrows/eyebrows_01":
-							part.erase("color_variation")
-							part.colors = [[.52, .53, .5, 1.], [.4, .44, .42, 1.], [.62, .67, .65, 1.]]
-			return dna
-		KITS.TENDER:
-			# 1: Gallente Tender Commander — Female Capsuleer in sleek obsidian-viridian flight bodysuit & short bob hair.
-			var dna := EvePdCatalog.load_preset("res://assets/paperdoll/presets/custom_aura_female.json").duplicate(true)
-			for m in dna.get("modifiers", []):
-				if not (m is Dictionary):
-					continue
-				var md := m as Dictionary
-				var p := String(md.get("path", ""))
-				if p == "hair/hair_bob_02":
-					md.colors = [[.13, .08, .075, 1.], [.22, .12, .095, 1.], [.31, .17, .12, 1.]]
-				elif p == "topouter/bodysuitau":
-					md.erase("color_variation")
-					md["colors"] = [
-						[0.08, 0.12, 0.15, 1.0],
-						[0.16, 0.44, 0.38, 1.0],
-						[0.14, 0.19, 0.23, 1.0],
-					]
-					md["specular_colors"] = [
-						[0.18, 0.25, 0.27, 0.85],
-						[0.19, 0.36, 0.32, 0.70],
-						[0.17, 0.21, 0.24, 0.80],
-					]
-			return dna
-		KITS.GATE, KITS.EMPRESS:
-			# 2: Amarr Stargate Commander — Female Imperial Prelate in crimson & burnished-gold ceremonial robe.
-			var dna := EvePdCatalog.load_preset("res://assets/paperdoll/presets/custom_amarr_robe.json").duplicate(true)
-			var empress: bool = _roster[idx].id == KITS.EMPRESS
-			for part: Dictionary in dna.modifiers:
-				if part.path == "outer/robef01":
-					if empress:
-						part.colors = [[.118, .115, .128, 1.], [.52, .38, .18, 1.], [.21, .11, .10, 1.]]
-					else:
-						part.colors[1] = [.49, .36, .17, 1.]
-					part.specular_colors = [[.07, .07, .08, .24], [.44, .31, .16, .46], [.14, .09, .08, .36]]
-					part.cloth = {"normal_blend": .22, "damping": 4.6, "wind_scale": .78, "max_distance": .10}
-				elif part.path == "hair/hair_long_01":
-					if empress:
-						part.path = "hair/hair_braidedbun_01"
-						part.colors = [[.09, .07, .065, 1.], [.16, .12, .095, 1.], [.26, .19, .14, 1.]]
-					else:
-						part.colors = [[.11, .065, .055, 1.], [.16, .085, .06, 1.], [.25, .145, .09, 1.]]
-			return dna
-		_:
-			# 3: Minmatar Command Officer — Weathered dark charcoal-rust tactical jacket over matte slate-charcoal military trousers.
-			var dna := EvePdCatalog.load_preset("res://assets/paperdoll/presets/amarrfemaleclothing.json").duplicate(true)
-			dna["skin_tone"] = "c8"
-			var mods: Array = dna.get("modifiers", [])
-			for i in range(mods.size() - 1, -1, -1):
-				if not (mods[i] is Dictionary):
-					continue
-				var md := mods[i] as Dictionary
-				var p := String(md.get("path", ""))
-				if p == "outer/jacketaf01":
-					md["colors"] = [[0.15, 0.12, 0.11, 1.0], [0.09, 0.10, 0.12, 1.0], [0.33, 0.18, 0.12, 1.0]]
-					md["specular_colors"] = [[0.14, 0.14, 0.15, 0.85], [0.18, 0.16, 0.15, 0.80], [0.28, 0.20, 0.16, 0.85]]
-					md.erase("color_variation")
-				elif p == "bottomouter/pantsaf01":
-					# Keep authentic full-length pantsaf01 military trousers (no bare-leg skirt swap!).
-					md["colors"] = [[0.09, 0.10, 0.12, 1.0], [0.14, 0.14, 0.16, 1.0], [0.06, 0.07, 0.08, 1.0]]
-					md["specular_colors"] = [[0.13, 0.14, 0.16, 0.80], [0.18, 0.16, 0.15, 0.75], [0.10, 0.11, 0.12, 0.80]]
-					md.erase("color_variation")
-				elif p == "topmiddle/shirtaf01":
-					md["colors"] = [[0.10, 0.11, 0.13, 1.0], [0.22, 0.13, 0.10, 1.0], [0.08, 0.09, 0.10, 1.0]]
-					md["specular_colors"] = [[0.12, 0.13, 0.14, 0.80], [0.20, 0.15, 0.13, 0.80], [0.12, 0.12, 0.13, 0.80]]
-					md.erase("color_variation")
-				elif p == "feet/bootsaf01":
-					md["colors"] = [[0.07, 0.07, 0.08, 1.0], [0.22, 0.13, 0.10, 1.0], [0.13, 0.14, 0.16, 1.0]]
-					md["specular_colors"] = [[0.18, 0.18, 0.20, 0.85], [0.24, 0.18, 0.14, 0.85], [0.16, 0.17, 0.19, 0.85]]
-					md.erase("color_variation")
-				elif p == "hair/hair_braidedbun_01":
-					md["colors"] = [[0.12, 0.10, 0.09, 1.0], [0.16, 0.12, 0.10, 1.0], [0.20, 0.14, 0.11, 1.0]]
-			return dna
-
-
 func _spawn_commander(idx: int) -> void:
-	if _world_root == null or idx < 0 or idx >= _roster.size() or is_instance_valid(_chars[idx]):
+	if not is_instance_valid(_world_root) or idx < 0 or idx >= _chars.size() or is_instance_valid(_chars[idx]):
 		return
 	var ch := EvePdCharacter.new()
 	ch.name = "Commander_%d" % idx
@@ -1150,10 +1048,35 @@ func _spawn_commander(idx: int) -> void:
 	ch.set_wind(Vector3(0.58, 0.0, 0.22), 0.34)
 	_world_root.add_child(ch)
 	_chars[idx] = ch
+	_char_ready[idx] = false
 	ch.rebuilt.connect(_on_character_rebuilt.bind(idx))
-	var dna := _commander_dna(idx)
-	if not dna.is_empty():
+	ch.tree_exiting.connect(_release_officer_bake.bind(idx), CONNECT_ONE_SHOT)
+	_officer_queue.append(idx)
+	_start_officer_bakes()
+
+
+# Each compositor allocates eight ping-pong viewports. A cache hit or an
+# officer leaving the stage also frees a slot for the next pending rig.
+func _start_officer_bakes() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	while _loading_officers.size() < MAX_OFFICER_BAKES and not _officer_queue.is_empty():
+		var idx: int = _officer_queue.pop_front()
+		var ch := _chars[idx]
+		if not is_instance_valid(ch) or not ch.is_inside_tree() or ch.is_queued_for_deletion():
+			continue
+		var dna := OFFICER_STYLE.commander_dna(_roster[idx].id)
+		if dna.is_empty():
+			continue
+		_loading_officers.append(idx)
 		ch.load_dna(dna)
+
+
+func _release_officer_bake(idx: int) -> void:
+	_officer_queue.erase(idx)
+	if idx in _loading_officers:
+		_loading_officers.erase(idx)
+		_start_officer_bakes.call_deferred()
 
 
 func _spawn_commanders() -> void:
@@ -1184,6 +1107,7 @@ func _sync_visibility() -> void:
 
 
 func _on_character_rebuilt(idx: int) -> void:
+	_release_officer_bake(idx)
 	if idx < 0 or idx >= _chars.size() or not is_instance_valid(_chars[idx]):
 		return
 	_char_ready[idx] = true
@@ -1328,15 +1252,30 @@ func _queue_thumbnail_bake(idx: int) -> void:
 		_process_thumbnail_queue()
 
 
+func _thumbnail_studio_ready() -> bool:
+	return is_inside_tree() and is_instance_valid(_thumb_vp) and _thumb_vp.is_inside_tree() \
+			and is_instance_valid(_thumb_cam) and _thumb_cam.is_inside_tree() \
+			and is_instance_valid(_cam) and _cam.is_inside_tree()
+
+
+func _cancel_thumbnail() -> void:
+	_baking = -1
+	if is_instance_valid(_thumb_vp):
+		_thumb_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if is_inside_tree() and is_instance_valid(_cam):
+		_sync_visibility()
+
+
 func _process_thumbnail_queue() -> void:
 	if _thumb_busy or not is_inside_tree():
 		return
 	_thumb_busy = true
 	await get_tree().process_frame
 	if not is_inside_tree():
+		_baking = -1
 		_thumb_busy = false
 		return
-	if _thumb_vp == null:
+	if not is_instance_valid(_thumb_vp):
 		_thumb_vp = SubViewport.new()
 		_thumb_vp.name = "PortraitBakeVP"
 		_thumb_vp.world_3d = _shared_world
@@ -1357,14 +1296,16 @@ func _process_thumbnail_queue() -> void:
 		_rail_fill = _officer_fill(Vector3.ZERO, Color("4ea6ea"), 1.35, officers, true)
 		_rail_key = _officer_fill(Vector3.ZERO, Color("ffdfb8"), 1.08, officers, true)
 
-	while not _thumb_queue.is_empty() and is_inside_tree():
+	while not _thumb_queue.is_empty() and _thumbnail_studio_ready():
 		var idx: int = _thumb_queue.pop_front()
-		if idx < 0 or idx >= _chars.size() or not _char_ready[idx] or not is_instance_valid(_chars[idx]):
+		if idx < 0 or idx >= _chars.size() or not _char_ready[idx]:
+			continue
+		var ch := _chars[idx]
+		if not is_instance_valid(ch) or not ch.is_inside_tree():
 			continue
 		_baking = idx
 		_thumb_cam.cull_mask = LAYER_PORTRAIT_BG | (FIRST_OFFICER_LAYER << idx)
 		_sync_visibility()
-		var ch := _chars[idx]
 		_apply_officer_pose(ch, idx, 0.0)
 		var is_male := ch.gender == "male"
 		var target_y := 1.66 if is_male else 1.56
@@ -1375,14 +1316,17 @@ func _process_thumbnail_queue() -> void:
 		_thumb_cam.look_at(ch.position + Vector3(0.0, target_y, 0.0), Vector3.UP)
 		_thumb_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		await get_tree().process_frame
-		if not is_inside_tree():
-			break
+		if not _thumbnail_studio_ready() or not is_instance_valid(ch) or not ch.is_inside_tree():
+			_cancel_thumbnail()
+			continue
 		await get_tree().process_frame
-		if not is_inside_tree():
-			break
+		if not _thumbnail_studio_ready() or not is_instance_valid(ch) or not ch.is_inside_tree():
+			_cancel_thumbnail()
+			continue
 		await RenderingServer.frame_post_draw
-		if not is_inside_tree() or not is_instance_valid(_thumb_vp):
-			break
+		if not _thumbnail_studio_ready() or not is_instance_valid(ch) or not ch.is_inside_tree():
+			_cancel_thumbnail()
+			continue
 		_thumb_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		var img := _thumb_vp.get_texture().get_image()
 		if img != null and not img.is_empty() and img.get_used_rect().has_area():
@@ -1392,6 +1336,9 @@ func _process_thumbnail_queue() -> void:
 		# Preserve the shared portrait above. Orbit the cutout camera around
 		# the posed head independently of the live stage and its lights.
 		var sk := ch.get_skeleton()
+		if not is_instance_valid(sk) or not sk.is_inside_tree():
+			_cancel_thumbnail()
+			continue
 		var head := _bone_world_pos(sk, sk.global_transform, "Head", ch.position + Vector3.UP * target_y)
 		var fallback := head + Vector3(0., .075, .08)
 		var left := _bone_world_pos(sk, sk.global_transform, "fj_eyeballLeft", fallback)
@@ -1416,8 +1363,9 @@ func _process_thumbnail_queue() -> void:
 		_rail_shoulder.global_position = center + lens * Vector3(.52, .14, -.34)
 		_thumb_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 		await RenderingServer.frame_post_draw
-		if not is_inside_tree() or not is_instance_valid(_thumb_vp):
-			break
+		if not _thumbnail_studio_ready() or not is_instance_valid(ch) or not ch.is_inside_tree():
+			_cancel_thumbnail()
+			continue
 		img = _thumb_vp.get_texture().get_image()
 		if img != null and not img.is_empty() and img.get_used_rect().has_area():
 			# Contrast pivots at half grey. Lift the toe without changing alpha.
@@ -1435,10 +1383,13 @@ func _process_thumbnail_queue() -> void:
 
 
 func set_commander(idx: int, locked: bool, dir := 1.0, accent := Color("68b5d6")) -> void:
-	if idx < 0 or idx >= _roster.size():
+	if idx < 0 or idx >= _chars.size():
 		return
 	if not is_instance_valid(_chars[idx]):
 		_spawn_commander(idx)
+	if idx in _officer_queue:
+		_officer_queue.erase(idx)
+		_officer_queue.push_front(idx)
 	var previous := _active_idx
 	_active_idx = idx
 	_locked = locked
@@ -1533,7 +1484,7 @@ static func _bone_world_pos(sk: Skeleton3D, sk_xf: Transform3D, bone_name: Strin
 ## Pose from the rest transforms to avoid drift across swaps.
 func _apply_officer_pose(ch: EvePdCharacter, idx: int, t: float) -> void:
 	var sk := ch.get_skeleton()
-	if not is_instance_valid(sk):
+	if not is_instance_valid(sk) or not sk.is_inside_tree():
 		return
 	var breath := sin(t * 1.18 + float(idx) * 0.9)
 	var sway := sin(t * 0.54 + float(idx) * 1.3)

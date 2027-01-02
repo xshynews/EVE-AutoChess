@@ -312,6 +312,7 @@ func nearest_slot(local_pos:Vector3) -> int:
 
 
 func point_on_slot(index:int,spread:Vector2=Vector2.ZERO) -> Vector3:
+	if index < 0 or index >= _slots.size(): return position
 	# Interpolate the actual prebuilt triangle, not an estimated ellipsoid.
 	# The main contact is the exact center vertex; secondary warheads may land
 	# at different UVs within the same visible curved patch.

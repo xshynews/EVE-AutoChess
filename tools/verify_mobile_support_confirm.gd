@@ -60,6 +60,7 @@ func _run() -> void:
 	rail.connect("support_picked", func(i: int) -> void: picked.append(i))
 	rail.call("sync_state", _make_snapshot(1))
 	await process_frame
+	rail.call("_advance", 0.30)
 	await process_frame
 	var hits: Dictionary = rail.get("_hits")
 	_ok(hits.has("Offer0") and hits.has("Offer1") and hits.has("Offer2"), "手机端三张支援牌按钮都存在")
@@ -112,6 +113,7 @@ func _run() -> void:
 	rail_pc.connect("support_picked", func(i: int) -> void: picked_pc.append(i))
 	rail_pc.call("sync_state", _make_snapshot(1))
 	await process_frame
+	rail_pc.call("_advance", 0.30)
 	await process_frame
 	var hits_pc: Dictionary = rail_pc.get("_hits")
 	_ok(not hits_pc.has("ConfirmSupport0") and not hits_pc.has("ConfirmSupport1") and not hits_pc.has("ConfirmSupport2"), "PC 端不出现确认按钮")

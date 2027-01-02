@@ -75,10 +75,16 @@ func _bind_arena() -> void:
 # without retaining the node or blocking teardown on texture decompression.
 static func _warm_panorama(tree: SceneTree, cache: Dictionary, path: String) -> void:
 	if ResourceLoader.load_threaded_request(path, "Texture2D") != OK:
+		cache.erase(path)
 		return
-	while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+	var status := ResourceLoader.load_threaded_get_status(path)
+	while status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 		await tree.process_frame
-	cache[path] = ResourceLoader.load_threaded_get(path)
+		status = ResourceLoader.load_threaded_get_status(path)
+	if status == ResourceLoader.THREAD_LOAD_LOADED:
+		cache[path] = ResourceLoader.load_threaded_get(path)
+	else:
+		cache.erase(path)
 
 
 # Spawn notifications precede sim.setup in the live demo. Read the seed once

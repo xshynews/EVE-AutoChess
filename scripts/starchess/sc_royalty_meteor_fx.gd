@@ -61,7 +61,9 @@ func _project(world_pos: Vector3) -> Vector2:
 	if _arena == null or not is_instance_valid(_arena) or _arena.get("camera") == null:
 		return Vector2(-99999.0, -99999.0)
 	var cam: Camera3D = _arena.get("camera")
-	if not is_instance_valid(cam):
+	if not is_instance_valid(cam) or not cam.is_inside_tree():
+		return Vector2(-99999.0, -99999.0)
+	if not world_pos.is_finite() or cam.is_position_behind(world_pos):
 		return Vector2(-99999.0, -99999.0)
 	var local := cam.unproject_position(world_pos)
 	return get_global_transform_with_canvas().affine_inverse() * local
@@ -69,7 +71,7 @@ func _project(world_pos: Vector3) -> Vector2:
 
 func _target_world(m: Dictionary) -> Vector3:
 	var visual: Variant = m.get("visual", null)
-	if visual != null and is_instance_valid(visual) and visual.has_method("fx_center_world"):
+	if is_instance_valid(visual) and visual is Node and visual.is_inside_tree() and visual.has_method("fx_center_world"):
 		return visual.fx_center_world()
 	return m.get("to_world", Vector3.INF)
 
@@ -90,6 +92,8 @@ func _draw() -> void:
 			continue
 		var p0 := _project(m["from_world"])
 		var p2 := _project(_target_world(m))
+		if not p0.is_finite() or not p2.is_finite():
+			continue
 		if p0.x < -9000.0 or p2.x < -9000.0 or (p0.distance_to(p2) < 8.0 and t < FLY_TIME):
 			continue
 		# 发射点金色蓄光脉冲（前几颗流星出发时照亮皇权碑顶）

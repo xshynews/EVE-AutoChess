@@ -425,7 +425,7 @@ BAR_PHASE_BATTLE,Combat,交战
 BAR_PHASE_RESOLVE,Report,结算
 BAR_LOSS,Loss −%d,战败 −%d
 BAR_START,✦ Engage,✦ 开战
-BAR_SETTINGS_TIP,Settings (WIP: skybox / display mode),设置（待接入：天空盒切换 / 显示模式）
+BAR_SETTINGS_TIP,Open Settings,打开设置
 PREP_TAG_FLEET,Fleet,舰队
 PREP_SHIP_STAT,"★%d · Class %d
 ATK %d · Hull %d","★%d · 吨位 %d
@@ -433,7 +433,7 @@ ATK %d · 结构 %d"
 PREP_AUG_STAGE,%s · Choose Augment,%s · 选择增益
 PREP_AUG_BTN,Choose Augment,选择增益
 PREP_NODE_LINE,Node %d／%d · %s · %s,节点 %d／%d · %s · %s
-PREP_AUG_HINT,"Pick 1 augment — nodes share this set, already taken ones cannot be picked again",增益里选一条 —— 节点 %s 共用这一套，已获取的不能再选
+PREP_AUG_HINT,"Pick 1 augment — nodes %s share this set. You cannot pick the same augment twice.",增益里选一条 —— 节点 %s 共用这一套，已获取的不能再选
 PREP_AUG_HINT_ROUND,"Pick 1 augment — already taken ones cannot be picked again",增益里选一条 —— 已获取的不能再选
 PREP_PICK_ONE,Node %d · pick 1 of %d,节点 %d · %d 选 1
 PREP_ROUND_LINE,Round %d · %s · %s,第 %d 回合 · %s · %s

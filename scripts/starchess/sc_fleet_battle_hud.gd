@@ -30,6 +30,7 @@ const SHOP_CARD := preload("res://scripts/starchess/sc_shop_card.gd")
 const SHIP_ART := preload("res://scripts/visual/eve_ship_art.gd")
 const FLEET_PAGE_SCRIPT := preload("res://scripts/starchess/sc_fleet_page.gd")
 const QUICK_BOARD := preload("res://scripts/starchess/sc_fleet_quick_board.gd")
+const HUD := preload("res://scripts/starchess/sc_instruments.gd")
 
 # 左上入口与追踪条放在 y=80..114：避开开发调参条（y≤72）与轨道侧栏 RAIL（y=118 起）
 const ENTRY_RECT := Rect2(24, 80, 118, 34)
@@ -63,6 +64,7 @@ var _target_supports: Dictionary = {}
 var _clock := 0.0
 var _entry_btn: Button
 var _qb_btn: Button
+var _status_layer := preload("res://scripts/starchess/sc_surface.gd").new()
 var _quick_board: Control
 var _qb_open := false
 var _avatar_btns: Array[Button] = []
@@ -102,8 +104,6 @@ func _init() -> void:
 	_click_catcher = Control.new()
 	_click_catcher.name = "ClickCatcher"
 	_click_catcher.mouse_filter = MOUSE_FILTER_STOP
-	_click_catcher.position = Vector2.ZERO
-	_click_catcher.size = BASE
 	_click_catcher.visible = false
 	_click_catcher.gui_input.connect(_on_catcher_input)
 	add_child(_click_catcher)
@@ -115,6 +115,12 @@ func _init() -> void:
 	layer.size = BASE
 	add_child(layer)
 	_reminder_layer = layer
+	_status_layer.name = "FleetStatus"
+	_status_layer.mouse_filter = MOUSE_FILTER_IGNORE
+	_status_layer.size = BASE
+	_status_layer.z_index = 15
+	_status_layer.draw.connect(_draw_status)
+	add_child(_status_layer)
 	_entry_btn = _make_hot_button("FleetEntry", ENTRY_RECT, "查看当前阵容（阵型 / 装备 / 运营） · 快捷键 Shift+Z", toggle_quick_board)
 	_qb_btn = _make_hot_button("QuickBoardToggle", QB_TOGGLE_RECT, "查看当前阵容（阵型 / 装备 / 运营） · 快捷键 Shift+Z", toggle_quick_board)
 	_quick_board = QUICK_BOARD.new()
@@ -124,7 +130,6 @@ func _init() -> void:
 	_quick_board.z_index = 2
 	_quick_board.visible = false
 	add_child(_quick_board)
-	_quick_board.setup(self)
 	for i in FollowBar.MAX_ITEMS:
 		var b := _make_hot_button("Follow%d" % i, Rect2(0, 0, 10, 10), "查看详情", _on_avatar_pressed.bind(i))
 		b.visible = false
@@ -148,9 +153,21 @@ func _make_hot_button(node_name: String, rect: Rect2, tip: String, cb: Callable)
 	return b
 
 
+func _ready() -> void:
+	get_viewport().size_changed.connect(_fit_click_catcher, CONNECT_DEFERRED)
+
+
+func _fit_click_catcher() -> void:
+	if _detail_open:
+		var bounds := sky_bounds()
+		_click_catcher.position = bounds.position
+		_click_catcher.size = bounds.size
+
+
 ## 由对局脚本在 _ready 中调用（挂到 _canvas 之后）。
 func setup(battle: Variant) -> void:
 	game = battle
+	_quick_board.setup(self)
 	if _store == null:
 		_store = Store.new()
 	if _bar == null:
@@ -281,7 +298,7 @@ func _avatar_rect(i: int, count: int) -> Rect2:
 func _hud_allowed() -> bool:
 	if game == null or not is_instance_valid(game):
 		return false
-	if bool(game.get("_match_ended")):
+	if is_instance_valid(_page) or bool(game.get("_match_ended")):
 		return false
 	if game.get("_desk") != null:
 		return false
@@ -293,15 +310,18 @@ func _hud_allowed() -> bool:
 func _process(delta: float) -> void:
 	_clock += delta
 	# 对局 _ready 里 HUD 早于 _seats/commanders 构建，指挥官 id 首帧可能还没出来：拿到后补一次载入
-	if game != null and is_instance_valid(game) and _commander_id.is_empty() and game.has_method(&"fleet_commander_id"):
+	if game != null and is_instance_valid(game) and game.has_method(&"fleet_commander_id"):
 		var cid := str(game.fleet_commander_id())
-		if not cid.is_empty():
+		if not cid.is_empty() and cid != _commander_id:
 			_commander_id = cid
 			_reload_active_plan()
 	if _flash != "" and Time.get_ticks_msec() / 1000.0 > _flash_until:
 		_flash = ""
 	_update_pinned_strip()
+	_status_layer.queue_redraw()
 	var allowed := _hud_allowed()
+	if not allowed and _detail_open:
+		_close_detail()
 	if _entry_btn != null and is_instance_valid(_entry_btn):
 		_entry_btn.visible = allowed
 	if _qb_btn != null and is_instance_valid(_qb_btn):
@@ -321,36 +341,42 @@ func _on_catcher_input(event: InputEvent) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	# 战术速查快捷键：Shift+Z（战斗期也可查看，管理页打开时不抢占）
-	if event is InputEventKey and event.pressed and not event.echo:
+	if not (event is InputEventKey or event is InputEventMouseButton or event.is_action_pressed("ui_cancel")):
+		return
+	if _detail_open and event.is_action_pressed("ui_cancel"):
+		_close_detail()
+		get_viewport().set_input_as_handled()
+		return
+	if not _hud_allowed() or HUD.modal_blocks_input(game, self):
+		return
+	# 战术速查快捷键：Shift+Z（战斗期也可查看，管理页/检视器/指挥官选择窗打开时不抢占）
+	var inspector_open: bool = is_instance_valid(game.get("_inspector")) and bool(game._inspector._focused_page())
+	var cmdr_open: bool = is_instance_valid(game.get("_commander_hud")) and bool(game._commander_hud.is_selector_open())
+	if not _detail_open and not inspector_open and not cmdr_open and event is InputEventKey and event.pressed and not event.echo:
 		var k := event as InputEventKey
 		if (k.keycode == KEY_Z or k.physical_keycode == KEY_Z) and k.shift_pressed:
-			var fo := get_viewport().gui_get_focus_owner() if get_viewport() != null else null
-			if not (fo is LineEdit) and _hud_allowed() and game.get("_fleet_panel_open") != true:
-				toggle_quick_board()
-				if get_viewport() != null:
-					get_viewport().set_input_as_handled()
-				return
-	if not _hud_allowed():
-		return
-	if game.get("_fleet_panel_open"):
-		return
+			toggle_quick_board()
+			get_viewport().set_input_as_handled()
+			return
 	if _detail_open:
 		if event.is_action_pressed("ui_cancel"):
 			_close_detail()
 			get_viewport().set_input_as_handled()
 			return
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			var mpos := _to_canvas(event.position)
-			if _detail_toggle_rect.has_point(mpos):
-				_toggle_follow_detail()
-				get_viewport().set_input_as_handled()
+		if event is InputEventMouseButton:
+			if event.pressed:
+				var mpos := _to_canvas(event.position)
+				if event.button_index == MOUSE_BUTTON_LEFT and _detail_toggle_rect.has_point(mpos):
+					_toggle_follow_detail()
+				elif event.button_index == MOUSE_BUTTON_RIGHT or not POPUP_RECT.has_point(mpos):
+					_close_detail()
+			get_viewport().set_input_as_handled()
 		return
 	if not (event is InputEventMouseButton) or not event.pressed:
 		return
 	var at := _to_canvas(event.position)
 	if event.button_index == MOUSE_BUTTON_RIGHT:
-		if game._prep_blocked() or game.get("_settings").visible or game.get("_picker") != null:
+		if game._prep_blocked() or inspector_open or cmdr_open:
 			return
 		var hit := _card_under(at)
 		if not hit.is_empty():
@@ -519,30 +545,13 @@ func _refresh_qb_visibility() -> void:
 	if _quick_board.visible != show_qb:
 		_quick_board.visible = show_qb
 		if show_qb:
-			_quick_board.queue_redraw()
+			_quick_board.call(&"refresh_plan")
 
 
 func _open_plan_guide(plan: Dictionary) -> void:
 	# 从速查板「攻略 ›」直接打开管理页并立即弹出该构成详情（只读深读，不限制整备/战斗）
-	if plan.is_empty() or (game != null and game.get("_fleet_panel_open") == true):
+	if plan.is_empty() or not _open_page(true):
 		return
-	if _page != null and is_instance_valid(_page):
-		return
-	if game.get_node_or_null("ScFleetPage") != null:
-		return
-	if _detail_open:
-		_close_detail()
-	var rail: Variant = game.get("_tactical_rail")
-	if rail != null and is_instance_valid(rail) and rail.get("_offers") != null \
-			and rail._offers.size() == 3 and not bool(rail.get("_minimized")):
-		game._minimize_support(true)
-	_page = FLEET_PAGE_SCRIPT.open_overlay(game, {"commander_id": _commander_id})
-	if _page == null:
-		return
-	game.set("_fleet_panel_open", true)
-	if _page.has_signal(&"plan_applied"):
-		_page.connect(&"plan_applied", _on_plan_applied)
-	_page.tree_exiting.connect(_on_page_closed)
 	var entry := {}
 	if _store != null:
 		var ref: Dictionary = _store.get_active_ref()
@@ -561,22 +570,30 @@ func _open_fleet_page() -> void:
 	if game._prep_blocked():
 		_flash_msg("备战阶段才能切换舰队构成")
 		return
-	if _page != null and is_instance_valid(_page):
-		return
+	_open_page(false)
+
+
+func _open_page(guide_only: bool) -> bool:
+	if not _hud_allowed() or HUD.modal_blocks_input(game, self):
+		return false
 	if game.get_node_or_null("ScFleetPage") != null:
-		return
+		return false
+	_close_detail()
 	# 支援三选一未选完时轨道 UI 的 z_index=16 会盖过构成页：先最小化草稿再打开
 	var rail: Variant = game.get("_tactical_rail")
 	if rail != null and is_instance_valid(rail) and rail.get("_offers") != null \
 			and rail._offers.size() == 3 and not bool(rail.get("_minimized")):
 		game._minimize_support(true)
-	_page = FLEET_PAGE_SCRIPT.open_overlay(game, {"commander_id": _commander_id})
+	_page = FLEET_PAGE_SCRIPT.open_overlay(game, {"commander_id": _commander_id, "guide_only": guide_only})
 	if _page == null:
-		return
+		return false
+	if is_instance_valid(game.get("_inspector")):
+		game._inspector.dismiss()
 	game.set("_fleet_panel_open", true)
-	if _page.has_signal(&"plan_applied"):
+	if not guide_only and _page.has_signal(&"plan_applied"):
 		_page.connect(&"plan_applied", _on_plan_applied)
-	_page.tree_exiting.connect(_on_page_closed)
+	_page.tree_exiting.connect(_on_page_closed.bind(guide_only))
+	return true
 
 
 func _on_plan_applied(plan: Dictionary) -> void:
@@ -591,10 +608,12 @@ func _on_plan_applied(plan: Dictionary) -> void:
 	_flash_msg("已切换舰队构成「%s」" % str(plan.get("name", "未命名构成")))
 
 
-func _on_page_closed() -> void:
+func _on_page_closed(guide_only := false) -> void:
 	_page = null
 	if game != null and is_instance_valid(game):
 		game.set("_fleet_panel_open", false)
+	if guide_only:
+		return
 	if _store == null:
 		_store = Store.new()
 	_store.reload()
@@ -611,6 +630,8 @@ func _on_page_closed() -> void:
 		var old_follows: Variant = _plan.get("follows", [])
 		_plan = (active as Dictionary).duplicate(true)
 		_rebuild_targets()
+		if is_instance_valid(_quick_board):
+			_quick_board.call(&"refresh_plan")
 		if _plan.get("follows", []) != old_follows:
 			_load_follows()
 		queue_redraw()
@@ -680,10 +701,13 @@ func _open_detail(kind: String, id: String) -> void:
 		return
 	_detail = data
 	_detail_open = true
-	# 支援三选一时轨道 UI 的 z_index=16：详情弹窗要压在它上面
+	_fit_click_catcher()
+	# 支援三选一时轨道 UI 的 z_index=16：详情弹窗要压在它和前景栏上面
+	move_to_front()
 	z_index = 24
 	_detail_toggle_rect = Rect2(POPUP_RECT.end.x - 24.0 - TOGGLE_SIZE.x,
 			POPUP_RECT.end.y - 20.0 - TOGGLE_SIZE.y, TOGGLE_SIZE.x, TOGGLE_SIZE.y)
+	_click_catcher.move_to_front()
 	_click_catcher.visible = true
 	queue_redraw()
 
@@ -805,9 +829,13 @@ func _draw() -> void:
 	_draw_entry_and_tracker()
 	_draw_quick_board_toggle()
 	_draw_follow_bar()
-	_draw_pinned_strip()
 	_draw_detail_popup()
-	_draw_flash()
+
+
+func _draw_status() -> void:
+	if _hud_allowed():
+		_draw_pinned_strip()
+		_draw_flash()
 
 
 func _draw_quick_board_toggle() -> void:
@@ -828,10 +856,10 @@ static func _closed_path(points: PackedVector2Array) -> PackedVector2Array:
 	return loop
 
 
-func _plate(rect: Rect2, fill: Color, edge: Color, radius := 6.0, width := 1.4) -> void:
+func _plate(rect: Rect2, fill: Color, edge: Color, radius := 6.0, width := 1.4, target: CanvasItem = self) -> void:
 	var path := rounded_path(rect, radius)
-	draw_colored_polygon(path, fill)
-	draw_polyline(_closed_path(path), edge, width, true)
+	target.draw_colored_polygon(path, fill)
+	target.draw_polyline(_closed_path(path), edge, width, true)
 
 
 func _draw_entry_and_tracker() -> void:
@@ -846,7 +874,7 @@ func _draw_entry_and_tracker() -> void:
 	if _plan.is_empty():
 		return
 	var name_s := str(_plan.get("name", "未命名构成"))
-	var total := _ship_targets.size()
+	var total := mini(Schema.MAX_BOARD_SHIPS, _ship_targets.size())
 	var have := 0
 	if total > 0 and game.get("_units") is Array:
 		var owned := {}
@@ -858,6 +886,8 @@ func _draw_entry_and_tracker() -> void:
 		for sid2 in _ship_targets:
 			if owned.has(sid2):
 				have += 1
+				if have == total:
+					break
 	_plate(TRACKER_RECT, Color(0.03, 0.06, 0.10, 0.88), Color(ACCENT, 0.42), 6.0, 1.2)
 	var tx := TRACKER_RECT.position.x + 10.0
 	txt(tx, TRACKER_RECT.position.y + 10.5, TRACKER_RECT.size.x - 20.0, name_s, 13, HOLO_ICE, true, LEFT)
@@ -938,11 +968,11 @@ func _draw_follow_bar() -> void:
 					DIM if depleted else HOLO_ICE, true, CENTER)
 
 
-func _draw_toggle_pill(rect: Rect2, followed: bool) -> void:
+func _draw_toggle_pill(rect: Rect2, followed: bool, target = self) -> void:
 	var edge := AMBER if followed else Color(ACCENT, 0.9)
 	var label := "★ 取消关注" if followed else "★ 关注"
-	_plate(rect, Color(0.05, 0.09, 0.14, 0.96) if followed else Color(0.04, 0.08, 0.13, 0.92), edge, rect.size.y * 0.5, 1.4)
-	txt(rect.position.x, rect.position.y + rect.size.y * 0.5, rect.size.x, label, 14,
+	_plate(rect, Color(0.05, 0.09, 0.14, 0.96) if followed else Color(0.04, 0.08, 0.13, 0.92), edge, rect.size.y * 0.5, 1.4, target)
+	target.txt(rect.position.x, rect.position.y + rect.size.y * 0.5, rect.size.x, label, 14,
 			AMBER if followed else HOLO_ICE, true, CENTER)
 
 
@@ -951,12 +981,12 @@ func _draw_pinned_strip() -> void:
 		return
 	var followed: bool = _bar.has_id(_pinned_ship)
 	var text: String = str(_bar.display_text(Schema.KIND_SHIP, _pinned_ship, game.get("_match")))
-	_plate(_pinned_strip_rect, Color(0.025, 0.05, 0.085, 0.95), Color(ACCENT, 0.62), 8.0, 1.3)
+	_plate(_pinned_strip_rect, Color(0.025, 0.05, 0.085, 0.95), Color(ACCENT, 0.62), 8.0, 1.3, _status_layer)
 	var label := "剩余印量：%s" % text if not text.is_empty() else "剩余印量：—"
 	var tw := _pinned_toggle_rect.position.x - _pinned_strip_rect.position.x - 18.0
-	txt(_pinned_strip_rect.position.x + 14.0, _pinned_strip_rect.position.y + _pinned_strip_rect.size.y * 0.5,
+	_status_layer.txt(_pinned_strip_rect.position.x + 14.0, _pinned_strip_rect.position.y + _pinned_strip_rect.size.y * 0.5,
 			tw, label, 15, HOLO_ICE, true, LEFT)
-	_draw_toggle_pill(_pinned_toggle_rect, followed)
+	_draw_toggle_pill(_pinned_toggle_rect, followed, _status_layer)
 
 
 func _draw_detail_popup() -> void:
@@ -1005,5 +1035,5 @@ func _draw_flash() -> void:
 		return
 	var w := clampf(22.0 + float(_flash.length()) * 15.0, 180.0, 420.0)
 	var r := Rect2(AVATAR_RIGHT - w, AVATAR_TOP - 44.0, w, 30.0)
-	_plate(r, Color(0.02, 0.04, 0.07, 0.92), Color(ACCENT, 0.55), 15.0, 1.2)
-	txt(r.position.x, r.position.y + r.size.y * 0.5, r.size.x, _flash, 14, HOLO_ICE, true, CENTER)
+	_plate(r, Color(0.02, 0.04, 0.07, 0.92), Color(ACCENT, 0.55), 15.0, 1.2, _status_layer)
+	_status_layer.txt(r.position.x, r.position.y + r.size.y * 0.5, r.size.x, _flash, 14, HOLO_ICE, true, CENTER)

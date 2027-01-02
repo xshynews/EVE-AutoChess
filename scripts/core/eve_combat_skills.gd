@@ -177,9 +177,17 @@ func _close(c: Dictionary, cancel := false) -> void:
 					unit.skill_effects.erase(effect)
 			if unit == c.source and c.key == "harbinger" and unit.get_meta(&"sc_t2", false): continue
 			unit.skill_barriers = unit.skill_barriers.filter(func(b): return b.serial != c.serial)
-	if c.source.skill_memory.erase("echo") and not cancel:
-		c.source.skill_cap = c.source.skill_cap_max
-		c.source.skill_memory.echoing = true
+	var sm: Dictionary = c.source.skill_memory
+	if sm.erase("echo"):
+		var pending_need: int = int(sm.get("royal_combo_pending", 0))
+		sm.erase("royal_combo_pending")
+		if cancel:
+			if pending_need > 0:
+				sm.royal_combo_used = maxi(0, int(sm.get("royal_combo_used", 1)) - 1)
+				sm.royal_combo_seen = maxi(0, pending_need - 1)
+		else:
+			c.source.skill_cap = c.source.skill_cap_max
+			sm.echoing = true
 	_emit(c, "cancel" if cancel else "end", c.target)
 
 
@@ -280,15 +288,9 @@ func on_attack(s: EveShip) -> bool:
 		if not (apoc and s.skill_memory.has("basic_cap_mult") and sim.has_meta(&"sc_keyword_hooks")):
 			var gain := 10. if apoc and s.get_meta(&"sc_t2", false) else 5.
 			_change_cap(s, gain)
-	if s.has_meta(&"sc_v21") and s.ship_key == &"burst":
-		var r := _rule(s)
-		var heal_amount := float(r.get("repair_flat", 20.)) + float(r.get("restore", .5)) * _power(s, false)
-		var recipients := int(r.get("recipients", 1))
-		if s.get_meta(&"sc_t2", false):
-			recipients = 2
-			heal_amount = .15 * _power(s, false)
-		for ally in aim.allies(s, "shield", recipients, true):
-			_heal(_proc(s), ally, &"shield", heal_amount)
+	if s.has_meta(&"sc_v21") and s.ship_key == &"burst" and _sc_level(s) >= 40:
+		for ally in aim.allies(s, "shield", 1, true):
+			_heal(_proc(s), ally, &"shield", _rule(s).basic_repair)
 	if s.ship_key == &"prophecy":
 		s.skill_memory.stacks = s.skill_memory.get("stacks", 0) + 1
 	if s.ship_key == &"stabber" and casts.has(s.id):
@@ -346,6 +348,11 @@ func modify_damage(s: EveShip, victim: EveShip, raw: float, quality: int, basic:
 		s.skill_memory.shield_hit = victim.hp.shield > 0.
 		raw *= 1. + float(s.skill_memory.mods.get("damage",0.))
 		if s.skill_memory.equipment.size(): raw = Gear.outgoing(self,s,victim,raw,basic)
+	return _incoming_damage(s, victim, raw, basic)
+
+
+func _incoming_damage(s: EveShip, victim: EveShip, raw: float, basic: bool) -> float:
+	if victim.skill_effects.has("invulnerable"): return 0.
 	if victim.skill_memory.get("equipment",[]).size(): raw = Gear.incoming(self,s,victim,raw,basic)
 	for effect in ["vulnerable","shield_shred"]:
 		if victim.skill_effects.has(effect) and (effect != "shield_shred" or victim.hp.shield > 0.):
@@ -554,8 +561,8 @@ static func blocks_debuff(t: EveShip, name: String) -> bool:
 
 func _effect(c: Dictionary, t: EveShip, name: String, duration: float, value := 1.) -> void:
 	if not Targets.valid(t):
-		# A kill during Abaddon's untargetable phase still grants its own guard.
-		if not (name == "guard" and c.get("kill_blink", false) and t == c.source and t.alive):
+		# A kill during Abaddon's untargetable phase still grants its own guard/invulnerable.
+		if not (name in ["guard", "invulnerable"] and c.get("kill_blink", false) and t == c.source and t.alive):
 			return
 	if blocks_debuff(t, name): return
 	if name in ["slow", "move_slow"] and t.skill_memory.has("slow_immune"): return
@@ -839,7 +846,7 @@ func step() -> void:
 
 func _select(s: EveShip, r: Dictionary) -> Array:
 	var a := s.body.position
-	if r.has("fortress") or (s.ship_key == &"burst" and s.get_meta(&"sc_t2", false)):
+	if r.has("fortress"):
 		return [s]
 	if _sc_level(s) >= 10:
 		match s.ship_key:
@@ -899,15 +906,11 @@ func _plan(c: Dictionary) -> void:
 	if r.has("fortress"):
 		_add(c, 3000., "tick")
 		return
-	if c.key == "burst" and c.source.get_meta(&"sc_t2", false):
-		_add(c, pair[1][0], "tick")
-		return
 	if r.has("dash"):
 		_add(c, r.dash, "dash")
 	if not pair.is_empty():
-		c.count = pair[0].size()
+		c.count = r.get("rounds", pair[0].size())
 		if c.has("evolved"):
-			c.count = r.get("rounds",c.count)
 			match c.key:
 				"condor":
 					if c.source.skill_casts >= r.get("extra_from",INF): c.count += 1
@@ -1060,14 +1063,25 @@ func _advance(c: Dictionary) -> void:
 			c.events.pop_back()
 	if c.key == "myrmidon":
 		_field(c)
+	if c.cursor >= c.events.size() and c.key in ["raven", "inquisitor", "tristan", "stabber"] \
+			and c.source.skill_memory.erase("echo"):
+		var sm_r: Dictionary = c.source.skill_memory
+		sm_r.erase("royal_combo_pending")
+		c.source.skill_cap = c.source.skill_cap_max
+		sm_r.echoing = true
 	if c.key == "inquisitor" or (c.key == "raven" and c.has("ignited")):
 		return
 	if ms + EPS >= c.until:
 		if (c.rule.has("permanent") and c.key != "typhoon") or (c.rule.has("sustain") and not c.has("charging")):
+			if c.source.skill_memory.has("echo"):
+				_close(c)
+				return
 			_continue_channel(c)
 			return
 		if c.rule.has("speed_per_cast"):
-			c.source.skill_memory.burst_speed = c.source.skill_memory.get("burst_speed",0.) + c.rule.speed_per_cast
+			var speed_per_cast := float(c.rule.speed_per_cast)
+			var bonus := float(c.source.skill_memory.get("burst_speed", 0.)) + speed_per_cast
+			c.source.skill_memory.burst_speed = minf(bonus, speed_per_cast * c.rule.speed_stacks)
 		_close(c)
 
 
@@ -1122,7 +1136,7 @@ func _activate(c: Dictionary) -> void:
 				var enemy := aim.nearest(s, s.body.position)
 				if enemy:
 					var gap := s.body.position.distance_to(enemy.body.position) - s.body.radius - enemy.body.radius
-					var distance := clampf(gap, 0., 3. * CELL)
+					var distance := clampf(gap, 0., 2. * CELL)
 					if distance > EPS:
 						_move(c, s, s.body.position.move_toward(enemy.body.position, distance), 0., 400.)
 		"raven":
@@ -1142,12 +1156,13 @@ func _activate(c: Dictionary) -> void:
 				m.drone = {"next":sim.elapsed+r.first*.001, "boost":0., "attacks":0}
 			_emit(c, "drone", c.target, {"count":r.drones, "level":s.star})
 		"algos", "vexor", "dominix", "armageddon":
-			var level := float(_sc_level(s) if c.has("evolved") else s.star)
+			var use_level := s.has_meta(&"sc_v21") if c.key == "dominix" else c.has("evolved")
+			var level := float(_sc_level(s) if use_level else s.star)
 			if c.key == "dominix":
 				for ally: EveShip in aim.around(s, s.body.position, INF, true):
-					level = maxf(level, _sc_level(ally) if c.has("evolved") else ally.star)
+					level = maxf(level, _sc_level(ally) if use_level else ally.star)
 				level *= r.inherit
-				if c.has("evolved"):
+				if use_level:
 					level = floorf(level)
 					if r.has("perm_divisor"):
 						level += floorf(float(s.get_meta(&"sc_perm_level",_sc_level(s)))/r.perm_divisor)
@@ -1293,7 +1308,10 @@ func _contact(c: Dictionary) -> void:
 				c.restored = true
 		"caracal": _heal(c,s,&"shield",r.repair+r.restore*_power(s,false))
 		"burst":
-			if not s.has_meta(&"sc_v21"):
+			if s.has_meta(&"sc_v21"):
+				for ally in aim.allies(s, "shield", 1, true):
+					_heal(c, ally, &"shield", r.repair_flat)
+			else:
 				for ally in aim.allies(s, "shield", r.get("recipients", 1)):
 					_heal(c, ally, &"shield", applied * r.restore)
 		"punisher":
@@ -1409,10 +1427,6 @@ func _tick(c: Dictionary) -> void:
 		for enemy in aim.around(s, s.body.position):
 			_hit(c, enemy, amount)
 			_effect(c, enemy, "stun", r.stun)
-		return
-	if c.key == "burst" and s.get_meta(&"sc_t2", false):
-		for ally in aim.allies(s, "shield", 2, true):
-			_heal(c, ally, &"shield", 2. * _power(s, false))
 		return
 	if c.key == "maller" and s.get_meta(&"sc_t2", false):
 		amount += _shield_skill_crit(s, 3. + .05 * _power(s, false))
@@ -1574,9 +1588,10 @@ func _open_battle() -> void:
 	for s in sim.ships:
 		if s.alive and s.ship_key == &"abaddon" and s.get_meta(&"sc_promoted", false) and not s.skill_memory.get("blink_disabled", false):
 			_mirror_warp(s)
-	for s in sim.ships:
+	for s: EveShip in sim.ships.duplicate():
 		if s.skill_memory.get("equipment",[]).size(): Gear.open(self,s)
-		if _sc_level(s) < 10 or not s.alive: continue
+		if not s.alive or _sc_level(s) < 10 or s.has_meta(&"sc_summon") or s.skill_memory.get("silenced", false):
+			continue
 		var r := _rule(s)
 		match s.ship_key:
 			&"talwar":
@@ -1777,6 +1792,19 @@ func clear_ignite(victim: EveShip, on_death := false) -> void:
 			_pending.append({"c":burn.c,"action":"spread","at":sim.elapsed,"p":victim.body.position})
 
 
+# The end-of-battle flush uses the same contacts without advancing the clock.
+func _resolve_pending_damage(entry: Dictionary) -> void:
+	var c: Dictionary = entry.c
+	if entry.action == "spread":
+		for t in aim.around(c.source, entry.p, CELL * c.rule.radius):
+			_ignite(c.source, t)
+			_hit(c, t, c.rule.spread * _power(c.source, true))
+		return
+	if entry.action == "reflect": entry.target.skill_memory.reflecting = true
+	_hit(c, entry.target, entry.amount, entry.action)
+	if entry.action == "reflect": entry.target.skill_memory.erase("reflecting")
+
+
 func _ongoing() -> void:
 	for field in _fields.duplicate():
 		if sim.elapsed >= field.until or not field.c.source.alive:
@@ -1797,27 +1825,23 @@ func _ongoing() -> void:
 	for entry in _pending.duplicate():
 		if entry.at > sim.elapsed+EPS: continue
 		_pending.erase(entry)
+		if entry.action in EveBattleSimulator.POSTHUMOUS_ACTIONS:
+			_resolve_pending_damage(entry)
+			continue
 		var c: Dictionary = entry.c
-		if not c.source.alive and entry.action not in ["death","detonation","reflect","gear_dot"]: continue
+		if not c.source.alive and entry.action != "gear_dot": continue
 		match entry.action:
 			"emp":
 				if Targets.valid(entry.target):
 					_hit(c,entry.target,_base(c))
 					_emp(c,entry.target)
-			"spread":
-				for t in aim.around(c.source,entry.p,CELL*c.rule.radius):
-					_ignite(c.source,t)
-					_hit(c,t,c.rule.spread*_power(c.source,true))
 			"hit": _hit(c,entry.target,entry.amount,"impact",false)
-			"death","gear_dot","reflect","detonation","armor_break":
-				var m: Dictionary = c.source.skill_memory
-				if entry.action == "gear_dot":
-					if not entry.target.skill_effects.has("ignite"): continue
-					m.gear_dot = true
-				if entry.action == "reflect": entry.target.skill_memory.reflecting = true
+			"gear_dot":
+				if not entry.target.skill_effects.has("ignite"): continue
+				c.source.skill_memory.gear_dot = true
 				_hit(c,entry.target,entry.amount,entry.action)
-				entry.target.skill_memory.erase("reflecting")
-				m.erase("gear_dot")
+				c.source.skill_memory.erase("gear_dot")
+			"armor_break": _hit(c,entry.target,entry.amount,entry.action)
 			"kill_blink": kill_blink(c.source, entry.target)
 			"warp": Gear._warp(self, c.source, entry.params)
 			"attack":

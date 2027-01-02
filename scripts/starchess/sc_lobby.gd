@@ -248,6 +248,7 @@ func _ready() -> void:
 	_fleet_button = button("Fleet", FLEET_PLATE, "舰队构成", _open_fleet, "", ICE_STEEL)
 	_settings_button = button("Settings", SETTINGS_PLATE, "设置  [Esc]", _settings.toggle, "", ICE_WHITE)
 	_settings_button.set_meta(&"lobby_settings", true)
+	_settings_button.process_mode = Node.PROCESS_MODE_ALWAYS
 	resized.connect(_layout)
 	_layout()
 	_sync_account_button()
@@ -343,13 +344,19 @@ func _on_mp_match_started(room: Dictionary) -> void:
 	var my_slot := -1
 	for i in members.size():
 		if typeof(members[i]) == TYPE_DICTIONARY and str((members[i] as Dictionary).get("user_id", "")) == uid:
-			my_slot = i
+			my_slot = int(members[i].get("slot", i))
+			if room.get("match_slots") is Dictionary:
+				my_slot = int(room.match_slots.get(uid, my_slot))
 			break
-	if my_slot < 0:
+	if my_slot < 0 or my_slot >= 6:
 		return
 	_launching = true
 	CONTEXT.online_mode = true
-	CONTEXT.online_role = "host" if my_slot == 0 else "guest"
+	var is_host := uid == str(room.host_id) if room.has("host_id") else my_slot == 0
+	CONTEXT.online_role = "host" if is_host else "guest"
+	CONTEXT.online_human_count = room.match_slots.size() if room.get("match_slots") is Dictionary else members.size()
+	if not _picked.is_empty() and int(_picked[0]) >= 0:
+		CONTEXT.commander_index = int(_picked[0])
 	CONTEXT.online_slot = my_slot
 	CONTEXT.online_room_code = str(room.get("code", ""))
 	CONTEXT.online_room_mode = str(room.get("mode", "casual"))
@@ -406,7 +413,7 @@ func _sync_account_button() -> void:
 
 
 func _open_codex() -> void:
-	if get_node_or_null("ScFleetPage") != null:
+	if SEAT_PROFILE_PANEL.is_open() or get_node_or_null("ScCodex") != null or get_node_or_null("ScFleetPage") != null:
 		return
 	if _launching or _settings.visible or (_account != null and _account.visible) or (_mp != null and _mp.visible):
 		return
@@ -425,7 +432,7 @@ func _open_codex() -> void:
 
 ## 打开「舰队构成」页（overlay 方式挂在大厅上，暂停大厅选人倒计时）。
 func _open_fleet() -> void:
-	if get_node_or_null("ScFleetPage") != null:
+	if SEAT_PROFILE_PANEL.is_open() or get_node_or_null("ScCodex") != null or get_node_or_null("ScFleetPage") != null:
 		return
 	if _launching or _settings.visible or (_account != null and _account.visible) or (_mp != null and _mp.visible):
 		return
@@ -492,6 +499,8 @@ func _faction_cold(idx: int) -> Color:
 
 
 func _input(event: InputEvent) -> void:
+	if get_node_or_null("ScCodex") != null:
+		return
 	if get_node_or_null("ScFleetPage") != null:
 		return
 	if SEAT_PROFILE_PANEL.is_open():
@@ -512,6 +521,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if SEAT_PROFILE_PANEL.is_open():
+		return
 	if _settings.visible or (_account != null and _account.visible) or (_mp != null and _mp.visible):
 		return
 	if _launching:
@@ -895,7 +906,9 @@ func _ai_pick(idx: int) -> void:
 
 
 func _enter_battle() -> void:
-	if _launching or (_account != null and _account.visible):
+	if _launching or _settings.visible or SEAT_PROFILE_PANEL.is_open() \
+			or get_node_or_null("ScCodex") != null or get_node_or_null("ScFleetPage") != null \
+			or (_account != null and _account.visible):
 		return
 	if _mp != null and _mp.visible:
 		return
@@ -939,6 +952,7 @@ class SettingsMenu extends CanvasLayer:
 		_audio = audio
 		name = "StarChessSettings"
 		layer = 80
+		process_mode = Node.PROCESS_MODE_ALWAYS
 		hide()
 
 	func _ready() -> void:
@@ -965,6 +979,13 @@ class SettingsMenu extends CanvasLayer:
 	static func is_cancel(event: InputEvent) -> bool:
 		return event.is_action_pressed("ui_cancel") or (
 				event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE)
+
+	func _input(event: InputEvent) -> void:
+		if not visible or get_node_or_null("/root/BugFeedbackDialog") != null:
+			return
+		if is_cancel(event):
+			get_viewport().set_input_as_handled()
+			_close()
 
 	func _place() -> void:
 		var origin := ((_shade.size - Surface.BASE) * .5).round()

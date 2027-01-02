@@ -19,10 +19,10 @@ config/icon="res://icon.png"
 
 [autoload]
 
+EveUpdater="*res://scripts/core/eve_updater.gd"
 EveBoot="*res://scripts/core/eve_boot.gd"
 EveUiAudio="*res://scripts/core/eve_ui_audio.gd"
 EveAiBridge="*res://scripts/core/eve_ai_bridge.gd"
-EveUpdater="*res://scripts/core/eve_updater.gd"
 
 [debug]
 

@@ -3,7 +3,8 @@ render_mode unshaded, cull_disabled, fog_disabled;
 
 // The clip-space plate sits at the far end of the reverse-Z depth range.
 void vertex() {
-	POSITION = vec4(VERTEX.xy, 0.00001, 1.0);
+	float z_far = CLIP_SPACE_FAR == 0.0 ? 0.00001 : 0.99999;
+	POSITION = vec4(VERTEX.xy, z_far, 1.0);
 }
 
 float hash(vec2 v) {

@@ -226,7 +226,7 @@ func _t_screen_filled() -> void:
 	w.mode = Window.MODE_MAXIMIZED
 	_ok(RES.is_screen_filled(w), "★★ MODE_MAXIMIZED ⇒ 认（玩家最常遇到的那个）")
 	var before := w.size
-	RES.apply_render_scale(w, 5)
+	RES.apply_render_scale(w, 13)
 	_ok(w.size == before,
 			"★★ 全屏分支**不动窗口尺寸**（%s ⇒ %s）—— 这就是黑边 bug 的正题"
 			% [str(before), str(w.size)])

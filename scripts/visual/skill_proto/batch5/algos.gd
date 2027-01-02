@@ -58,7 +58,7 @@ func _enemy_delta(time: float) -> Vector3:
 func draw(f: Field, t: float) -> void:
 	if f.live:
 		ally = f.combat.target()
-		hostile = f.combat.target(1)
+		hostile = f.combat.target(f.combat.ids.size() - 1)
 	var active := f.window(t,.75,.94,10.54,10.75)
 	intruder.position = rest + _enemy_delta(t)
 	drone.fly(f,t,.32)
@@ -87,6 +87,7 @@ func draw(f: Field, t: float) -> void:
 		var p := ally + Vector3(f.rand01(4*i)*3.8-1.9, .01+rise*1.17, f.rand01(i*17)*1.35)
 		f.segment(p-Vector3.UP*.14,p,.037,JADE,sin(rise*PI)*.9*active)
 	# Repairs pulse once a second. Support fire crosses pulse boundaries freely.
+	if f.live and not f.combat.is_active(f.combat.ids.back()): return
 	for i in FIRE_MS.size():
 		var side := 1.-2.*i
 		for j: int in FIRE_MS[i].size():

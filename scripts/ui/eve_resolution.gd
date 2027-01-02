@@ -106,6 +106,8 @@ const CHOICES: Array = [
 ##    · 界面缩放：手机把 1080 设计高铺满 ⇒ 字太小，要放大 —— **只移动端**。
 ##    · 分辨率  ：桌面窗口可调 —— 手机上全屏，没有可调的余地 —— **只桌面端**。
 static func is_enabled() -> bool:
+	if OS.has_feature("web"):
+		return false
 	if OS.has_feature("mobile"):
 		return false
 	# ⚠️ 无头模式**一律不生效**：自检的 viewport 是钉死的 1920×1920，
@@ -154,6 +156,8 @@ static func usable_size() -> Vector2i:
 ##    **4:3 窗口**（内容居中、两边空）。这不是"错"，但绝不是好默认。
 static func default_index() -> int:
 	var avail := usable_size()
+	if is_enabled() and _main_window_filled():
+		avail = DisplayServer.screen_get_size(DisplayServer.window_get_current_screen())
 
 	# ① 能放下的最大 16:9
 	var best := -1
@@ -211,12 +215,17 @@ static func resolve_index(saved: String) -> int:
 	return default_index()
 
 
-## 该档位能否完整放进当前屏幕的可用区。
+static func _main_window_filled() -> bool:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree != null and is_screen_filled(tree.root)
+
+
+## 窗口态须放进可用区。最大化/全屏只调渲染比例，允许原生和超采样。
 ## ⚠️ 无头 / 移动端恒为 true：那里不改窗口，也量不出真实屏幕。
 static func fits_screen(idx: int) -> bool:
 	if idx < 0 or idx >= CHOICES.size():
 		return false
-	if not is_enabled():
+	if not is_enabled() or _main_window_filled():
 		return true
 	var avail := usable_size()
 	return int(CHOICES[idx]["w"]) <= avail.x and int(CHOICES[idx]["h"]) <= avail.y
@@ -233,13 +242,17 @@ static func current_index() -> int:
 ## ⚠️ 居中要算**可用区**而不是整屏：整屏居中会把标题栏顶到任务栏里。
 ## ★★ 全屏 / 最大化 ⇒ **一个字节都不碰窗口**，只改 3D 渲染精度
 ##    （原因见 `MIN_RENDER_SCALE` 上那一大段）。
-static func apply_index(win: Window, idx: int) -> void:
+static func apply_index(win: Window, idx: int, automatic := false) -> void:
 	if win == null or idx < 0 or idx >= CHOICES.size():
 		return
 	if not is_enabled():
 		return
 	if is_screen_filled(win):
-		apply_render_scale(win, idx)
+		# 自适应只在窗口态挑档。全屏按显示器原生尺寸渲染，避免宽高比不同导致降采样。
+		if automatic:
+			reset_render_scale(win)
+		else:
+			apply_render_scale(win, idx)
 		return
 	# ⚠️ 从全屏退回来（或者本来就是窗口）⇒ 渲染缩放归位。
 	#    不归位的话，玩家在全屏里选过 720p、退回窗口模式后画面还是糊的。
@@ -311,14 +324,17 @@ static func _filled_size(win: Window) -> Vector2i:
 ##   ⚠️ 回调里**只复位精度、不套用档位尺寸**：玩家刚手动把窗口拉成某个大小，
 ##      这时候再按档位改一次尺寸，就是"我刚拖好你又改回去"。
 static func apply_from_settings(win: Window) -> void:
-	if win == null:
+	if win == null or not is_enabled():
 		return
-	if is_enabled() and not win.has_meta("eve_res_size_hook"):
+	if not win.has_meta("eve_res_size_hook"):
 		win.set_meta("eve_res_size_hook", true)
 		win.size_changed.connect(func() -> void:
-			if not is_screen_filled(win):
+			if is_screen_filled(win):
+				apply_from_settings(win)
+			else:
 				reset_render_scale(win))
-	apply_index(win, current_index())
+	var saved := String(STORE.load_all().get("resolution", AUTO))
+	apply_index(win, resolve_index(saved), saved == AUTO)
 
 
 ## 把窗口在屏幕可用区里居中。

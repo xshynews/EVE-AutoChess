@@ -50,17 +50,6 @@ static func commander_face_index(cid: String, commanders: Array = []) -> int:
 
 
 # ───────────────────────── 通用全息玻璃容器 ─────────────────────────
-	const U := preload("res://scripts/starchess/sc_fleet_holo_util.gd")
-	const Surface := preload("res://scripts/starchess/sc_surface.gd")
-	const Schema := preload("res://scripts/starchess/sc_fleet_schema.gd")
-	const BOLD := preload("res://assets/fonts/XingjianSansSC-Bold.otf")
-	const REGULAR := preload("res://assets/fonts/XingjianSansSC-Regular.otf")
-	const ACCENT := Color("68b5d6")
-	const ICE_WHITE := Color("eef5fa")
-	const DIM := Color("8fa5b6")
-	const AMBER := Color("e2be78")
-
-
 class HoloBox extends Control:
 	const U := preload("res://scripts/starchess/sc_fleet_holo_util.gd")
 	const Surface := preload("res://scripts/starchess/sc_surface.gd")
@@ -624,7 +613,7 @@ class CommanderBtn extends Button:
 			var v1 := (yb - dst.position.y) / dst.size.y
 			if u0 < 0.0 or u1 > 1.0 or v0 < 0.0 or v1 > 1.0:
 				continue
-			canvas.draw_texture_rect_region(tex, Rect2(cx0, ya, cx1 - cx0, 1.0), Rect2(u0 * ts.x, v0 * ts.y, (u1 - u0) * ts.x, v1 * ts.y))
+			canvas.draw_texture_rect_region(tex, Rect2(cx0, ya, cx1 - cx0, 1.0), Rect2(u0 * ts.x, v0 * ts.y, (u1 - u0) * ts.x, (v1 - v0) * ts.y))
 		canvas.draw_arc(center, radius, 0.0, TAU, 40, Color(ring, 0.95), 1.6, true)
 		canvas.draw_arc(center, radius + 3.0, 0.0, TAU, 40, Color(ring, 0.20), 1.0, true)
 

@@ -26,7 +26,12 @@ void fragment() {
 
 	// The board and its grid aren't in the opaque screen copy. Only add light
 	// moved into this pixel, and never pull the opaque hull into the blast.
-	float occupied = max(textureLod(depth, SCREEN_UV, 0.0).r, textureLod(depth, target, 0.0).r);
+	// Hardware depth is in [0,1]. Far is 1 for standard Z and 0 for
+	// reversed Z (including a compatibility clip-space far plane of -1).
+	float far_depth = clamp(CLIP_SPACE_FAR, 0.0, 1.0);
+	vec2 sampled = vec2(textureLod(depth, SCREEN_UV, 0.0).r, textureLod(depth, target, 0.0).r);
+	vec2 distance_from_far = abs(sampled - vec2(far_depth));
+	float occupied = max(distance_from_far.x, distance_from_far.y);
 	vec3 difference = textureLod(screen, target, 0.0).rgb - textureLod(screen, SCREEN_UV, 0.0).rgb;
 	ALBEDO = max(difference, vec3(0.0)) * 0.1;
 	ALPHA = 1.0 - step(0.0001, occupied);

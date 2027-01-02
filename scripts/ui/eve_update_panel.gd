@@ -324,6 +324,7 @@ func show_progress(cur: String, new_ver: String, _allow_dismiss: bool) -> void:
 	_new_lb.text = "V" + new_ver
 	_title_lb.text = "正在更新"
 	_sub_lb.text = "请不要关闭游戏，完成后会提示你重启。"
+	set_progress(0.0, 0, 0)
 	set_mode(Mode.PROGRESS)
 	open()
 
@@ -348,7 +349,7 @@ func show_ready(ver: String) -> void:
 
 func show_error(msg: String, cur: String, new_ver: String) -> void:
 	_cur_lb.text = "V" + cur
-	_new_lb.text = "V" + new_ver
+	_new_lb.text = "—" if new_ver.is_empty() else "V" + new_ver
 	_title_lb.text = "更新失败"
 	_sub_lb.text = msg
 	_detail_lb.text = ""
@@ -421,6 +422,14 @@ func close() -> void:
 #  交互
 # ══════════════════════════════════════════════════════════════════
 
+func _input(event: InputEvent) -> void:
+	if not is_open() or not event.is_action_pressed("ui_cancel"):
+		return
+	get_viewport().set_input_as_handled()
+	if _mode != Mode.PROGRESS:
+		_on_secondary_pressed()
+
+
 func _on_primary_pressed() -> void:
 	match _mode:
 		Mode.ASK:
@@ -428,6 +437,7 @@ func _on_primary_pressed() -> void:
 		Mode.READY:
 			restart_now.emit()
 		Mode.ERROR:
+			set_progress(0.0, 0, 0)
 			retry_requested.emit()
 
 

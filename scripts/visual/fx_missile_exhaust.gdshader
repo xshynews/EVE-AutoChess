@@ -62,7 +62,7 @@ void fragment() {
 	} else if (sheath < 1.5) {
 		// Break up the broad layer so it reads as flowing gas, without a hard
 		// rim, a uniform blue sleeve or a decorative curling envelope.
-		float outer_radius = (0.22 + 0.44 * smoothstep(0.0, 0.20, u)) * pow(1.0 - u, 0.72);
+		float outer_radius = (0.22 + 0.44 * smoothstep(0.0, 0.20, u)) * pow(max(1.0 - u, 0.0001), 0.72);
 		float soft = exp(-x * x / max(outer_radius * outer_radius, 0.0001) * 3.0);
 		float flow = smoothstep(0.24, 0.76, n * 0.72 + fine * 0.28);
 		float filaments = 0.45 + 0.55 * pow(max(0.0, sin(x * 20.0 + u * 7.0 - age * 9.0 + seed)), 3.0);
@@ -70,7 +70,7 @@ void fragment() {
 		light += vec3(0.10, 0.55, 1.0) * exp(-x * x * 16.0 - u * u * 45.0) * 0.30;
 		light *= 1.0 - smoothstep(0.25, 1.0, u);
 	} else if (sheath < 2.5 || sheath > 3.5) {
-		float core_radius = mix(0.70, 0.32, u) * pow(1.0 - u, 0.9);
+		float core_radius = mix(0.70, 0.32, u) * pow(max(1.0 - u, 0.0001), 0.9);
 		float core = exp(-x * x / max(core_radius * core_radius, 0.0001) * 5.0);
 		vec3 heat = mix(vec3(13.0, 16.0, 18.0), vec3(0.45, 2.6, 4.3), smoothstep(0.12, 0.85, u));
 		light = heat * core * (0.70 + fine * 0.12) * (1.0 - smoothstep(0.25, 1.0, u));
@@ -85,7 +85,7 @@ void fragment() {
 	// EMISSION. Preserve the narrow HDR peak for bloom without widening it.
 	// Raise optical glow through HDR radiance; main-jet dimensions stay fixed.
 	float radiance_gain = sheath < 2.5 || sheath > 3.5 ? 1.35 : 1.0;
-	vec3 radiance = light * throat * pow(power, 0.72) * radiance_gain * alive;
+	vec3 radiance = light * throat * pow(max(power, 0.0), 0.72) * radiance_gain * alive;
 	if (sheath > 1.5 && sheath < 2.5) {
 		// Ordinary visible flame responds immediately with engine power.
 		ALBEDO = min(radiance, vec3(1.0));

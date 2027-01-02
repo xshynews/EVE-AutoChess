@@ -257,7 +257,8 @@ void fragment() {
 	if (rev > 0.002 && rev < 0.998 && inside > 0.5) {
 		float norm_d = max(abs(p.x), abs(p.y)) / 5.5;
 		float sweep_mask = 1.0 - smoothstep(rev - 0.08, rev + 0.02, norm_d);
-		float knife = exp(-pow((norm_d - rev) * 32.0, 2.0)) * lattice * 0.58;
+		float knife_d = (norm_d - rev) * 32.0;
+		float knife = exp(-knife_d * knife_d) * lattice * 0.58;
 		gate = sweep_mask * (1.0 - clamp(dissolve, 0.0, 1.0)) * clamp(transition, 0.0, 1.0);
 		ink = min(0.72, ink + knife);
 		color = mix(color, ICE_SILVER, clamp(knife * 1.4, 0.0, 1.0));

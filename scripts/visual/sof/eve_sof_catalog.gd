@@ -135,6 +135,8 @@ static func load_shader(alias_or_path: String, uncached: bool = false, base_dir:
 		var sh := Shader.new()
 		sh.code = FileAccess.get_file_as_string(disk)
 		return sh
+	if ResourceLoader.exists(rp, "Shader"):
+		return ResourceLoader.load(rp, "Shader", ResourceLoader.CACHE_MODE_IGNORE) as Shader
 	return null
 
 

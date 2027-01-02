@@ -92,7 +92,7 @@ static func _scout(s: Dictionary) -> Dictionary:
 			view.summons[u.id] = true
 		else:
 			view.ids[u.id] = i
-		var faction: String = u.faction_cn
+		var faction := str(u.get("faction_cn", ""))
 		view.counts[faction] = int(view.counts.get(faction, 0)) + 1
 		if KEYWORD_ENGINE._has_prep(u):
 			view.prep += 1
@@ -112,7 +112,7 @@ static func _scout(s: Dictionary) -> Dictionary:
 # enables as well as the sunk levels that a replacement would throw away.
 static func _value(u: Dictionary, view: Dictionary) -> int:
 	var id: String = u.id
-	var faction: String = u.faction_cn
+	var faction := str(u.get("faction_cn", ""))
 	var count: int = view.counts.get(faction, 0)
 	var priority: Dictionary = PRIORITY.get(view.home, {})
 	var score := 13 * int(u.tier) + int(priority.get(id, 0))
@@ -174,16 +174,18 @@ static func _value(u: Dictionary, view: Dictionary) -> int:
 
 static func _replacement_gain(u: Dictionary, outgoing: Dictionary, view: Dictionary) -> int:
 	var gain := _value(u, view) - _value(outgoing, view)
-	if u.faction_cn != outgoing.faction_cn:
-		var before: int = view.counts.get(u.faction_cn, 0)
-		var lost: int = view.counts[outgoing.faction_cn]
+	var faction := str(u.get("faction_cn", ""))
+	var old_faction := str(outgoing.get("faction_cn", ""))
+	if faction != old_faction:
+		var before: int = view.counts.get(faction, 0)
+		var lost: int = view.counts.get(old_faction, 0)
 		if view.six:
 			gain += 55 * (int(before == 5) - int(lost == 6))
 		if view.diverse and view.counts.size() == 3 and before > 0 and lost == 1:
 			gain -= 70
 		if view.multiple > 0:
 			var n: int = view.counts.get("加达里", 0)
-			var after := n + int(u.faction_cn == "加达里") - int(outgoing.faction_cn == "加达里")
+			var after := n + int(faction == "加达里") - int(old_faction == "加达里")
 			gain += 45 * (int(after > 0 and after % view.multiple == 0) - int(n > 0 and n % view.multiple == 0))
 	return gain
 
@@ -344,7 +346,9 @@ static func _deploy_hand(s: Dictionary, systems: MATCH_SYSTEMS, rng: RandomNumbe
 				best = value
 				choice = i
 		if choice < 0:
-			if not _sell(s, systems, 0, true, rng, stats):
+			# salvage_amount also excludes the Motherhive and non-print summons.
+			var sellable: int = s.hand.find_custom(func(u): return systems.salvage_amount(s, u) > 0)
+			if sellable < 0 or not _sell(s, systems, sellable, true, rng, stats):
 				return
 			_spend_action(stats)
 			continue
@@ -398,14 +402,14 @@ static func _shop(s: Dictionary, systems: MATCH_SYSTEMS, rng: RandomNumberGenera
 			var offer: Dictionary = s.offers[i]
 			if offer.is_empty():
 				continue
-			var price := systems.shop_cost(s, i)
+			var price := systems.shop_cost(s, i, int(offer.get("buy_cost", 0)) if offer.get("is_effect_card", false) else 3)
 			if price > s.coins:
 				if view.ids.has(offer.id) and systems.pool.get(offer.id, 0) > 0:
 					var dst: Dictionary = s.units[view.ids[offer.id]]
 					if dst.get("tech_progress", 0) == 2:
 						hold = true
 				continue
-			var bid := _bid(s, systems, offer, view)
+			var bid := 10 * int(offer.tier) if offer.get("is_effect_card", false) else _bid(s, systems, offer, view)
 			if bid < 0:
 				continue
 			bid += (3 - price) * 9
@@ -427,13 +431,12 @@ static func _shop(s: Dictionary, systems: MATCH_SYSTEMS, rng: RandomNumberGenera
 			_deploy_hand(s, systems, rng, stats)
 			stats.tactics += play_tactics(s, systems, rng, true, stats)
 			continue
-		# Take high value quotes before searching. Each retry consumes either
-		# a real free roll or a coin while preserving a purchase afterwards.
+		# Take high value quotes before searching. Free Track still costs an action.
 		var cash: int = s.coins - reserve
 		if hold and index < 0 and not critical:
 			s.shop_locked = true
 			return
-		var free: bool = s.free_rerolls > 0
+		var free: bool = bool(s.get("free_track_active", false)) or s.free_rerolls > 0
 		var can_roll: bool = free or cash >= 1 + systems.shop_cost(s, -1)
 		var threshold := 65 if free else 54
 		if s.units.size() >= systems.board_capacity(s):
@@ -502,7 +505,11 @@ static func take_turn(s: Dictionary, systems: MATCH_SYSTEMS, rng: RandomNumberGe
 	# with gear in place, and re-evaluate for newly drawn ships and equipment.
 	var played := play_tactics(s, systems, rng, false, stats)
 	stats.tactics += played
+	if not s.get("pending_support_drafts", []).is_empty():
+		_draft(s, systems, rng, stats)
+		_deploy_hand(s, systems, rng, stats)
 	if played > 0:
+		_deploy_hand(s, systems, rng, stats)
 		_fit_board(s, systems, stats)
 	s.draw_ship_fn = draw
 	if previous_rng != null:
@@ -791,10 +798,13 @@ static func plan_forging_and_mounts(seat_state: Dictionary, systems: MATCH_SYSTE
 
 # 先兑现资源、让入场与合流完成，再由关键词引擎处理谐波。附甲板吃本回合策略数，
 # 普通板先于高级板。只在一次出牌完全返回后才选择下一张，不递归发布共振。
-static func _tac_order(card: Dictionary) -> int:
+static func _tac_order(card: Dictionary, s: Dictionary = {}) -> int:
 	var effect: Dictionary = card.get("effect", {})
 	if int(card.get("cost", 0)) != 0 or int(effect.get("cost", 0)) != 0 or effect.has("cost_range"):
 		return -1
+	var kind: String = card.get("spec", effect).get("kind", "")
+	if (kind == "desperation" or card.id == "fx_mxsi1mjqxzxa") and s.get("hp", 60) > 15: return -1
+	if kind == "free_track": return 0
 	match card.id:
 		"liquidate", "scrap_lowest", "cash_out", "rift": return -1
 		"deploy_missing", "warp", "entry_cache": return 0
@@ -821,19 +831,44 @@ static func _tac_choice(s: Dictionary, card: Dictionary, systems: MATCH_SYSTEMS)
 	if card.id == "protocol":
 		for u: Dictionary in s.units:
 			if u.get("nest", false): return 2 if u.get("intercept", false) else 0
-	if card.id == "treasure_box":
-		var pick := 0
-		for i in card.offers.size():
-			if card.offers[i].quality > card.offers[pick].quality: pick = i
-		return pick
+	if card.id == "treasure_box" or (card.get("spec", {}) is Dictionary and str((card.get("spec", {}) as Dictionary).get("kind", "")) == "offers_grant" and str((card.get("spec", {}) as Dictionary).get("offer_kind", "")) == "equip"):
+		var offers: Array = card.get("offers", [])
+		var owned_sup := {}
+		for sup in s.get("supports", []):
+			if sup is Dictionary and sup.has("id"):
+				owned_sup[str(sup.id)] = true
+		var can_sup := systems.has_support_slot(s)
+		var pick := -1
+		var best_score := -1
+		for i in offers.size():
+			var o: Variant = offers[i]
+			if not (o is Dictionary):
+				continue
+			var od := o as Dictionary
+			if od.has("support_id"):
+				var sid := str(od.support_id)
+				if not can_sup or owned_sup.has(sid):
+					continue
+				return i
+			var q := int(od.get("quality", 0))
+			if q > best_score:
+				best_score = q
+				pick = i
+		return pick if pick >= 0 else 0
 	if card.id not in ["discover", "auction_replay", "headhunter"]: return 0
 	var best := -1
 	var value := -2
 	var view := _scout(s)
 	for i in card.offers.size():
 		var offer: Dictionary = card.offers[i]
-		if systems.pool.get(offer.id, 0) < (4 if card.id == "headhunter" else 1): continue
-		var score := _bid(s, systems, offer, view)
+		var score: int
+		if card.id == "auction_replay" and offer.get("is_effect_card", false):
+			# Auction receipts can omit the tier. Effect cards use no ship prints.
+			var def := MATCH_SYSTEMS.EFFECT_TABLE.find(offer.id)
+			score = 10 * int(offer.get("tier", def.get("tier", 1)))
+		else:
+			if systems.pool.get(offer.id, 0) < (4 if card.id == "headhunter" else 1): continue
+			score = _bid(s, systems, offer, view)
 		if score > value:
 			best = i
 			value = score
@@ -880,7 +915,25 @@ static func _tac_target(s: Dictionary, card: Dictionary, systems: MATCH_SYSTEMS)
 		if copy and systems.pool.get(u.id, 0) <= 0: continue
 		if card.id == "tier_exchange" and (u.tier > 2 or u.get("summon", false) or u.get("t2", false)): continue
 		if card.id == "bare_hull" and (u.get("no_equipment", false) or not u.get("equips", []).is_empty()): continue
-		if core and KEYWORD_ENGINE._faction(u) == "米玛塔尔" and s.get("supports", []).any(func(c: Dictionary) -> bool:
+		if card.get("is_effect_card", false):
+			var upgraded := bool(u.get("t2", false) or u.get("tech_upgraded", false))
+			match effect.get("kind", ""):
+				"trigger_prep":
+					if not KEYWORD_ENGINE._has_prep(u): continue
+				"replay_entry":
+					if not KEYWORD_ENGINE._entry(u): continue
+				"transfer_level":
+					var donor := MATCH_SYSTEMS.EFFECT_CARDS._nearest_other(s.units, u, "", systems)
+					if donor.get("level", 1) <= 1: continue
+				"tech_upgrade":
+					if upgraded or u.get("summon", false) or systems.is_motherhive(u): continue
+				"turn_to_battleship", "absorb_levels":
+					if u.get("summon", false) or systems.is_motherhive(u): continue
+				"copy_t2_faction":
+					if not upgraded: continue
+				"strip_regear":
+					if u.get("no_equipment", false): continue
+		if core and not u.get("core_machine", false) and KEYWORD_ENGINE._faction(u) == "米玛塔尔" and s.get("supports", []).any(func(c: Dictionary) -> bool:
 				return c.effect.kind == "prismatic_core"): continue
 		if u.get("nest", false) and card.id in ["split", "target_cell", "cap_mgmt", "cap_mgmt_adv"]: continue
 		if card.id == "exchange" and (u.id != card.unit_id or u.get("energy", 0) < 3): continue
@@ -894,7 +947,7 @@ static func _tac_target(s: Dictionary, card: Dictionary, systems: MATCH_SYSTEMS)
 				score += 8.0
 		elif category == "strategy" and u.id in ["myrmidon", "hyperion", "megathron", "thorax"]:
 			score += 5.0
-		if card.id == "faction_deployment" and u.faction_cn == _home(s): score += 50.0
+		if card.id == "faction_deployment" and str(u.get("faction_cn", "")) == _home(s): score += 50.0
 		if card.id == "same_tier_training":
 			for ally: Dictionary in s.units:
 				if ally.tier == u.tier: score += 25.0
@@ -945,7 +998,7 @@ static func play_tactics(s: Dictionary, systems: MATCH_SYSTEMS, rng: RandomNumbe
 		for i in tactics.size():
 			if blocked[i] != 0: continue
 			var token: Dictionary = tactics[i]
-			var order := _tac_order(token)
+			var order := _tac_order(token, s)
 			if order < 0 or order >= priority: continue
 			if token.id == "edict" and s.get("ai_edict_round", -1) == s.round: continue
 			if token.id == "predict":
@@ -959,17 +1012,24 @@ static func play_tactics(s: Dictionary, systems: MATCH_SYSTEMS, rng: RandomNumbe
 			s.ai_guard_hit = true
 			break
 		var card: Dictionary = tactics[idx]
-		var targeted: bool = card.target_mode == "ally_ship"
-		if card.id in ["target_cell", "spring"]: _position(s)
+		var cell_target: bool = card.target_mode == "cell"
+		var targeted: bool = card.target_mode == "ally_ship" or cell_target
+		if cell_target: _position(s)
 		var target := _tac_target(s, card, systems) if targeted else -1
 		var count: int = s.units.size()
 		var hand: int = s.hand.size()
 		var consume: bool = card.get("uses", 1) <= 1
 		var ok := false
 		if not targeted or target >= 0:
-			if card.category == "support_token":
+			if card.category == "support_token" or card.get("is_effect_card", false) or cell_target:
+				var cell: Vector2i = systems._cell(s.units[target]) if cell_target else Vector2i(-1, -1)
 				var choice := _tac_choice(s, card, systems)
-				if choice >= 0: ok = systems.use_tactic(s, idx, target, rng, choice).ok
+				var faction_picker: bool = card.get("spec", {}).get("kind") == "faction_offers_target"
+				if choice >= 0:
+					var outcome := systems.use_tactic(s, idx, target, rng, -1 if faction_picker else choice, cell)
+					if outcome.get("defer_consume", false):
+						outcome = systems.use_tactic(s, idx, target, rng, choice, cell)
+					ok = outcome.ok and not outcome.get("defer_consume", false)
 				if ok:
 					for unit_index in range(count, s.units.size()):
 						KEYWORD_ENGINE.on_deploy(s, unit_index, rng)
@@ -979,10 +1039,10 @@ static func play_tactics(s: Dictionary, systems: MATCH_SYSTEMS, rng: RandomNumbe
 			blocked[idx] = 1
 			continue
 		played += 1
-		_spend_action(stats)
 		# 六级女皇的封爵会随次数增长并再发诏书，保留连发奖励到下回合。
 		if card.id == "edict" and s.level >= 6: s.ai_edict_round = s.round
 		if s.hand.size() > hand: _deploy_hand(s, systems, rng, stats)
+		_spend_action(stats)
 		if consume: blocked.remove_at(idx)
 		blocked.resize(tactics.size())
 	return played

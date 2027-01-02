@@ -12,6 +12,7 @@ const DEFAULT_PATH := "user://starchess_fleet_plans.json"
 
 var path: String = DEFAULT_PATH
 var _data: Dictionary = {}
+var _saved: Dictionary = {}
 
 
 func _init(custom_path: String = "") -> void:
@@ -23,19 +24,30 @@ func _init(custom_path: String = "") -> void:
 
 
 func reload() -> void:
-	_data = _blank()
-	if not FileAccess.file_exists(path):
-		return
-	var f := FileAccess.open(path, FileAccess.READ)
+	var raw := _read_store(path)
+	if raw.is_empty():
+		if FileAccess.file_exists(path):
+			_backup_bad()
+		raw = _read_store(path + ".bak")
+		if not raw.is_empty():
+			# 保留有效备份，即使恢复过程中再次中断也可重试。
+			DirAccess.copy_absolute(ProjectSettings.globalize_path(path + ".bak"), ProjectSettings.globalize_path(path))
+	_data = _coerce(raw)
+	_saved = _data.duplicate(true)
+
+
+func _read_store(src: String) -> Dictionary:
+	if not FileAccess.file_exists(src):
+		return {}
+	var f := FileAccess.open(src, FileAccess.READ)
 	if f == null:
-		return
-	var text := f.get_as_text()
-	f.close()
+		return {}
 	var json := JSON.new()
-	if json.parse(text) != OK or typeof(json.data) != TYPE_DICTIONARY:
-		_backup_bad()
-		return
-	_data = _coerce(json.data as Dictionary)
+	if json.parse(f.get_as_text()) != OK or not json.data is Dictionary:
+		return {}
+	if not json.data.get("my_plans") is Dictionary:
+		return {}
+	return json.data
 
 
 func _blank() -> Dictionary:
@@ -65,7 +77,7 @@ func _coerce(raw: Dictionary) -> Dictionary:
 				var entry: Dictionary = (entry_v as Dictionary).duplicate(true)
 				if str(entry.get("local_id", "")).is_empty():
 					continue
-				if typeof(entry.get("plan", {})) != TYPE_DICTIONARY:
+				if typeof(entry.get("plan")) != TYPE_DICTIONARY:
 					continue
 				clean.append(entry)
 			out["my_plans"][cid] = clean
@@ -94,14 +106,31 @@ func save() -> bool:
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(JSON.stringify(_data, "  "))
+	if not f.store_string(JSON.stringify(_data, "  ")):
+		return false
+	f.flush()
+	var write_ok := f.get_error() == OK
 	f.close()
-	var abs_tmp := ProjectSettings.globalize_path(tmp)
-	var abs_dst := ProjectSettings.globalize_path(path)
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(abs_dst)
-	var err := DirAccess.rename_absolute(abs_tmp, abs_dst)
-	return err == OK
+	if not write_ok or _read_store(tmp).is_empty():
+		return false
+	var dst := ProjectSettings.globalize_path(path)
+	var backup := dst + ".bak"
+	var rotate := not _read_store(path).is_empty()
+	if rotate and DirAccess.rename_absolute(dst, backup) != OK:
+		return false
+	if DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), dst) != OK:
+		if rotate:
+			DirAccess.copy_absolute(backup, dst)
+		return false
+	_saved = _data.duplicate(true)
+	return true
+
+
+func _commit_change() -> bool:
+	if save():
+		return true
+	_data = _saved.duplicate(true)
+	return false
 
 
 # ── 查询 ───────────────────────────────────────────────────────────
@@ -173,7 +202,8 @@ func add_plan(commander_id: String, plan: Dictionary, kind: String = "mine_new",
 	}
 	arr.append(entry)
 	_data["my_plans"][commander_id] = arr
-	save()
+	if not _commit_change():
+		return {"ok": false, "reason": "write_failed"}
 	return {"ok": true, "local_id": local_id, "slot_count": arr.size(), "entry": entry.duplicate(true)}
 
 
@@ -199,7 +229,8 @@ func update_plan(commander_id: String, local_id: String, plan: Dictionary) -> Di
 		entry["saved_at"] = int(Time.get_unix_time_from_system())
 		arr[i] = entry
 		_data["my_plans"][commander_id] = arr
-		save()
+		if not _commit_change():
+			return {"ok": false, "reason": "write_failed"}
 		return {"ok": true, "local_id": local_id, "slot_count": arr.size(), "entry": entry.duplicate(true)}
 	return {"ok": false, "reason": "not_found"}
 
@@ -214,9 +245,13 @@ func set_follows(commander_id: String, local_id: String, follows: Array) -> Dict
 
 
 func remove_plan(commander_id: String, local_id: String) -> bool:
+	return delete_plan(commander_id, local_id).ok
+
+
+func delete_plan(commander_id: String, local_id: String) -> Dictionary:
 	var arr_v: Variant = _data["my_plans"].get(commander_id, [])
 	if typeof(arr_v) != TYPE_ARRAY:
-		return false
+		return {"ok": false, "reason": "not_found"}
 	var arr: Array = arr_v
 	for i in arr.size():
 		if typeof(arr[i]) == TYPE_DICTIONARY and str((arr[i] as Dictionary).get("local_id", "")) == local_id:
@@ -225,9 +260,10 @@ func remove_plan(commander_id: String, local_id: String) -> bool:
 			var ap: Dictionary = _data.get("active_plan", {})
 			if str(ap.get("commander_id", "")) == commander_id and str(ap.get("local_id", "")) == local_id:
 				_data["active_plan"] = {}
-			save()
-			return true
-	return false
+			if not _commit_change():
+				return {"ok": false, "reason": "write_failed"}
+			return {"ok": true, "slot_count": arr.size()}
+	return {"ok": false, "reason": "not_found"}
 
 
 func _next_local_id(commander_id: String) -> String:
@@ -252,8 +288,7 @@ func set_active(commander_id: String, local_id: String) -> bool:
 	if find_entry(commander_id, local_id).is_empty():
 		return false
 	_data["active_plan"] = {"commander_id": commander_id, "local_id": local_id}
-	save()
-	return true
+	return _commit_change()
 
 
 
@@ -275,10 +310,13 @@ func is_active(commander_id: String, local_id: String) -> bool:
 	return str(ref.get("commander_id", "")) == commander_id and str(ref.get("local_id", "")) == local_id
 
 
-func set_last_tab(tab: String) -> void:
-	if tab in Schema.TABS:
-		_data["last_tab"] = tab
-		save()
+func set_last_tab(tab: String) -> bool:
+	if tab not in Schema.TABS:
+		return false
+	if tab == get_last_tab():
+		return true
+	_data["last_tab"] = tab
+	return _commit_change()
 
 
 func get_last_tab() -> String:

@@ -32,15 +32,15 @@ float sof_spec_mip(float a, float max_mip) {
 }
 
 vec2 sof_dir_to_equirect(vec3 d) {
-	vec3 n = normalize(d);
-	float lon = atan(n.x, n.z);
+	vec3 n = d / max(length(d), 1e-6);
+	float lon = atan(n.x, abs(n.x) + abs(n.z) < 1e-6 ? 1e-6 : n.z);
 	float lat = asin(clamp(n.y, -1.0, 1.0));
 	return vec2(lon * 0.15915494 + 0.5, 0.5 - lat * 0.31830989);
 }
 
 vec3 sof_sample_env(sampler2D env_tex, bool has_env, vec3 world_dir, float lod) {
 	if (!has_env) {
-		vec3 d = normalize(world_dir);
+		vec3 d = world_dir / max(length(world_dir), 1e-6);
 		vec3 bot = vec3(0.05, 0.07, 0.11);
 		vec3 mid = vec3(0.14, 0.13, 0.16);
 		vec3 top = vec3(0.28, 0.23, 0.19);
@@ -143,7 +143,8 @@ void sof_direct_brdf(
 	float a = max(roughness * roughness, 0.002);
 	float a2 = a * a;
 	float nov = abs(dot(V, N)) + 1e-5;
-	vec3 H = normalize(V + L);
+	vec3 H = V + L;
+	H /= max(length(H), 1e-6);
 	float noh = clamp(dot(N, H), 0.0, 1.0);
 	float loh = clamp(dot(L, H), 0.0, 1.0);
 
@@ -187,10 +188,10 @@ bool sof_apply_death_dissolve(vec3 d_local, inout vec3 albedo, inout vec3 emissi
 	if (noise < threshold) {
 		return true;
 	}
-	float cracks = exp(-pow(cells.y * 32.0, 2.0));
+	float cracks = exp(-pow(abs(cells.y) * 32.0, 2.0));
 	float edge = (1.0 - smoothstep(0.0, 0.075, noise - threshold)) * step(0.01, dissolve);
 	float hot = (cracks * 0.65 + edge * 1.5) * heat;
 	albedo *= mix(1.0, 0.24, heat);
-	emission += vec3(1.0, 0.18, 0.025) * hot * 3.0 + vec3(1.0, 0.68, 0.20) * pow(hot, 3.0) * 1.2;
+	emission += vec3(1.0, 0.18, 0.025) * hot * 3.0 + vec3(1.0, 0.68, 0.20) * pow(max(hot, 0.0), 3.0) * 1.2;
 	return false;
 }

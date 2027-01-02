@@ -168,7 +168,7 @@ var _accum: float = 0.0
 
 ## 单次 `step()` 最多补的 tick 数 —— 防"死亡螺旋"（卡一帧后每帧补几十 tick，
 ## 越补越卡）。超出部分**丢弃**：宁可战斗慢一点，也不要卡成雪球。
-const MAX_TICKS_PER_STEP := 8
+const MAX_TICKS_PER_STEP := 12
 const _STEP_EPS := 1e-6
 const SC_RETARGET_LOCK_SEC := 0.35
 const SC_BASIC_WINDUP_SEC := 0.16
@@ -454,6 +454,11 @@ func _refresh_targets() -> void:
 	for ship in ships:
 		if not ship.alive:
 			continue
+		# Intercept owns the lock until its pulse expires or the taunter is lost.
+		if int(ship.skill_memory.get("taunt_until", 0)) > tick:
+			var taunter: EveShip = _ship_by_id.get(ship.skill_memory.get("taunt_id", -1))
+			if taunter and taunter.alive and _is_valid_target(taunter):
+				continue
 		var cur: EveShip = _ship_by_id.get(ship.target_id)
 		var pulled: EveShip = skills.priority.get(ship.team)
 		if pulled and pulled.alive and _is_valid_target(pulled):
@@ -969,19 +974,18 @@ func _resolve_hit(ship: EveShip, target: EveShip, quality: int, raw_damage: floa
 		profile: PackedFloat32Array, armor_pierce: float, pierced: float, flight_id: int = 0,
 		skill_serial: int = 0, volley := false, damage_origin: StringName = &"secondary",
 		skill_key: StringName = &"") -> float:
-	if not target.alive or not _is_valid_target(target):
+	if not target.alive or target.total_hp() <= 0.0 or not _is_valid_target(target):
 		if flight_id: missile_cancelled.emit(flight_id)
 		return 0.
 	var channels := {}
 	if ship.has_meta(&"sc_v21"):
-		if target.skill_memory.has("redirect_id"):
+		if target.skill_memory.has("redirect_id") and not target.skill_memory.has("_devour_direct"):
 			var protector: EveShip = _ship_by_id.get(target.skill_memory.redirect_id)
-			if protector != null and protector.alive and _is_valid_target(protector):
-				if not protector.skill_memory.has("redirect_id"):
-					raw_damage *= protector.incoming_mult / maxf(.0001, target.incoming_mult)
-					target = protector
-			else:
+			if protector == null or not protector.alive:
 				target.skill_memory.erase("redirect_id")
+			elif _is_valid_target(protector) and not protector.skill_memory.has("redirect_id"):
+				raw_damage *= protector.incoming_mult / maxf(.0001, target.incoming_mult)
+				target = protector
 		if volley:
 			if skills.basic_pierces_shield(ship): pierced = 1.
 			channels = skills.basic_channels(ship, target)
@@ -991,6 +995,8 @@ func _resolve_hit(ship: EveShip, target: EveShip, quality: int, raw_damage: floa
 		raw_damage *= DAMAGE_SCALE
 	raw_damage = skills.modify_damage(ship, target, raw_damage, quality, skill_serial == 0)
 	var result := skills.apply_damage(target, raw_damage, profile, armor_pierce, pierced, ship, channels)
+	if skill_serial != 0 and ship.has_meta(&"sc_v21"):
+		CombatSkills.Gear.resolve_execute(ship, target, result, damage_origin)
 	var applied := float(result["applied"])
 	# ★ 2026-10-30：把「这一发穿了盾没有」记在被击中的船上，供播报条用
 	#   （`shot_fired` 的信号签名保持不变 —— 改签名会牵动敌方/联机两条链路）。
@@ -1015,7 +1021,7 @@ func _resolve_hit(ship: EveShip, target: EveShip, quality: int, raw_damage: floa
 	for layer in result["breaks"]:
 		_log(&"break", "%s 的%s被击穿" % [target.ship_name, _layer_text(layer)], target.team)
 
-	if target.total_hp() <= 0.0:
+	if target.alive and target.total_hp() <= 0.0:
 		target.alive = false
 		ship.kills += 1
 		_log(&"damage", "%s 击毁 %s" % [ship.ship_name,target.ship_name], ship.team)
@@ -1173,8 +1179,8 @@ func _move_fleet(dt: float) -> void:
 		if not s.alive or skills.motion(s, dt):
 			continue
 		var target: EveShip = _ship_by_id.get(s.target_id)
-		if _enemy_in_fire_position(s):
-			# Once an enemy is in range, hold this spot and fight; don't keep
+		if _enemy_in_fire_position(s, target):
+			# Once the current target is in range, hold this spot and fight; don't keep
 			# sliding to the old station edge while shots are already available.
 			orders[s.id] = s.body.position
 			holding[s.id] = true
@@ -1231,13 +1237,14 @@ func _move_fleet(dt: float) -> void:
 			s.body.aim_dir = dir.normalized()
 
 
-## True when any live enemy is inside the ship's effective engagement reach.
-## Mirrors the reach used by the firing-position controller so a ship stops
-## at the same distance where its weapons (and ability approach) are usable.
-func _enemy_in_fire_position(s: EveShip) -> bool:
+## True when the ship's current target (or any enemy if untargeted) is inside
+## effective engagement reach. Prevents holding still while pinned on an out-of-range target.
+func _enemy_in_fire_position(s: EveShip, target: EveShip = null) -> bool:
 	var reach := minf(s.optimal_range * .94, skills.approach_range(s))
 	if reach <= 0.0:
 		return false
+	if target != null and target.alive and target.body != null:
+		return s.body.position.distance_squared_to(target.body.position) <= reach * reach
 	for other in ships:
 		if other == null or not other.alive or other.team == s.team or other.body == null:
 			continue
@@ -1383,22 +1390,20 @@ func _alive_counts() -> Vector2i:
 	return counts
 
 
+const POSTHUMOUS_ACTIONS := ["reflect", "detonation", "death", "spread"]
+
+
 func _resolve_posthumous_batch() -> bool:
 	# Late hits can queue return damage after CombatSkills._ongoing has run.
 	# Keep the normal contact order and reflection guard without advancing timers.
 	var resolved := false
 	for entry: Dictionary in skills._pending.duplicate():
-		if entry.action not in ["reflect", "detonation"] or entry.at > elapsed + CombatSkills.EPS:
+		if entry.action not in POSTHUMOUS_ACTIONS or entry.at > elapsed + CombatSkills.EPS:
 			continue
-		var target: EveShip = entry.target
-		if not target.alive:
+		if entry.has("target") and not entry.target.alive:
 			continue
 		skills._pending.erase(entry)
-		if entry.action == "reflect":
-			target.skill_memory.reflecting = true
-		skills._hit(entry.c, target, entry.amount, entry.action)
-		if entry.action == "reflect":
-			target.skill_memory.erase("reflecting")
+		skills._resolve_pending_damage(entry)
 		resolved = true
 	return resolved
 

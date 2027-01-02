@@ -23,7 +23,8 @@ void fragment() {
 	float rim = pow(1.0 - max(dot(normalize(NORMAL), normalize(VIEW)), 0.0), 3.6);
 	float aft = smoothstep(-0.08, 0.23, p.z);
 	float pulse_at = mix(0.30, -0.34, fract(age * 0.8 + seed));
-	float pulse = exp(-pow((p.z - pulse_at) * 20.0, 2.0));
+	float pulse_d = (p.z - pulse_at) * 20.0;
+	float pulse = exp(-pulse_d * pulse_d);
 	float surface_detail = 0.55 + texture(normal_map, UV).g * 0.45;
 	vec3 muzzle_delta = (p - vec3(0.0, 0.01, -0.26)) * vec3(5.0, 8.0, 4.0);
 	float muzzle_light = exp(-dot(muzzle_delta, muzzle_delta));

@@ -102,12 +102,33 @@ static func load_all() -> Dictionary:
 
 ## 全量写盘。缺的键按默认值补 —— 保证文件里永远是完整的一份。
 static func save_all(d: Dictionary) -> void:
+	_save(d, true)
+
+
+static func _save(changes: Dictionary, reset_missing: bool) -> void:
+	# 在原 ConfigFile 上修改，保留新版额外的分区、字段以及已改变类型的值。
 	var cf := ConfigFile.new()
-	for k in DEFAULTS.keys():
-		cf.set_value(SECTION, k, d.get(k, DEFAULTS[k]))
-	SAVE_SCHEMA.stamp(cf, SCHEMA_VERSION)          # ★ 写盘永远盖版本号
-	var err := cf.save(PATH)
+	if FileAccess.file_exists(PATH) and cf.load(PATH) != OK:
+		if DirAccess.copy_absolute(PATH, PATH + ".corrupt") != OK:
+			push_warning("[EveSettingsStore] 无法备份损坏的配置")
+			return
+		cf.clear() # 解析失败时可能已读入部分字段。
+	var version := SAVE_SCHEMA.version(cf)
+	if version < SCHEMA_VERSION:
+		_migrate(cf, version)
+	for k in DEFAULTS:
+		if changes.has(k):
+			cf.set_value(SECTION, k, changes[k])
+		elif reset_missing or (version <= SCHEMA_VERSION and not cf.has_section_key(SECTION, k)):
+			cf.set_value(SECTION, k, DEFAULTS[k])
+	SAVE_SCHEMA.stamp(cf, SCHEMA_VERSION)
+	var tmp := PATH + ".tmp"
+	var err := cf.save(tmp)
+	if err == OK:
+		err = DirAccess.rename_absolute(tmp, PATH)
 	if err != OK:
+		if FileAccess.file_exists(tmp):
+			DirAccess.remove_absolute(tmp)
 		push_warning("[EveSettingsStore] 写盘失败（%s）：%d" % [PATH, err])
 
 
@@ -121,14 +142,9 @@ static func _migrate(_cf: ConfigFile, _from_v: int) -> void:
 	pass
 
 
-## 改一项：读 → 改 → 全量写回。
-##
-## ⚠️ 不做「只写这一个键」的增量写 —— 那样一旦中途失败，
-##    文件会停在「半份设置」的状态，而全量写永远留下一份完整的。
+## 单项修改不经过 load_all 的类型回退，避免重写无关项。
 static func save_one(key: String, value: Variant) -> void:
 	if not DEFAULTS.has(key):
 		push_warning("[EveSettingsStore] 未知设置项：%s（未写入）" % key)
 		return
-	var d := load_all()
-	d[key] = value
-	save_all(d)
+	_save({key: value}, false)

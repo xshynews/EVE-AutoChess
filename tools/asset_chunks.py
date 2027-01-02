@@ -14,6 +14,7 @@
 用法：
   python tools/asset_chunks.py scan
   python tools/asset_chunks.py export-one --id models__amarr_small_control_tower --out x.pck
+  # 首次随完整包建立基线才追加 --init-baseline。日常热更必须恢复上次发布的状态。
   python tools/asset_chunks.py build --out-dir DIR --code 57 --version 0.16.1.5 \
       --state build/pack_state.json --out-json build/chunks_manifest.json \
       --public-base https://xshy.top --gh-base ... --tag hotfix-...
@@ -211,11 +212,11 @@ def read_pck(path):
 def _load_state(path):
     if not os.path.isfile(path):
         return {}
-    try:
-        d = json.load(open(path, encoding="utf-8"))
-        return d if isinstance(d, dict) else {}
-    except Exception:
-        return {}
+    with open(path, encoding="utf-8") as f:
+        state = json.load(f)
+    if not isinstance(state, dict):
+        raise ValueError("无效的发布状态: " + path)
+    return state
 
 
 def _write_json(path, obj):
@@ -228,14 +229,20 @@ def _write_json(path, obj):
 
 
 def build(args):
-    plan = scan(args.project)
     state = _load_state(args.state)
-    prev_items = []
-    prev_chunks = state.get("chunks") if isinstance(state.get("chunks"), dict) else {}
-    if isinstance(prev_chunks.get("items"), list):
-        prev_items = [x for x in prev_chunks["items"] if isinstance(x, dict) and x.get("id")]
+    chunks = state.get("chunks", {})
+    if not isinstance(chunks, dict) or chunks.get("schema", CHUNK_SCHEMA) != CHUNK_SCHEMA:
+        raise ValueError("无法识别分块账本: " + args.state)
+    prev_items = chunks.get("items", [])
+    if not isinstance(prev_items, list) or any(not isinstance(x, dict) or not x.get("id") for x in prev_items):
+        raise ValueError("无效的分块记录: " + args.state)
+    if not prev_items and not args.init_baseline:
+        raise RuntimeError("缺少 pack_state.json 或素材基线，请恢复发布账本。仅完整包首次建档使用 --init-baseline")
+    if args.init_baseline and (prev_items or args.force):
+        raise RuntimeError("--init-baseline 仅用于首次建立完整包基线，不能覆盖已有分块或配合 --force")
+    baseline = args.init_baseline
     prev_by_id = {x["id"]: x for x in prev_items}
-    baseline = (not prev_items) and (not args.force)
+    plan = scan(args.project)
     items = []
     built = []
     unchanged = 0
@@ -285,10 +292,8 @@ def build(args):
         _write_json(args.state, state)
     print("素材分块: 共 %d 块，重建 %d 块，未变 %d 块%s" % (
           len(items), len(built), unchanged, "（初始基线：全部随完整包发布，不上传）" if baseline else ""))
-    for c in plan:
-        if c["id"] in [x["id"] for x in items]:
-            continue
-        print("  移除分块:", c["id"])
+    for cid in sorted(prev_by_id.keys() - {item["id"] for item in items}):
+        print("  移除分块:", cid)
     return 0
 
 
@@ -315,6 +320,7 @@ def main(argv=None):
     bp.add_argument("--tag", required=True)
     bp.add_argument("--dry-run", action="store_true")
     bp.add_argument("--force", action="store_true")
+    bp.add_argument("--init-baseline", action="store_true", help="首次完整包建档，登记随包素材（code=0）")
     args = ap.parse_args(argv)
     try:
         if args.cmd == "scan":

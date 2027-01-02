@@ -112,8 +112,11 @@ var _members_sig := ""
 var _chat_busy := false
 var _state_busy := false
 var _act_busy := false
+var _starting_room_code := ""
 var _chat_sending := false
 var _chat_refresh_pending := false
+var _chat_room_code := ""
+var _state_generation := 0
 var _poll_accum := 0.0
 var _muted_until := 0
 var _chat_error_until := 0
@@ -326,7 +329,7 @@ func _build_ui() -> void:
 	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_card = PanelContainer.new()
 	_card.add_theme_stylebox_override("panel", _card_box())
-	_card.custom_minimum_size = Vector2(CARD_W, 0.)
+	_card.custom_minimum_size = Vector2(0., 0.)
 	add_child(_card)
 	_root = VBoxContainer.new()
 	_root.add_theme_constant_override("separation", 8)
@@ -636,6 +639,7 @@ func open_panel() -> void:
 func close_for_match() -> void:
 	if not visible:
 		return
+	_state_generation += 1
 	hide()
 	_in_room = false
 	_was_in_room = false
@@ -652,23 +656,22 @@ func close_for_match() -> void:
 func close() -> void:
 	if not visible:
 		return
-	var had_room := _in_room
-	var had_queue := not _queued.is_empty()
-	var token := CONTEXT.account_token
-	hide()
-	_in_room = false
-	_was_in_room = false
-	_queued = ""
-	_state = {}
-	if not token.is_empty() and (had_room or had_queue):
-		var path := "/lobby/rooms/leave" if had_room else "/lobby/queue/leave"
-		var headers := PackedStringArray(["Content-Type: application/json", "Authorization: Bearer " + token])
-		_leave_http.request(ACCOUNT.api_base() + path, headers, HTTPClient.METHOD_POST, "{}")
-	var parent_control := get_parent() as Control
-	if parent_control != null:
-		parent_control.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
-	get_viewport().gui_release_focus()
-	closed.emit()
+	if _in_room:
+		# Leaving a started room forfeits the match. Wait for a pending start to resolve.
+		if not bool(_current_room.get("started", false)) and _starting_room_code.is_empty():
+			_send_background_leave(_chat_room_code)
+	elif not _queued.is_empty():
+		_send_background_leave(_chat_room_code, true)
+	close_for_match()
+
+
+func _send_background_leave(code: String, queue := false) -> void:
+	if CONTEXT.account_token.is_empty() or (not queue and code.is_empty()):
+		return
+	var path := "/lobby/queue/leave" if queue else "/lobby/rooms/leave"
+	_leave_http.cancel_request()
+	_leave_http.request(ACCOUNT.api_base() + path, _auth_headers(true), HTTPClient.METHOD_POST,
+			JSON.stringify({"code": code}))
 
 
 func _enter_main() -> void:
@@ -680,6 +683,8 @@ func _enter_main() -> void:
 	_was_in_room = false
 	_queued = ""
 	_chat_channel = "world"
+	_chat_room_code = ""
+	_disarm_dissolve()
 	_chat_cache = {"world": [], "room": []}
 	_chat_sig = {"world": "", "room": ""}
 	_rooms_sig = ""
@@ -724,10 +729,6 @@ func on_account_changed() -> void:
 	if ACCOUNT.is_logged_in():
 		if _page == "login":
 			_enter_main()
-	elif _page == "main":
-		_state = {}
-		# 账号切换/退出后重新拉取状态；若 token 失效会在响应里转登录页。
-		_poll_once()
 	else:
 		_show_login_page("请先登录游戏账号")
 
@@ -748,9 +749,12 @@ func _place() -> void:
 	if _card == null:
 		return
 	var vp := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1920., 1080.)
-	var w := minf(CARD_W, maxf(360., vp.x - 24.))
+	var w := minf(CARD_W, maxf(320., vp.x - 24.))
+	_card.custom_minimum_size = Vector2(w, 0.)
 	var fit := _card.get_combined_minimum_size()
-	_card.size = Vector2(w, maxf(fit.y, _card.size.y))
+	var final_w := minf(maxf(w, fit.x), maxf(320., vp.x - 16.))
+	_card.custom_minimum_size = Vector2(final_w, 0.)
+	_card.size = Vector2(final_w, maxf(fit.y, _card.size.y))
 	_card.position = ((vp - _card.size) * 0.5).round()
 
 
@@ -761,7 +765,8 @@ func _relayout() -> void:
 	await get_tree().process_frame
 	if not is_instance_valid(_card) or not visible:
 		return
-	var w := minf(CARD_W, maxf(360., get_viewport().get_visible_rect().size.x - 24.))
+	var w := minf(CARD_W, maxf(320., get_viewport().get_visible_rect().size.x - 24.))
+	_card.custom_minimum_size = Vector2(w, 0.)
 	_card.size = Vector2(w, _card.get_combined_minimum_size().y)
 	_place()
 
@@ -772,7 +777,19 @@ func _is_main_active() -> bool:
 
 # ───────────────────────── 轮询 ─────────────────────────
 
+func _disarm_dissolve() -> void:
+	_dissolve_armed_until = 0
+	if is_instance_valid(_dissolve_btn):
+		_dissolve_btn.text = "解散房间"
+	if is_instance_valid(_msg_label) and _msg_label.text.begins_with("再点一次"):
+		_msg_label.text = ""
+
+
 func _process(delta: float) -> void:
+	if visible and _page == "main" and not ACCOUNT.is_logged_in():
+		_show_login_page("请先登录游戏账号")
+	if _dissolve_armed_until > 0 and Time.get_ticks_msec() >= _dissolve_armed_until:
+		_disarm_dissolve()
 	if not _is_main_active():
 		return
 	_poll_accum += delta
@@ -808,6 +825,7 @@ func _request_state() -> void:
 	if _state_busy or not _is_main_active():
 		return
 	_state_busy = true
+	var generation := _state_generation
 	var token := CONTEXT.account_token
 	var err := _state_http.request(ACCOUNT.api_base() + "/lobby/state", _auth_headers(), HTTPClient.METHOD_GET)
 	if err != OK:
@@ -816,7 +834,7 @@ func _request_state() -> void:
 		return
 	var res: Array = await _state_http.request_completed
 	_state_busy = false
-	if token != CONTEXT.account_token:
+	if not is_inside_tree() or generation != _state_generation or token != CONTEXT.account_token:
 		return
 	var result := int(res[0])
 	var code := int(res[1])
@@ -862,6 +880,17 @@ func _apply_state(data: Dictionary) -> void:
 	_me_label.text = "%s  ·  %s" % [str(me.get("display_id", "")), str(rank.get("label", ""))]
 	var code := str(me.get("room_code", ""))
 	var in_room := not code.is_empty()
+	if code != _chat_room_code:
+		_disarm_dissolve()
+		_match_launch_emitted = false
+		_current_room = {}
+		_chat_room_code = code
+		_chat_cache.room = []
+		_chat_sig.room = ""
+		if _chat_channel == "room":
+			_render_chat()
+			if in_room:
+				_pull_chat.call_deferred()
 	var qval: Variant = me.get("queued", null)
 	_queued = str(qval) if qval != null and str(qval) != "null" else ""
 	_in_room = in_room
@@ -892,9 +921,15 @@ func _apply_state(data: Dictionary) -> void:
 	# 列表/提示文案变化会改变左侧最小高度：重新贴合面板高度，避免内容被卡片底部裁切。
 	if visible:
 		_relayout.call_deferred()
-	if in_room and bool(_current_room.get("started", false)) and not _match_launch_emitted:
-		_match_launch_emitted = true
-		match_started.emit(_current_room.duplicate(true))
+	if in_room:
+		_launch_started_room(_current_room)
+
+
+func _launch_started_room(room: Dictionary) -> void:
+	if _match_launch_emitted or not bool(room.get("started", false)):
+		return
+	_match_launch_emitted = true
+	match_started.emit(room.duplicate(true))
 
 
 func _render_lobby(data: Dictionary, _me: Dictionary) -> void:
@@ -1016,6 +1051,10 @@ func _update_top(top: Array) -> void:
 	_top_label.text = "段位榜前 3：" + "    ".join(parts)
 
 
+func _filled_seats(room: Dictionary) -> int:
+	return int(room.get("filled_seats", int(room.get("member_count", 0)) + int(room.get("ai_seats", 0))))
+
+
 func _render_room(data: Dictionary, me: Dictionary) -> void:
 	var code := str(me.get("room_code", ""))
 	var rooms: Array = data.get("rooms", []) as Array if typeof(data.get("rooms", [])) == TYPE_ARRAY else []
@@ -1033,7 +1072,7 @@ func _render_room(data: Dictionary, me: Dictionary) -> void:
 	var cnt := int(r.get("member_count", 0))
 	var mx := int(r.get("max_players", 6))
 	var ai_seats := int(r.get("ai_seats", 0))
-	var filled := int(r.get("filled_seats", cnt + ai_seats))
+	var filled := _filled_seats(r)
 	_room_title.text = str(r.get("name", "房间"))
 	var mode_text := "休闲房" if mode == "casual" else "排位房"
 	var fill_text := ("机器人补位（空位记 AI）" if ai else "仅真人（无 AI）") if mode == "casual" else "排位 · 仅真人"
@@ -1068,17 +1107,16 @@ func _render_room(data: Dictionary, me: Dictionary) -> void:
 			row.add_child(_make_label("在线" if online else "离线", 12, C_OK if online else C_ERR))
 			_room_members_box.add_child(pc)
 	var is_host := bool(me.get("is_host", false))
-	# 房主可解散房间（包括已开局房间）；需要点两次确认，避免误触把整桌人踢掉。
-	_dissolve_btn.visible = is_host
+	var started_humans := (r.get("match_slots", {}) as Dictionary).size() if r.get("match_slots") is Dictionary else members.size()
+	# 房主可解散未开局房间或单人休闲已开局房间；多人已开局房间服务端禁止解散。
+	_dissolve_btn.visible = is_host and not (started_room and (mode == "ranked" or started_humans > 1))
 	_dissolve_btn.disabled = _act_busy
 	_dissolve_btn.text = "确认解散" if int(Time.get_ticks_msec()) < _dissolve_armed_until else "解散房间"
 	# 房主可在房间内随时切换机器人补位（排位房禁止）
 	_room_ai_btn.visible = is_host and mode == "casual" and not started_room
-	_room_ai_btn.disabled = _act_busy
 	_room_ai_btn.text = "机器人补位：开" if ai else "机器人补位：关"
 	_start_btn.visible = is_host
 	var eligible := filled >= mx
-	_start_btn.disabled = started_room or _act_busy or not eligible
 	_start_btn.text = "对局进行中…" if started_room else ("开始对局" if eligible else "还差 %d 席" % (mx - filled))
 	if started_room:
 		_room_note.text = "对局已开始，正在进入战场…"
@@ -1164,10 +1202,14 @@ func _fmt_chat_time(iso: String) -> String:
 
 func _set_act_busy(b: bool) -> void:
 	_act_busy = b
+	if is_instance_valid(_dissolve_btn):
+		_dissolve_btn.disabled = b
 	if _create_btn != null:
 		_create_btn.disabled = b
 	if _join_btn != null:
 		_join_btn.disabled = b
+	if _clip_join_btn != null:
+		_clip_join_btn.disabled = b
 	if _leave_room_btn != null:
 		_leave_room_btn.disabled = b
 	if _quick_casual_btn != null:
@@ -1178,8 +1220,12 @@ func _set_act_busy(b: bool) -> void:
 		_cancel_queue_btn.disabled = b or _queued.is_empty()
 	if _ai_toggle_btn != null:
 		_ai_toggle_btn.disabled = b or _room_mode == "ranked"
-	if _start_btn != null and b:
-		_start_btn.disabled = true
+	var started := bool(_current_room.get("started", false))
+	if _room_ai_btn != null:
+		_room_ai_btn.disabled = b or started
+	if _start_btn != null:
+		var full := _filled_seats(_current_room) >= int(_current_room.get("max_players", 6))
+		_start_btn.disabled = b or not _in_room or started or not full
 
 
 func _set_msg(text: String, kind := "info") -> void:
@@ -1213,6 +1259,7 @@ func _on_ai_toggle() -> void:
 
 
 func _on_create_room() -> void:
+	_leave_http.cancel_request()
 	var mode := _room_mode
 	var ai := _ai_fill if mode == "casual" else false
 	var nm := _room_name_edit.text.strip_edges()
@@ -1229,17 +1276,21 @@ func _on_join_by_code() -> void:
 
 ## 从任意文本（纯房间码 / 邀请链接 / 聊天消息）里提取 8 位房间码；找不到返回空串。
 static func extract_room_code(raw: String) -> String:
-	var alphabet := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-	var run := ""
-	for i in raw.length():
-		var ch := raw[i].to_upper()
-		if alphabet.contains(ch):
-			run += ch
-			if run.length() >= 8:
-				return run.substr(0, 8)
-		else:
-			run = ""
-	return ""
+	var trimmed := raw.strip_edges().to_upper()
+	var pattern := RegEx.new()
+	pattern.compile("(?<![A-Z0-9_])[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}(?![A-Z0-9_])")
+	var all_hits := pattern.search_all(trimmed)
+	if all_hits.is_empty():
+		return ""
+	var digit_re := RegEx.new()
+	digit_re.compile("[2-9]")
+	for hit in all_hits:
+		var cand := hit.get_string()
+		if digit_re.search(cand) != null:
+			return cand
+	if all_hits.size() == 1 and trimmed.length() == 8:
+		return all_hits[0].get_string()
+	return all_hits[all_hits.size() - 1].get_string()
 
 
 ## 从剪贴板自动识别 8 位房间码/邀请链接并进房（房主点「复制邀请码」后发给朋友即可）。
@@ -1260,11 +1311,15 @@ func _on_room_ai_toggle() -> void:
 
 
 func _on_join_room(code: String) -> void:
+	_leave_http.cancel_request()
 	_act("/lobby/rooms/join", {"code": code}, _on_room_state_result, "")
 
 
 func _on_leave_room() -> void:
-	_act("/lobby/rooms/leave", {}, _on_room_state_result, "")
+	if _chat_room_code.is_empty() or _act_busy:
+		return
+	_leave_http.cancel_request()
+	_act("/lobby/rooms/leave", {"code": _chat_room_code}, _on_room_state_result, "")
 
 
 func _on_dissolve_room() -> void:
@@ -1276,8 +1331,8 @@ func _on_dissolve_room() -> void:
 		_dissolve_btn.text = "确认解散"
 		_set_msg("再点一次「确认解散」：房间和对局会立即解散，成员都会离开房间", "warn")
 		return
-	_dissolve_armed_until = 0
-	_act("/lobby/rooms/dissolve", {}, _on_room_state_result, "房间已解散")
+	_disarm_dissolve()
+	_act("/lobby/rooms/dissolve", {"code": _chat_room_code}, _on_room_state_result, "房间已解散")
 
 
 func _on_start_match() -> void:
@@ -1285,15 +1340,18 @@ func _on_start_match() -> void:
 
 
 func _on_queue_join(mode: String) -> void:
+	_leave_http.cancel_request()
 	_act("/lobby/queue/join", {"mode": mode}, _on_queue_state_result, "")
 
 
 func _on_queue_leave() -> void:
-	_act("/lobby/queue/leave", {}, _on_room_state_result, "")
+	_leave_http.cancel_request()
+	_act("/lobby/queue/leave", {"code": _chat_room_code}, _on_room_state_result, "")
 
 
 func _on_room_state_result(data: Dictionary, _unused := "") -> void:
 	var st: Variant = data.get("state", null)
+	var was_in_room := _in_room
 	var joined := false
 	if typeof(st) == TYPE_DICTIONARY:
 		var sd: Dictionary = st as Dictionary
@@ -1311,8 +1369,8 @@ func _on_room_state_result(data: Dictionary, _unused := "") -> void:
 		_chat_channel = "world"
 		_set_chat_channel("room")
 		_pull_chat()
-	elif data.has("ok"):
-		_set_msg("已离开房间" if str(data.get("ok", "")) != "queue" else "已取消匹配", "info")
+	elif data.has("ok") and not _in_room:
+		_set_msg("已离开房间" if was_in_room else "已取消匹配", "info")
 		_refresh_chat_tabs()
 		_pull_chat()
 		# 离开房间或取消匹配时，若当前仍在房间列表视图则刷新一次状态；排队中状态由服务端下一次 state 更新。
@@ -1346,14 +1404,38 @@ func _on_copy_code() -> void:
 	_set_msg("邀请码 %s 已复制：发给朋友，对方点「从剪贴板自动加入」即可进房，无需手输" % code, "info")
 
 
+func _finish_closed_action(path: String, status: int, data: Dictionary, starting: String) -> void:
+	if _match_launch_emitted:
+		return
+	if status < 200 or status >= 300:
+		# Only a definite rejection makes it safe to leave after closing during start.
+		if not starting.is_empty() and status >= 400 and status < 500:
+			_send_background_leave(starting)
+		return
+	var room: Dictionary = data.room if data.get("room") is Dictionary else {}
+	if path == "/lobby/rooms/start":
+		_launch_started_room(room)
+	elif path in ["/lobby/rooms/create", "/lobby/rooms/join"] and not bool(room.get("started", false)):
+		var code := str(room.get("code", data.get("state", {}).get("me", {}).get("room_code", "")))
+		_send_background_leave(code)
+	elif path == "/lobby/queue/join":
+		var st_me: Dictionary = data.get("state", {}).get("me", {}) if data.get("state") is Dictionary else {}
+		var code := str(st_me.get("room_code", ""))
+		if not code.is_empty():
+			if not bool(room.get("started", false)):
+				_send_background_leave(code, false)
+		else:
+			_send_background_leave("", true)
+
+
 func _act(path: String, body: Variant, on_ok: Callable, ok_msg := "") -> void:
 	if _act_busy:
 		return
 	if not ACCOUNT.is_logged_in():
 		_on_unauthorized()
 		return
-	_act_busy = true
 	_set_act_busy(true)
+	var generation := _state_generation
 	var token := CONTEXT.account_token
 	var payload := JSON.stringify(body) if body != null else ""
 	var err := _act_http.request(ACCOUNT.api_base() + path, _auth_headers(true), HTTPClient.METHOD_POST, payload)
@@ -1361,19 +1443,34 @@ func _act(path: String, body: Variant, on_ok: Callable, ok_msg := "") -> void:
 		_set_act_busy(false)
 		_set_msg("无法发起请求，请稍后重试", "error")
 		return
+	if path == "/lobby/rooms/start":
+		_starting_room_code = _chat_room_code
 	var res: Array = await _act_http.request_completed
+	if not is_inside_tree():
+		return
+	var starting := _starting_room_code
+	_starting_room_code = ""
 	_set_act_busy(false)
 	if token != CONTEXT.account_token:
 		return
+	var stale := generation != _state_generation or not _is_main_active()
 	var result := int(res[0])
 	var code := int(res[1])
 	var raw := (res[3] as PackedByteArray).get_string_from_utf8()
 	if result != HTTPRequest.RESULT_SUCCESS:
-		_set_msg(_net_error(result), "error")
+		if not stale:
+			_set_msg(_net_error(result), "error")
 		return
 	var parsed: Variant = JSON.parse_string(raw)
 	var data: Dictionary = parsed as Dictionary if typeof(parsed) == TYPE_DICTIONARY else {}
+	if stale:
+		if not _is_main_active():
+			_finish_closed_action(path, code, data, starting)
+		elif code >= 200 and code < 300:
+			_request_state()
+		return
 	if code >= 200 and code < 300:
+		_state_generation += 1
 		if on_ok.is_valid():
 			on_ok.call(data)
 		if not ok_msg.is_empty():
@@ -1403,7 +1500,10 @@ func _set_chat_channel(ch: String) -> void:
 
 
 func _pull_chat() -> void:
-	if _chat_busy or not _is_main_active():
+	if _chat_busy:
+		_chat_refresh_pending = true
+		return
+	if not _is_main_active():
 		return
 	var ch := _chat_channel
 	if ch == "room" and not _in_room:
@@ -1411,6 +1511,7 @@ func _pull_chat() -> void:
 		_chat_channel = "world"
 		_refresh_chat_tabs()
 	_chat_busy = true
+	var room_code := _chat_room_code
 	var token := CONTEXT.account_token
 	var url := ACCOUNT.api_base() + "/chat?channel=" + ch + "&limit=50"
 	var err := _chat_http.request(url, _auth_headers(), HTTPClient.METHOD_GET)
@@ -1419,7 +1520,12 @@ func _pull_chat() -> void:
 		return
 	var res: Array = await _chat_http.request_completed
 	_chat_busy = false
-	if token != CONTEXT.account_token:
+	if not is_inside_tree() or token != CONTEXT.account_token:
+		return
+	if _chat_refresh_pending:
+		_chat_refresh_pending = false
+		_pull_chat.call_deferred()
+	if ch == "room" and room_code != _chat_room_code:
 		return
 	var result := int(res[0])
 	var code := int(res[1])
@@ -1448,10 +1554,6 @@ func _pull_chat() -> void:
 		_chat_sig[ch] = sig
 		if ch == _chat_channel:
 			_render_chat()
-	_chat_refresh_pending = false
-	if _chat_refresh_pending:
-		_chat_refresh_pending = false
-		_pull_chat()
 
 
 func _render_chat() -> void:

@@ -14,8 +14,8 @@ uniform vec4 glow_color = vec4(0.0);
 uniform float direct_intensity = 1.0;
 
 vec2 dir_to_eq(vec3 d) {
-	vec3 n = normalize(d);
-	return vec2(atan(n.x, n.z) * 0.15915494 + 0.5, 0.5 - asin(clamp(n.y, -1.0, 1.0)) * 0.31830989);
+	vec3 n = d / max(length(d), 1e-6);
+	return vec2(atan(n.x, abs(n.x) + abs(n.z) < 1e-6 ? 1e-6 : n.z) * 0.15915494 + 0.5, 0.5 - asin(clamp(n.y, -1.0, 1.0)) * 0.31830989);
 }
 
 void fragment() {
@@ -26,7 +26,7 @@ void fragment() {
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(gn, 0.0)).xyz);
 	vec3 wv = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	float nov = clamp(abs(dot(wn, wv)), 0.0, 1.0);
-	float fres = 0.08 + 0.92 * pow(1.0 - nov, 4.0);
+	float fres = 0.08 + 0.92 * pow(max(1.0 - nov, 0.0), 4.0);
 	vec3 em = glow_color.rgb * texture(glow_tex, uv0).rgb;
 	if (has_refl) {
 		em += textureLod(glass_refl_tex, dir_to_eq(reflect(-wv, wn)), 0.5).rgb * fres * 0.8;
@@ -37,7 +37,8 @@ void fragment() {
 }
 
 void light() {
-	vec3 H = normalize(VIEW + LIGHT);
-	float s = pow(clamp(dot(NORMAL, H), 0.0, 1.0), 220.0) * clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	vec3 H = VIEW + LIGHT;
+	H /= max(length(H), 1e-6);
+	float s = pow(clamp(dot(NORMAL, H), 1e-6, 1.0), 220.0) * clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
 	SPECULAR_LIGHT += vec3(s) * LIGHT_COLOR * ATTENUATION * direct_intensity;
 }

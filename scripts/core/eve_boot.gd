@@ -107,14 +107,25 @@ func _apply_web_font() -> void:
 func _ready() -> void:
 	if OS.has_feature("web"):
 		_apply_web_font()
+	elif DisplayServer.get_name() != "headless":
+		# 动态加载挂包后的上报脚本。随 EveBoot 存活，切换场景不丢退出通知。
+		var report := load("res://scripts/core/eve_report.gd") as Script
+		if report != null and report.can_instantiate():
+			var reporter: Node = report.new()
+			reporter.name = "EveReportRuntime"
+			add_child(reporter)
+			reporter.start()
 	if not OS.has_feature("mobile"):
 		return
 	# 性能档要在第一帧之前定下来，否则玩家先看到的就是掉帧的开头。
 	_apply_mobile_perf()
 	_check_last_session()
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	await get_tree().process_frame
-	DI.write_report(get_tree())
+	if is_inside_tree():
+		DI.write_report(get_tree())
 
 
 ## 移动端性能档：封顶帧率 + 关掉两项最贵的全屏开销。
@@ -159,13 +170,16 @@ func _write_mark() -> void:
 	var f := FileAccess.open(RUN_MARK, FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_line(str(Time.get_unix_time_from_system()))
+	f.store_line(str(int(Time.get_unix_time_from_system())))
 	f.close()
 
 
-func _clear_mark() -> void:
-	if FileAccess.file_exists(RUN_MARK):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(RUN_MARK))
+func mark_clean_exit() -> void:
+	var report := load("res://scripts/core/eve_report.gd") as Script
+	if report != null and report.has_method("mark_clean_exit"):
+		report.mark_clean_exit()
+	elif OS.has_feature("mobile") and FileAccess.file_exists(RUN_MARK):
+		DirAccess.remove_absolute(RUN_MARK)
 
 
 ## 把快照尾部 N 行打到 logcat。
@@ -200,11 +214,7 @@ func _snapshot_log() -> void:
 
 
 func _notification(what: int) -> void:
-	if not OS.has_feature("mobile"):
-		return
-	match what:
-		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
-			_snapshot_log()
-		NOTIFICATION_WM_CLOSE_REQUEST:
-			# 走完退出流程 = 正常退出，下次启动不该报"异常"。
-			_clear_mark()
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		mark_clean_exit()
+	elif OS.has_feature("mobile") and what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		_snapshot_log()

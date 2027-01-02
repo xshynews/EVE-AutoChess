@@ -54,8 +54,8 @@ func place(id: StringName, p: Vector3, size: float, direction: Vector3) -> void:
 	h.origin = p
 	h.offset = h.model.position-p
 	h.pose(p)
-	if live:
-		h.parts.assign(hull_meshes(h.model))
+	h.parts.assign(hull_meshes(h.model).filter(Binding.valid_part))
+	if live or h.parts.is_empty():
 		h.bounds = AABB(-extent,extent*2.)
 		if not h.parts.is_empty():
 			var tr := part_transform(h.parts[0])
@@ -63,9 +63,6 @@ func place(id: StringName, p: Vector3, size: float, direction: Vector3) -> void:
 			h.bounds.position -= h.bounds.get_center()
 		hulls.append(h)
 		return
-	if h.model is MeshInstance3D:
-		h.parts.append(h.model)
-	h.parts.append_array(h.model.find_children("*","MeshInstance3D",true,false))
 	h.bounds = h.parts[0].global_transform*h.parts[0].get_aabb()
 	for part in h.parts:
 		h.bounds = h.bounds.merge(part.global_transform*part.get_aabb())
@@ -88,13 +85,17 @@ func hulls_clear() -> bool:
 
 func overlay(h: Hull, p: Vector3, color: Color, power: float, sweep: float, ghost := true,
 		scale_factor := 1., victim := -1) -> void:
-	if live:
-		h.parts.assign(combat.parts(h.model,victim))
-		if h.parts.is_empty() or not is_instance_valid(h.parts[0]): return
 	if power < .002 or scale_factor < .01:
 		return
-	while h.used < h.copies.size() and h.copies[h.used].get_child_count() != h.parts.size():
-		h.copies[h.used].queue_free()
+	var candidates: Array = combat.parts(h.model,victim) if live else h.parts
+	h.parts.assign(candidates.filter(Binding.valid_part))
+	if h.parts.is_empty(): return
+	while h.used < h.copies.size():
+		var existing := h.copies[h.used]
+		if is_instance_valid(existing):
+			if existing.is_inside_tree() and existing.get_child_count() == h.parts.size():
+				break
+			existing.queue_free()
 		h.copies.remove_at(h.used)
 	if h.used == h.copies.size():
 		var copy := Node3D.new()
@@ -148,7 +149,7 @@ func end_shot(allies: int) -> void:
 	for i in hulls.size():
 		var h := hulls[i]
 		for j in range(h.used,h.copies.size()):
-			h.copies[j].visible = false
+			if is_instance_valid(h.copies[j]): h.copies[j].visible = false
 		if not live and h.model.visible:
 			var tint := SKY if i <= allies else Color(.94,.32,.2)
 			sigil(ground(h.center),h.bounds.get_longest_axis_size()*.51,tint,.13,5)
