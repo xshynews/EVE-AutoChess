@@ -1,5 +1,8 @@
 extends "res://scripts/starchess/sc_surface.gd"
 
+const EMPHASIS := preload("res://scripts/starchess/sc_text_emphasis.gd")
+const EFFECT_INK := Color("ffe3a2")
+
 ## Passive view on Surface's 1920 × 1080 canvas. Indices refer to the snapshot,
 ## even on subsequent pages. The match owns all inventory and spending decisions.
 signal support_picked(offer_index: int)
@@ -1136,13 +1139,20 @@ func _advance(delta: float) -> void:
 # Preserve the original spaces and the separately coloured numeric run.
 const _AMOUNT := r"[+\-]?\d+(?:[.×*~/\-]\d+)*"
 const _TARGET := r"的?(?:对[甲盾]伤害|伤害加成|伤害减免|攻击速度|攻速|要害率|最大生命值?|生命值?上限|生命值|舰船|支援牌|核心牌?|技能|[\p{Han}]{2,4}?(?=[和及与且时后，。；：、]|$)|[\p{Han}]{2,4})"
-static var _tokens: RegEx = RegEx.create_from_string(
-		_AMOUNT + r"(?:\h*[点%级格秒次艘张](?:\h*" + _TARGET + r")?|\h*(?:能量|[阶层个件]))?|【[^】]+】|"
-		+ "对甲伤害|对盾伤害|生命值|生命恢复|恢复|无敌|不可选中|每次普攻|你每有|这些|上阵|"
-		+ "舰船|普攻|攻速|获得|能量|等级|上限|伤害|装甲|护盾|攻击|装备|提升|所有|每次|当你|场上|"
-		+ "对甲|对盾|每有|穿戴者|基础|临时|回合|额外|周围|近战|远程|至少|[A-Za-z]+|.")
+static var _tokens: RegEx
 static var _number: RegEx = RegEx.create_from_string("^" + _AMOUNT + r"(?:\h*%)?")
 static var _counter_amount := RegEx.create_from_string("×?" + _AMOUNT + "%?")
+
+
+static func _token_regex() -> RegEx:
+	if _tokens == null:
+		_tokens = RegEx.create_from_string(
+				_AMOUNT + r"(?:\h*[点%级格秒次艘张](?:\h*" + _TARGET + r")?|\h*(?:能量|[阶层个件]))?|【[^】]+】|"
+				+ "对甲伤害|对盾伤害|生命值|生命恢复|恢复|无敌|不可选中|每次普攻|你每有|这些|上阵|"
+				+ "舰船|普攻|攻速|获得|能量|等级|上限|伤害|装甲|护盾|攻击|装备|提升|所有|每次|当你|场上|"
+				+ "对甲|对盾|每有|穿戴者|基础|临时|回合|额外|周围|近战|远程|至少|"
+				+ EMPHASIS.terms_source() + "|[A-Za-z]+|.")
+	return _tokens
 
 
 func _title(x: float, cy: float, width: float, value: String, px: int, ink: Color,
@@ -1157,22 +1167,24 @@ func _title(x: float, cy: float, width: float, value: String, px: int, ink: Colo
 
 
 func _wrap(value: String, width: float, fs: int) -> Array:
-	# Each token stores a numeric run, regular run, and measured total advance.
+	# Each token stores a numeric run, keyword flag, regular run, and total advance.
 	var tokens: Array[Dictionary] = []
 	var total: float = 0.
-	for m: RegExMatch in _tokens.search_all(value):
+	for m: RegExMatch in _token_regex().search_all(value):
 		var s: String = m.get_string()
 		var num: RegExMatch = _number.search(s)
 		var digits: String = num.get_string() if num else ""
 		var text: String = s.substr(digits.length())
+		var keyword: bool = digits.is_empty() and EMPHASIS.is_emphasis(s)
 		var advance: float = _figures.get_string_size(digits,LEFT,-1,fs).x + 4. if num else 0.
-		var span: float = advance + REGULAR.get_string_size(text,LEFT,-1,fs).x
+		var font: Font = _figures if keyword else REGULAR
+		var span: float = advance + font.get_string_size(text,LEFT,-1,fs).x
 		total += span
 		if s in ["。","，","；","：","）","、","！"] and not tokens.is_empty():
 			tokens.back().text += s
 			tokens.back().span += span
 		else:
-			tokens.append({"digits":digits,"text":text,"advance":advance,"span":span})
+			tokens.append({"digits":digits,"text":text,"advance":advance,"span":span,"kw":keyword})
 	var rows: Array = []
 	var row: Dictionary = {"parts":[],"width":0.}
 	for part: Dictionary in tokens:
@@ -1235,9 +1247,13 @@ func _copy(r: Rect2, value: String, px: int, tint: Color, centered: bool = false
 					draw_string_outline(_figures, p + Vector2(2, 1), part.digits, LEFT, -1, fs, 1, ETCH_INK)
 				draw_string(_figures,p+Vector2(2,0),part.digits,LEFT,-1,fs,tint)
 			if not part.text.is_empty():
-				if max_lines == 3:
-					draw_string_outline(REGULAR, p + Vector2(part.advance, 1), part.text, LEFT, -1, fs, 1, ETCH_INK)
-				draw_string(REGULAR,p+Vector2(part.advance,0),part.text,LEFT,-1,fs,INK)
+				var keyword: bool = bool(part.get("kw", false))
+				var font: Font = _figures if keyword else REGULAR
+				var ink: Color = EFFECT_INK if keyword else INK
+				if max_lines == 3 or keyword:
+					draw_string_outline(font, p + Vector2(part.advance, 1), part.text, LEFT, -1, fs,
+							1, ETCH_INK if max_lines == 3 else Color(ETCH_INK, .7))
+				draw_string(font,p+Vector2(part.advance,0),part.text,LEFT,-1,fs,ink)
 			p.x += part.span
 		y += pitch
 

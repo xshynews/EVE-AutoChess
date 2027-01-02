@@ -44,11 +44,12 @@ class Entry:
 	var title: String
 	var tag: String
 	var meta: String
+	var intro: String = ""
 	var tint: Color
 	var group: String
 	var tier: int
-	var sections: Dictionary[String, String] = {}
-	var extra: Dictionary[String, String] = {}
+	# 每条 {label, text, tone}：tone 取 "tint" / "amber" / "muted"，卡片与详情共用同一份信息。
+	var blocks: Array[Dictionary] = []
 	var search_text: String
 
 	func _init(data: Dictionary, category: String, accent: Color) -> void:
@@ -58,12 +59,16 @@ class Entry:
 		tag = category
 		tint = accent
 
+	func add_block(label: String, text: String, tone: String = "tint") -> void:
+		if label.is_empty() and text.is_empty():
+			return
+		blocks.append({"label": label, "text": text, "tone": tone})
+
 	func index_text() -> void:
-		var parts := PackedStringArray([row.id, title, tag, meta, group])
-		for section: Dictionary in [sections, extra]:
-			for key: String in section:
-				parts.append(key)
-				parts.append(str(section[key]))
+		var parts := PackedStringArray([row.id, title, tag, meta, group, intro])
+		for block: Dictionary in blocks:
+			parts.append(str(block.get("label", "")))
+			parts.append(str(block.get("text", "")))
 		search_text = " ".join(parts).to_lower()
 
 
@@ -184,8 +189,9 @@ func _load_entries() -> void:
 				if not _eligible(card):
 					continue
 				var entry := Entry.new(card, card.grade, METALS[card.quality])
-				entry.tag = "%s  /  %s" % [card.grade, card.rank]
-				entry.sections["支援效果"] = card.desc
+				entry.tag = "全局增益  /  %s  ·  %s" % [card.grade, card.rank]
+				entry.add_block("支援效果", card.desc)
+				_add_support_related(entry, card)
 				_entries.append(entry)
 		Tab.SHIPS:
 			for ship: Dictionary in ADAPTER.all_cards():
@@ -215,7 +221,7 @@ static func _empire_tint(row: Dictionary) -> Color:
 static func _commander(c: Dictionary) -> Entry:
 	var entry := Entry.new(c, c.empire_cn, _empire_tint(c))
 	entry.meta = c.bias
-	entry.sections[""] = c.desc
+	entry.intro = c.desc
 	var skill: Dictionary = c.skill
 	var secret: Dictionary = c.secret
 	var exclusive: Dictionary = c.exclusive
@@ -223,21 +229,22 @@ static func _commander(c: Dictionary) -> Entry:
 	var skill_name := str(skill.name)
 	if skill.has("card_name"):
 		skill_name += " / " + str(skill.card_name)
-	entry.sections["%s   ·   %s" % [mode, skill_name]] = skill.desc
-	entry.sections["秘技   ·   %s" % secret.name] = secret.desc
-	entry.sections["秘藏牌   ·   %s" % secret.card_name] = secret.card_desc
-	entry.sections["Lv.%d 科技升级   ·   %s" % [exclusive.level, exclusive.name]] = exclusive.desc
+	entry.add_block("全局增益   ·   %s   ·   %s" % [mode, skill_name], skill.desc)
+	entry.add_block("全局增益   ·   秘技   ·   %s" % secret.name, secret.desc)
+	entry.add_block("秘藏牌   ·   %s" % secret.card_name, secret.card_desc)
+	entry.add_block("全局增益   ·   Lv.%d 科技升级   ·   %s" % [exclusive.level, exclusive.name],
+			exclusive.desc, "amber")
 	_add_branches(entry, secret)
 	_add_branches(entry, exclusive)
 	for card: Dictionary in TACTICS.all():
 		if _owner_id(card) == c.id:
-			entry.extra["专属牌   ·   %s" % card.name] = card.desc
+			entry.add_block("专属牌   ·   %s" % card.name, card.desc)
 	return entry
 
 
 static func _add_branches(entry: Entry, ability: Dictionary) -> void:
 	for branch: Dictionary in ability.get("branches", []):
-		entry.extra[branch.name] = str(branch.desc).replace("\n", "")
+		entry.add_block("技能树   ·   %s" % branch.name, str(branch.desc).replace("\n", ""))
 
 
 static func _owner_id(card: Dictionary) -> String:
@@ -271,10 +278,10 @@ func _load_tactics() -> void:
 			var entry := _tactic(card, c)
 			var secret: Dictionary = c.secret
 			if card.id == secret.card_id:
-				entry.sections["获得条件   ·   %s" % secret.name] = secret.desc
+				entry.add_block("获得条件   ·   %s" % secret.name, secret.desc)
 				_add_branches(entry, secret)
 			else:
-				entry.extra["主动技能   ·   %s" % c.skill.name] = c.skill.desc
+				entry.add_block("主动技能   ·   %s" % c.skill.name, c.skill.desc)
 			_entries.append(entry)
 
 	# 网站效应牌库（effects.html 同步快照）：全部收录进图鉴「效应牌」分类。
@@ -303,8 +310,8 @@ static func _effect(def: Dictionary) -> Entry:
 	var channels: PackedStringArray = []
 	for ch: String in def.get("sources", []):
 		channels.append(ch)
-	entry.meta = "%d 阶  ·  商店价 %d 星币  ·  打出 0 能量\n渠道：%s" % [clampi(int(def.tier), 1, 6), int(def.get("buy_cost", 0)), ("、".join(channels) if not channels.is_empty() else "未标注")]
-	entry.sections["效果"] = str(def.get("text", ""))
+	entry.meta = "%d 阶效应牌  ·  商店价 %d 星币  ·  打出 0 能量\n类型：%s  ·  渠道：%s" % [clampi(int(def.tier), 1, 6), int(def.get("buy_cost", 0)), str(def.get("type", "通用")), ("、".join(channels) if not channels.is_empty() else "未标注")]
+	entry.add_block("效果", str(def.get("text", "")))
 	return entry
 
 
@@ -329,7 +336,7 @@ static func _tactic(card: Dictionary, owner: Dictionary) -> Entry:
 	if card.id == "manual_copy":
 		cost = "初始 " + cost
 	entry.meta = "%s    ·    %s" % [cost, target]
-	entry.sections["效果"] = card.desc
+	entry.add_block("效果", card.desc)
 	return entry
 
 
@@ -340,18 +347,29 @@ static func _ship(ship: Dictionary) -> Entry:
 		# Keep the inherited faction and tier, but show the nest's own ability and portrait.
 		entry.tag = "%s  /  %d 阶" % [entry.group, entry.tier]
 		entry.meta = "指挥官专属"
-		entry.sections[ship.trigger] = ship.effect
+		entry.add_block(str(ship.trigger), str(ship.effect))
 		return entry
 	var design: Dictionary = SkillMeta.design(SHOP.hull_key(ship))
-	entry.tag = "%s  /  %d 阶%s" % [entry.group, entry.tier, design.tier_name]
-	var words := PackedStringArray(design.keywords)
+	entry.tag = "%s  /  %d 阶  ·  %s" % [entry.group, entry.tier, design.tier_name]
+	var kw_names := PackedStringArray()
+	for kw: String in design.keywords:
+		kw_names.append(kw)
 	var resonance := str(design.res_kw)
-	if not resonance.is_empty() and not words.has(resonance):
-		words.append(resonance)
-	words.insert(0, str(ship.role))
-	words.insert(0, str(design.tier_name))
-	entry.meta = " · ".join(words)
-	entry.sections["基础   ·   %s" % design.skill_name] = design.skill_text
+	if not resonance.is_empty() and not kw_names.has(resonance):
+		kw_names.append(resonance)
+	var meta_parts := PackedStringArray([str(ship.role)])
+	if not kw_names.is_empty():
+		meta_parts.append("关键词：" + " / ".join(kw_names))
+	entry.meta = "  ·  ".join(meta_parts)
+	for kw: String in design.kw_effects:
+		entry.add_block("关键词效果   ·   【%s】" % kw, str(design.kw_effects[kw]))
+	if str(design.res_effect) != "":
+		entry.add_block("共鸣效果   ·   【%s】" % resonance, str(design.res_effect))
+	entry.add_block("战斗技能   ·   %s" % design.skill_name, design.skill_text)
+	for level: int in [10, 40, 100]:
+		var prose := str(design.get("skill_lv%d" % level, "")).strip_edges()
+		if not prose.is_empty():
+			entry.add_block("技能进阶   ·   Lv.%d" % level, prose, "amber")
 	var upgrade := str(design.upgrade_text).strip_edges()
 	# These summaries disagree with the T2 triggers used by both the shop and keyword engine.
 	if design.id in ["bantam", "talwar"]:
@@ -364,17 +382,74 @@ static func _ship(ship: Dictionary) -> Entry:
 				var prefix := "【%s】" % kw
 				upgrade += "\n" + prefix + effect.trim_prefix(prefix)
 	var t2_name := str(design.t2_name).strip_edges()
-	var label := "改装" if design.break_type == "REFIT" else "T2   ·   " + t2_name
-	entry.sections[label] = upgrade.strip_edges()
-	for kw: String in design.kw_effects:
-		entry.extra["关键词   ·   " + kw] = design.kw_effects[kw]
-	if design.res_effect != "":
-		entry.extra["共鸣   ·   " + resonance] = design.res_effect
-	for level: int in [10, 40, 100]:
-		var prose := str(design.get("skill_lv%d" % level, "")).strip_edges()
-		if not prose.is_empty():
-			entry.extra["Lv.%d" % level] = prose
+	var label := "改装" if design.break_type == "REFIT" else "T2 科技升级   ·   " + t2_name
+	upgrade = upgrade.strip_edges()
+	if not upgrade.is_empty():
+		entry.add_block(label, upgrade, "amber")
+	var stats := _ship_stats(ship, design)
+	if not stats.is_empty():
+		entry.add_block("基础属性", stats, "muted")
 	return entry
+
+
+static func _ship_stats(ship: Dictionary, design: Dictionary) -> String:
+	var ds: Dictionary = design.get("design_stats", {})
+	if ds.is_empty():
+		return ""
+	var traits := PackedStringArray()
+	for field: String in [str(ship.get("role", "")), str(ship.get("weapon", "")), str(ship.get("defense", ""))]:
+		if not field.is_empty():
+			traits.append(field)
+	var lines := PackedStringArray()
+	if not traits.is_empty():
+		lines.append("  ·  ".join(traits))
+	var atk_shield := float(ship.get("atk", ship.get("dmg_shield", 0.)))
+	var atk_armor := float(ship.get("atk_armor", ship.get("dmg_armor", 0.)))
+	lines.append("对盾 %s  /  对甲 %s    护盾 %d    装甲 %d    结构 %d" % [
+			String.num(atk_shield, 1), String.num(atk_armor, 1),
+			int(ship.get("shield", 0)), int(ship.get("armor", 0)), int(ship.get("hull", 0))])
+	lines.append("电容 %s    攻速 %s    射程 %d    航速 %.2f    要害 %d%%（%d%%）" % [
+			str(ds.get("cap", "-")), String.num(float(ship.get("atk_speed", 0.)), 2),
+			int(ship.get("range", 0)), float(ship.get("speed", 0.)),
+			roundi(float(ship.get("crit_rate", 0.)) * 100.), roundi(float(ship.get("crit_effect", 1.5)) * 100.)])
+	return "\n".join(lines)
+
+
+static func _add_support_related(entry: Entry, card: Dictionary) -> void:
+	var effect: Dictionary = card.get("effect", {})
+	var tokens := PackedStringArray()
+	for holder: Dictionary in [effect, effect.get("reward", {}) if typeof(effect.get("reward", {})) == TYPE_DICTIONARY else {}]:
+		var token := str(holder.get("token", ""))
+		if not token.is_empty() and not tokens.has(token):
+			tokens.append(token)
+	for token: String in tokens:
+		var related := _related_card(token)
+		if related.is_empty():
+			continue
+		var desc := str(related.get("desc", "")).strip_edges()
+		if desc.is_empty():
+			continue
+		entry.add_block("关联牌   ·   %s" % str(related.get("name", token)), desc)
+	var ship_id := str(effect.get("ship", ""))
+	if not ship_id.is_empty():
+		var ship: Dictionary = ADAPTER.find_card(ship_id)
+		if not ship.is_empty():
+			entry.add_block("关联舰船   ·   %s" % str(ship.get("name", ship_id)),
+					"%s  ·  %d 阶  ·  %s" % [ship.get("faction_cn", ""), int(ship.get("tier", 1)), ship.get("role", "")])
+	var equip_id := str(effect.get("equip", ""))
+	if not equip_id.is_empty():
+		var equip: Dictionary = CATALOG.EQUIPMENT.get(equip_id, {})
+		if not equip.is_empty():
+			entry.add_block("关联装备   ·   %s" % str(equip.get("name", equip_id)), str(equip.get("desc", "")))
+
+
+static func _related_card(token_id: String) -> Dictionary:
+	var card: Dictionary = KEYWORDS.make_tactic(token_id)
+	if card.is_empty():
+		card = TACTICS.find(token_id)
+	if card.is_empty() and SUPPORT.CARDS.has(token_id):
+		card = SUPPORT.CARDS[token_id]
+	return card
 
 
 func _build_screen() -> void:
@@ -448,18 +523,17 @@ func _layout() -> void:
 	_frame.scale = Vector2.ONE * factor
 	_frame.size = Vector2(minf(2160.0, size.x / factor * .935), size.y / factor).floor()
 	_frame.position.x = roundf((size.x - _frame.size.x * factor) * .5)
-	var columns := 4
+	var columns := 2
 	match _tab:
-		Tab.SHIPS:
-			columns = clampi(floori(_frame.size.x / 310.0), 4, 6)
-		Tab.TACTICS, Tab.SUPPORTS:
-			columns = clampi(floori(_frame.size.x / 360.0), 3, 5)
+		Tab.SHIPS, Tab.TACTICS, Tab.SUPPORTS:
+			columns = clampi(floori(_frame.size.x / 550.0), 2, 4)
 	if _grid.columns != columns:
 		_grid.columns = columns
 	_fit_short_row()
 	if _detail != null:
 		_detail.scale = _frame.scale
-		_detail.size = Vector2(1100, 600) if _tab == Tab.COMMANDERS else Vector2(960, 380)
+		var wanted := Vector2(1180, 720) if _tab == Tab.COMMANDERS else Vector2(1080, 640)
+		_detail.size = Vector2(minf(wanted.x, size.x / factor - 48.0), minf(wanted.y, size.y / factor - 48.0)).floor()
 		_detail.position = ((size - _detail.size * factor) * .5).round()
 	queue_redraw()
 
@@ -573,23 +647,15 @@ func _tile(entry: Entry) -> void:
 
 	var pad := MarginContainer.new()
 	for side: String in ["left", "right", "top", "bottom"]:
-		pad.add_theme_constant_override("margin_" + side, 12)
+		pad.add_theme_constant_override("margin_" + side, 16)
 	panel.add_child(pad)
-	if _tab == Tab.SHIPS or _tab == Tab.COMMANDERS:
-		var commander := _tab == Tab.COMMANDERS
-		var body := _column(pad, 4)
-		_art(body, entry, Vector2(0, 210 if commander else 148))
-		_tile_line(body, entry.title, 24 if commander else 20, TITLE, true)
-		_tile_line(body, entry.meta, 14 if commander else 13, entry.tint if commander else MUTED)
-	else:
-		var row := _row(pad, 12)
-		_art(row, entry, Vector2(68, 68))
-		var heading := _column(row, 1)
-		heading.size_flags_vertical = SIZE_SHRINK_CENTER
-		_tile_line(heading, entry.tag, 12, entry.tint)
-		_tile_line(heading, entry.title, 19, TITLE, true)
-		if not entry.meta.is_empty():
-			_tile_line(heading, entry.meta, 13, MUTED)
+	match _tab:
+		Tab.COMMANDERS:
+			_commander_tile(pad, entry)
+		Tab.SHIPS:
+			_ship_tile(pad, entry)
+		_:
+			_card_tile(pad, entry)
 
 	# A real button keeps the complete face clickable and keyboard accessible.
 	var hit := Button.new()
@@ -603,6 +669,66 @@ func _tile(entry: Entry) -> void:
 	hit.draw.connect(_draw_trim.bind(hit, entry.tint))
 	panel.add_child(hit)
 	_grid.add_child(panel)
+
+
+func _commander_tile(pad: Control, entry: Entry) -> void:
+	var row := _row(pad, 18)
+	var side := _column(row, 6)
+	side.custom_minimum_size = Vector2(232, 0)
+	_art(side, entry, Vector2(232, 232))
+	_tile_line(side, entry.title, 26, TITLE, true)
+	_tile_line(side, entry.tag, 15, entry.tint)
+	if not entry.meta.is_empty():
+		var bias := _label(side, entry.meta, 15, entry.tint, true)
+		bias.add_theme_constant_override("line_spacing", 2)
+	if not entry.intro.is_empty():
+		var intro := _label(side, entry.intro, 15, BODY, true)
+		intro.add_theme_constant_override("line_spacing", 2)
+	var content := _column(row, 8)
+	content.size_flags_horizontal = SIZE_EXPAND_FILL
+	_tile_blocks(content, entry)
+
+
+func _ship_tile(pad: Control, entry: Entry) -> void:
+	var col := _column(pad, 8)
+	_art(col, entry, Vector2(0, 176))
+	_tile_line(col, entry.title, 24, TITLE, true)
+	_tile_line(col, entry.tag, 14, entry.tint)
+	if not entry.meta.is_empty():
+		var meta := _label(col, entry.meta, 14, MUTED, true)
+		meta.add_theme_constant_override("line_spacing", 2)
+	_tile_blocks(col, entry)
+
+
+func _card_tile(pad: Control, entry: Entry) -> void:
+	var col := _column(pad, 8)
+	var top := _row(col, 14)
+	_art(top, entry, Vector2(104, 104))
+	var heading := _column(top, 2)
+	heading.size_flags_horizontal = SIZE_EXPAND_FILL
+	heading.size_flags_vertical = SIZE_SHRINK_CENTER
+	_tile_line(heading, entry.tag, 13, entry.tint)
+	_tile_line(heading, entry.title, 21, TITLE, true)
+	if not entry.meta.is_empty():
+		var meta := _label(heading, entry.meta, 13, MUTED, true)
+		meta.add_theme_constant_override("line_spacing", 2)
+	_tile_blocks(col, entry)
+
+
+func _tile_blocks(parent: Control, entry: Entry) -> void:
+	var stack := _column(parent, 7)
+	for raw: Dictionary in entry.blocks:
+		var block := _column(stack, 2)
+		var label := str(raw.get("label", ""))
+		var text := str(raw.get("text", ""))
+		var tone := str(raw.get("tone", "tint"))
+		if not label.is_empty():
+			var ink: Color = AMBER if tone == "amber" else (MUTED if tone == "muted" else entry.tint)
+			FONT.heavy_on(_label(block, label, 14, ink))
+		if not text.is_empty():
+			var body := _label(block, text, 14 if tone == "muted" else 15,
+					MUTED if tone == "muted" else BODY, true)
+			body.add_theme_constant_override("line_spacing", 2)
 
 
 static func _tile_line(parent: Control, value: String, px: int, ink: Color, bold: bool = false) -> void:
@@ -624,13 +750,18 @@ static func _draw_trim(hit: Button, ink: Color) -> void:
 
 
 func _sections(parent: VBoxContainer, entry: Entry) -> void:
-	for group: Dictionary in [entry.sections, entry.extra]:
-		for key: String in group:
-			var block := _column(parent, 3)
-			if not key.is_empty():
-				var ink: Color = AMBER if key.contains("科技升级") else entry.tint
-				FONT.heavy_on(_label(block, key, 16, ink, true))
-			_label(block, str(group[key]), 18, BODY, true)
+	if not entry.intro.is_empty():
+		_label(parent, entry.intro, 18, BODY, true)
+	for raw: Dictionary in entry.blocks:
+		var block := _column(parent, 3)
+		var label := str(raw.get("label", ""))
+		var text := str(raw.get("text", ""))
+		var tone := str(raw.get("tone", "tint"))
+		if not label.is_empty():
+			var ink: Color = AMBER if tone == "amber" else (MUTED if tone == "muted" else entry.tint)
+			FONT.heavy_on(_label(block, label, 16, ink, true))
+		if not text.is_empty():
+			_label(block, text, 18, MUTED if tone == "muted" else BODY, true)
 
 
 func _art(parent: Control, entry: Entry, extent: Vector2) -> void:
@@ -679,14 +810,6 @@ func _focus_entry(entry: Entry, hit: Button) -> void:
 		return
 	_return_focus = hit
 	_main.focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED
-	if _tab == Tab.SHIPS and not SYSTEMS.is_motherhive(entry.row):
-		_preview = SKILL_PREVIEW.new()
-		_preview.name = "SkillPreview"
-		_preview.tree_exiting.connect(_restore_grid_focus, CONNECT_ONE_SHOT)
-		# The 3D viewport must track the native screen, independent of _frame.scale.
-		add_child(_preview)
-		_preview.open(str(SHOP.hull_key(entry.row)))
-		return
 
 	_detail = PanelContainer.new()
 	_detail.mouse_filter = MOUSE_FILTER_STOP
@@ -708,6 +831,8 @@ func _focus_entry(entry: Entry, hit: Button) -> void:
 	header.add_child(section_icon)
 	_label(header, entry.tag, 15, entry.tint)
 	header.add_spacer(false)
+	if _tab == Tab.SHIPS and not SYSTEMS.is_motherhive(entry.row):
+		_button(header, "3D 技能演示", _open_preview.bind(entry), &"skill", 0, true)
 	var close := _button(header, "返回   Esc", _back, &"back_menu")
 	FONT.heavy_on(_label(content, entry.title, 28, TITLE, true))
 	if not entry.meta.is_empty():
@@ -719,6 +844,21 @@ func _focus_entry(entry: Entry, hit: Button) -> void:
 	_shade.show()
 	_layout()
 	close.grab_focus()
+
+
+func _open_preview(entry: Entry) -> void:
+	if is_instance_valid(_preview):
+		return
+	if _detail != null:
+		_shade.hide()
+		_clear(_shade)
+		_detail = null
+	_preview = SKILL_PREVIEW.new()
+	_preview.name = "SkillPreview"
+	_preview.tree_exiting.connect(_restore_grid_focus, CONNECT_ONE_SHOT)
+	# The 3D viewport must track the native screen, independent of _frame.scale.
+	add_child(_preview)
+	_preview.open(str(SHOP.hull_key(entry.row)))
 
 
 func _shade_input(event: InputEvent) -> void:
@@ -814,11 +954,15 @@ static func _draw_control(control: Button, glyph: StringName, index: int) -> voi
 			_action_icon(control, p, glyph, ink, 32. if control.size.y >= 50. else 28.)
 
 
-static func _button(parent: Control, caption: String, action: Callable, glyph: StringName, index := 0) -> Button:
+static func _button(parent: Control, caption: String, action: Callable, glyph: StringName, index := 0,
+		show_caption := false) -> Button:
 	var control := Button.new()
 	control.accessibility_name = caption
 	if glyph == &"number":
 		control.text = str(index)
+	elif show_caption:
+		control.text = caption
+		control.custom_minimum_size = Vector2(0, 42)
 	elif glyph == &"faction":
 		var mark := SURFACE.new()
 		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE

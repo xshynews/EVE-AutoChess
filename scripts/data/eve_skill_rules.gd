@@ -104,7 +104,7 @@ const BOOK := {
 	"typhoon": {"pick":"all", "reach":-1, "flat":50, "shield":.65, "first":807, "interval":178, "flight":59},
 	"punisher": {"flat":25, "armor":.15, "each":true},
 	# 固伤：旧版30 × 本作/王者同阶基础生命比(302/240) ≈ 37.75，取整38。
-	"inquisitor": {"pick":"far", "reach":-1, "flat":38, "speed":.6, "duration":5, "first":740, "drones":1, "drone_limit":1, "servant_damage":.4},
+	"inquisitor": {"pick":"far", "reach":-1, "flat":30, "speed":.6, "duration":5, "first":740, "drones":1, "drone_limit":1, "servant_damage":.2},
 	"maelstrom": {"pick":"random", "reach":-1, "flat":100, "shield":.75, "recovery_down":.5, "duration":6, "channel":8000, "interval":750, "first":750, "flight":310},
 	"incursus": {"pick":"near", "reach":2, "flat":100, "armor":1.5, "secondary":[50,1.], "dash":490, "first":960},
 	"tristan": {"duration":20, "absorb":.05},
@@ -196,7 +196,7 @@ const EVOLUTIONS := {
 	"rokh": {10:{"shield":2.},40:{"speed":1.},100:{"fleet_wide":true,"reach":-1,"armor_plate":.1}},
 	"typhoon": {10:{"shield":1.},40:{"speed":.15,"chain":[75,.5],"jumps":3,"decay":.25,"restore":.4,"limit":300,"duration":8},100:{"opening":[100,.5],"permanent":true}},
 	"punisher": {10:{"flat":40,"armor":.3},40:{"rounds":16,"shred":.02,"duration":5},100:{"mark_speed":.5}},
-	"inquisitor": {10:{"drones":2,"drone_limit":2,"servant_damage":.6},40:{"servant_health":1.5},100:{"drone_limit":4}},
+	"inquisitor": {10:{"drones":2,"drone_limit":2,"servant_damage":.5},40:{"servant_armor":2.0},100:{"drone_limit":4}},
 	"maelstrom": {10:{"shield":1.},40:{"explosion":[100,1.25]},100:{"permanent":true,"explode_every":5}},
 	"incursus": {10:{"barrier":[100,1.],"duration":5},40:{"stun_every":3,"stun":1.},100:{"followup":[150,1.5],"heal":[200,1.]}},
 	"tristan": {10:{"absorb":.1},40:{"drones":2},100:{"drones":4}},

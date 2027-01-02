@@ -4,6 +4,7 @@ const SURFACE := preload("res://scripts/starchess/sc_surface.gd")
 const HUD := preload("res://scripts/starchess/sc_instruments.gd")
 const META := preload("res://scripts/starchess/sc_card_meta_view.gd")
 const CARD := preload("res://scripts/starchess/sc_shop_card.gd")
+const EMPHASIS := preload("res://scripts/starchess/sc_text_emphasis.gd")
 const RAIL := preload("res://scripts/starchess/sc_tactical_rail_ui.gd")
 const KEYWORDS := preload("res://scripts/starchess/sc_keyword_engine.gd")
 const LEVEL := preload("res://scripts/ui/eve_level_badge.gd")
@@ -198,9 +199,14 @@ void fragment() {
 	static var _f_num: FontVariation
 	static var _f_para: FontVariation
 	static var _orphan := RegEx.create_from_string(r"^\p{Han}?[\p{P}\s]*$")
-	static var _terms := RegEx.create_from_string(
-			r"([+×-]?\d+(?:[.+/×-]\d+)*%?)(?: *(?:的?(?:" + COMPOUNDS
-			+ r")|格/秒|[秒格层级枚架发次轮点艘名]))?|" + COMPOUNDS)
+	static var _terms: RegEx
+	static func _term_regex() -> RegEx:
+		if _terms == null:
+			var words: String = EMPHASIS.terms_source()
+			_terms = RegEx.create_from_string(
+					r"([+×-]?\d+(?:[.+/×-]\d+)*%?)(?: *(?:的?(?:" + words
+					+ r")|格/秒|[秒格层级枚架发次轮点艘名]))?|" + words)
+		return _terms
 
 	var key: StringName = &""
 	var _hull_key: StringName = &""
@@ -363,12 +369,16 @@ void fragment() {
 	static func _bind_terms(copy: String, figures: Array[Vector2i]) -> String:
 		var text := ""
 		var cursor := 0
-		for term in _terms.search_all(copy):
+		for term in _term_regex().search_all(copy):
 			text += copy.substr(cursor, term.get_start() - cursor)
+			var token := term.get_string()
 			var number := term.get_string(1)
-			if not number.is_empty():
+			if number.is_empty():
+				# Keywords and effect terms are fully emphasized.
+				figures.append(Vector2i(text.length(), text.length() + token.length() * 2 - 1))
+			else:
 				figures.append(Vector2i(text.length(), text.length() + number.length() * 2 - 1))
-			text += JOINER.join(term.get_string().split(""))
+			text += JOINER.join(token.split(""))
 			cursor = term.get_end()
 		return text + copy.substr(cursor)
 
@@ -437,7 +447,7 @@ void fragment() {
 		return total
 
 	static func draw_paragraphs(canvas: CanvasItem, paras: Array[TextParagraph],
-			x: float, y: float, ink: Color, accent := INK_PRIMARY) -> void:
+			x: float, y: float, ink: Color, accent := Color("ffe3a2")) -> void:
 		if paras.is_empty() or ink.a <= 0.01:
 			return
 		var rid := canvas.get_canvas_item()
@@ -450,8 +460,14 @@ void fragment() {
 			if tp.has_meta(&"accents"):
 				var server := TextServerManager.get_primary_interface()
 				for mark: Vector4 in tp.get_meta(&"accents"):
-					server.shaped_text_draw(tp.get_line_rid(int(mark.x)), rid, at + Vector2(0., mark.y),
-							maxf(0., mark.z - .5), mark.w + .5, accent)
+					# Double-strike widens the accents so keywords read as bold,
+					# not just brighter, even inside shaped paragraphs.
+					var clip := maxf(0., mark.z - 1.2)
+					var width := mark.w + 2.4
+					server.shaped_text_draw(tp.get_line_rid(int(mark.x)), rid,
+							at + Vector2(-0.35, mark.y), clip, width, accent)
+					server.shaped_text_draw(tp.get_line_rid(int(mark.x)), rid,
+							at + Vector2(0.35, mark.y), clip, width, accent)
 			cur_y += ceilf(tp.get_size().y) + PARA_GAP
 
 
@@ -897,10 +913,10 @@ void fragment() {
 			return "点燃每秒造成 %s 甲伤" % _pct(changes.burn)
 		if changes.has("heal") and first.contains("回复") and changes.heal is Array:
 			return "修甲  %d+%s 甲伤" % [changes.heal[0], _pct(changes.heal[1])]
-		if changes.has("servant_health"):
-			return "无人机额外生命  %s 自身甲伤" % _pct(changes.servant_health)
+		if changes.has("servant_armor"):
+			return "无人机额外装甲  %s 甲伤" % _pct(changes.servant_armor)
 		if changes.has("servant_damage"):
-			return "无人机攻击  %s 自身甲伤" % _pct(changes.servant_damage)
+			return "无人机攻击  %s 甲伤" % _pct(changes.servant_damage)
 		if changes.has("step"):
 			return "每命中一舰盾伤 +" + _pct(changes.step)
 		if changes.has("extend_ms"):
@@ -1020,12 +1036,12 @@ void fragment() {
 		"raven": "引燃敌舰，造成 {flat}+{shield} 盾伤并等量回盾\n灰烬区每秒灼烧 {burn} 护盾，至自身阵亡\n自身每秒提升 {growth} 盾伤并回盾 {restore}",
 		"rokh": "EMP 导弹轰击密集区，造成 {flat}+{shield} 盾伤\n敌舰回盾降低 {shield_down}，持续 {duration} 秒\n每击回盾 {restore}，{duration} 秒内每秒回复盾伤的 {regen}",
 		"punisher": "向当前方向连续射击 {hits} 次\n每击造成 {flat}+{armor} 甲伤\n技能击杀后，下次施放额外射击 {hits} 次",
-		"inquisitor": "在最远敌舰旁召唤无人机（额外获得全部自身甲伤）\n每击造成 {flat}+其自身 {servant_damage} 甲伤\n满编后攻速 +{speed}，持续 {duration} 秒，不叠加",
+		"inquisitor": "在最远敌舰旁召唤无人机，继承自身100%对甲伤害\n每击造成 {flat}+{servant_damage} 对甲伤害\n满编后攻速 +{speed}，持续 {duration} 秒，不叠加",
 		"maelstrom": "引导 {channel} 秒，每 {interval} 秒随机引爆一艘敌舰\n命中造成 {flat}+{shield} 盾伤\n恢复降低 {recovery_down}，持续 {duration} 秒，不叠加",
 		"incursus": "向最近的敌舰突进 {reach} 格\n对目标造成 {flat}+{armor} 甲伤\n对沿途其他敌舰造成 {secondary} 甲伤",
 		"tristan": "发射一架同级无人机，持续 {duration} 秒\n每架分担自身所受伤害的 {absorb}",
 		"navitas": "强化舰艏，冲向最近的敌舰\n造成 {flat}+{armor} 甲伤\n临时装甲 +{bonus}，持续 {duration} 秒",
-		"algos": "向等级最高的友舰派驻后勤无人机\n每次为友舰修甲 {flat}+{armor} 自身甲伤\n同时对敌舰造成 {flat}+{armor} 甲伤",
+		"algos": "向没有派驻后勤无人机的最高等级友舰派驻无人机\n每次为友舰修甲 {flat}+{armor} 自身甲伤\n同时对敌舰造成 {flat}+{armor} 甲伤",
 		"catalyst": "向周围 {radius} 格发射延迟引信\n{first} 秒后引爆，造成 {flat}+{armor} 甲伤",
 		"omen": "超载护盾 {duration} 秒，减伤 {reduction}\n每秒对 {radius} 格内敌舰造成 {flat}+{armor} 甲伤\n每次参与击杀，临时装甲 +{assist}",
 		"executioner": "射击造成 {flat}+{armor} 甲伤\n点燃目标，每秒造成 {burn} 甲伤，持续 {time}",
@@ -1062,7 +1078,7 @@ void fragment() {
 					values.shred = roundi(base.shred * 100.)
 				"shield", "armor", "crit_down", "shield_down", "recovery_down", "restore", "regen", \
 						"growth", "speed", "overflow", "reduction", "burn", "absorb", "mark", "focus", "boost", \
-						"servant_damage", "servant_health":
+						"servant_damage", "servant_armor":
 					values[stat] = _pct(base[stat])
 		if base.has("stage2"): values.stage2_hit = "%d+%s" % [base.stage2[0], _pct(base.stage2[1])]
 		values.hit = _metrics.get("单次盾伤", "")

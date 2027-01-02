@@ -86,7 +86,7 @@ func setup(field, e: Dictionary, nodes: Dictionary, camera: Camera3D, index: int
 	field.build_live(camera)
 	share_geometry(field)
 	field.select_skill(index)
-	if key in ["typhoon","raven","dominix","augoror","omen","osprey","scorpion","talwar","myrmidon","maller","hurricane","slasher","exequror"]:
+	if key in ["typhoon","raven","dominix","augoror","omen","osprey","scorpion","talwar","myrmidon","maller","hurricane","slasher","exequror","vexor"]:
 		field.enemies.resize(ids.size())
 	_points.clear()
 	_block_min.clear()

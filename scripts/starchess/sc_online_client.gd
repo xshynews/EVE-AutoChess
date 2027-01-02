@@ -19,7 +19,7 @@ const POLL_HIDDEN_INTERVAL := 2.0
 ## 关键上行（战报 / 推进回执 / 抢头彩钱包）在网络抖动时自动重试。
 ## [WHY] 服务端这三个接口都是幂等的；旧版一次失败就出队并永久停在下发等待，
 ##       表现为玩家整局卡死、像掉线。
-const RETRY_KINDS := ["report", "ack", "wallet", "fleet"]
+const RETRY_KINDS := ["report", "ack", "wallet", "fleet", "commander", "ready", "start"]
 const MAX_RETRIES := 2
 const RETRY_DELAY_MS := 800
 const RETRY_DELAY_MAX_MS := 3000
@@ -174,6 +174,33 @@ func _poll_now() -> void:
 		request_failed.emit("state", str(data.get("error", "同步状态失败")))
 
 
+## 开局选指挥官阶段：锁定所选指挥官（可重复选同一位，服务端不校验唯一性）。
+func request_commander(index: int) -> void:
+	for i in range(_actions.size() - 1, -1, -1):
+		if str(_actions[i].get("kind", "")) == "commander":
+			_actions.remove_at(i)
+	_actions.append({"kind": "commander", "path": "/match/commander", "body": {"code": code, "commander": index}})
+	_drain_actions()
+
+
+## 非房主：锁定指挥官后点「准备」。
+func request_match_ready() -> void:
+	for i in range(_actions.size() - 1, -1, -1):
+		if str(_actions[i].get("kind", "")) == "ready":
+			_actions.remove_at(i)
+	_actions.append({"kind": "ready", "path": "/match/ready", "body": {"code": code}})
+	_drain_actions()
+
+
+## 房主：全员（含 AI）准备后点「开始」。
+func request_match_start() -> void:
+	for i in range(_actions.size() - 1, -1, -1):
+		if str(_actions[i].get("kind", "")) == "start":
+			_actions.remove_at(i)
+	_actions.append({"kind": "start", "path": "/match/start", "body": {"code": code}})
+	_drain_actions()
+
+
 func request_fleet(round_no: int, fleet: Dictionary) -> void:
 	# 尚未发出的旧阵容快照直接丢弃，只保留最新一版（防抖，避免刷请求）
 	for i in range(_actions.size() - 1, -1, -1):
@@ -266,6 +293,8 @@ func _still_relevant(act: Dictionary) -> bool:
 	if _phase.is_empty():
 		return true
 	match act.kind:
+		"commander", "ready", "start":
+			return _phase == "COMMANDER"
 		"report", "ack":
 			return act.body.table_id == _table_id
 		"fleet":

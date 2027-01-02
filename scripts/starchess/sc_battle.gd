@@ -366,10 +366,18 @@ var _online_auction_book: EveAuctionSystem
 var _online_wallet_sent_round := 0
 var _online_started_once := false
 var _online_finish_called := false
-var _online_cmdr_btn: Button
 var _online_dissolve_btn: Button
 var _online_cmdr_layer: Control
 var _online_cmdr_panel: PanelContainer
+var _online_cmdr_buttons: Array[Button] = []
+var _online_cmdr_action_btn: Button
+var _online_cmdr_status: Label
+var _online_cmdr_roster_box: VBoxContainer
+var _online_cmdr_picked := -1
+var _online_cmdr_seats: Array = []
+var _online_cmdr_me: Dictionary = {}
+var _online_cmdr_error := ""
+var _online_cmdr_group: ButtonGroup
 var _online_dissolve_armed_until := 0
 
 const ONLINE_CMDR_FONT := preload("res://assets/fonts/XingjianSansSC-Regular.otf")
@@ -406,6 +414,8 @@ func _seat_seed() -> int:
 func _ready() -> void:
 	var settings := EveSettingsStore.load_all()
 	_online_active = bool(CONTEXT.online_mode)
+	# 单人开局全部是 AI：支援牌与效应牌不分段位，全部进入抽取池。
+	_match.unlock_all_cards = not _online_active
 	TUNING.set_online_lock(_online_active)
 	_match.refresh_tuning_cards()
 	if _online_active:
@@ -576,6 +586,10 @@ func _exit_tree() -> void:
 	# freshly queued layers on the persistent music host before mixer shutdown.
 	if is_queued_for_deletion() and is_instance_valid(_score):
 		_score.stop_all()
+	# 离开战斗场景时释放跨场景常驻的舰船贴图/模型/材质缓存，避免连开多局后显存累积。
+	EveSofCatalog.clear_texture_cache()
+	EveShipModel.clear_cache()
+	EveShipMaterial.clear_cache()
 
 
 func _setup_crash_trace() -> void:
@@ -637,6 +651,10 @@ func _write_crash_trace(event: String) -> void:
 	f.store_line("pool=%d" % pooled)
 	f.store_line("nodes=%d" % int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)))
 	f.store_line("resources=%d" % int(Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)))
+	f.store_line("tex_cache=%d" % EveSofCatalog.texture_cache_size())
+	f.store_line("model_cache=%d" % EveShipModel.cache_size())
+	if is_instance_valid(_field) and _field.has_method("shield_cache_count"):
+		f.store_line("shield_patches=%d" % int(_field.shield_cache_count()))
 	f.store_line("static_mem_kb=%d" % int(OS.get_static_memory_usage() / 1024))
 	f.store_line("video_mem_mb=%.1f" % (Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0))
 	f.store_line("texture_mem_mb=%.1f" % (Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0))
@@ -756,7 +774,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _cancel_before_settings() -> bool:
-	if is_instance_valid(_online_cmdr_layer) and _online_cmdr_layer.visible:
+	# 选指挥官阶段 Esc 不关闭选将界面（可由设置菜单盖在上面，关闭设置后恢复显示）。
+	if _online_phase != "COMMANDER" and is_instance_valid(_online_cmdr_layer) and _online_cmdr_layer.visible:
 		_online_cmdr_layer.hide()
 		return true
 	# A tactic dragged back over the hand has neither a field preview nor a sale zone.
@@ -1026,7 +1045,11 @@ func _prep_unavailable() -> bool:
 func can_edit_prep() -> bool:
 	if _prep_unavailable():
 		return false
-	return not _online_active or (_online_started_once and _online_phase == "PREP" and not _online_prep_timeout_sent and time_left > 0.0)
+	if not _online_active:
+		return true
+	return _online_started_once and not _online_prep_timeout_sent and time_left > 0.0 \
+			and int(_seats[0].get("started_round", 0)) >= _round \
+			and (_online_phase == "PREP" or _online_phase == "QUEUE")
 
 
 func _prep_blocked() -> bool:
@@ -1397,7 +1420,7 @@ func _collect_ui_occluders(journal: TELEMETRY = null, omit_inspector := false, o
 				_deck.lock_shop, _deck.fleet, _deck.previous, _deck.next, _deck.hand_button, _deck.sale_zone, _deck.shop_box, _deck.prob_box]:
 			if is_instance_valid(ctl) and ctl.is_visible_in_tree():
 				out.append(ctl.get_global_rect().grow(4.))
-	var panels := [_field.skip, _field._survivors, _online_cmdr_btn, _online_dissolve_btn, _online_cmdr_panel]
+	var panels := [_field.skip, _field._survivors, _online_dissolve_btn, _online_cmdr_panel]
 	if not omit_inspector:
 		panels.append_array([_inspector, _inspector.dossier, _inspector._outgoing])
 	for panel in panels:
@@ -3092,7 +3115,7 @@ func _auction(stage := 1) -> void:
 				likes.append(unit.faction_cn)
 		# 钱包已包含上面预发的下一回合收入，抢头彩结束后直接按该钱包结算余款与分红。
 		var credit := _match._effects(_seats[i], "credit")
-		rows.append({"id": i, "name": "%02d" % (i + 1), "hp":_life[i], "ai": i>0,
+		rows.append({"id": i, "name": seat_display_name(i), "hp":_life[i], "ai": i>0,
 				"level": int(_seats[i].level),
 				"commander": commander_portrait(i), "credit_limit":0 if credit.is_empty() else int(credit[0].limit),
 				"coin":_energy if i==0 else _opponent_energy[i], "likes": likes})
@@ -3255,6 +3278,10 @@ func _online_on_request_failed(kind: String, msg: String) -> void:
 		return
 	if _online_exiting:
 		return
+	if kind in ["commander", "ready", "start"]:
+		_online_cmdr_error = msg
+		_refresh_online_cmdr_ui()
+		return
 	if kind == "auth":
 		ONLINE_CLIENT.ACCOUNT.clear_session()
 		_online_force_return_to_lobby("登录已失效，请重新登录")
@@ -3351,12 +3378,6 @@ func _make_online_bar_button(label_text: String, rect: Rect2, cb: Callable) -> B
 func _setup_online_room_controls() -> void:
 	if not _online_active:
 		return
-	if _online_cmdr_btn == null:
-		_online_cmdr_btn = _make_online_bar_button("重选指挥官", Rect2(1180, 16, 152, 44), _on_online_reselect_pressed)
-		_online_cmdr_btn.name = "OnlineReselectCommander"
-		_online_cmdr_btn.accessibility_name = "重选指挥官"
-		_online_cmdr_btn.tooltip_text = "首回合首次操作前可以重新选择指挥官（倒计时不会暂停）"
-		_canvas.add_child(_online_cmdr_btn)
 	if _online_dissolve_btn == null:
 		_online_dissolve_btn = _make_online_bar_button("解散房间", Rect2(1340, 16, 128, 44), _on_online_dissolve_pressed)
 		_online_dissolve_btn.name = "OnlineDissolveRoom"
@@ -3366,22 +3387,15 @@ func _setup_online_room_controls() -> void:
 	_update_online_room_controls(0.0)
 
 
-func _online_can_reselect_commander() -> bool:
-	return _online_active and not _match_ended and not _online_exiting \
-			and not _r1_commander_locked and not _fleet_panel_open and not _settings.visible and not _picker and not _desk \
-			and not fighting and _sim == null and _round == 1 \
-			and _online_phase == "PREP" and not _online_prep_timeout_sent \
-			and time_left > 0.01
-
-
 func _update_online_room_controls(_delta: float) -> void:
 	if not _online_active:
 		return
-	if _online_cmdr_btn != null and is_instance_valid(_online_cmdr_btn):
-		_online_cmdr_btn.visible = _online_can_reselect_commander()
-		_online_cmdr_btn.disabled = _online_exiting
 	if _online_cmdr_layer != null and is_instance_valid(_online_cmdr_layer):
-		if _online_cmdr_layer.visible and not _online_can_reselect_commander():
+		if _online_phase == "COMMANDER":
+			# 选将阶段界面常驻；仅设置菜单打开或离场时让位，关闭设置后自动恢复。
+			if not _online_cmdr_layer.visible and not _online_exiting and not _settings.visible:
+				_online_cmdr_layer.visible = true
+		elif _online_cmdr_layer.visible:
 			_online_cmdr_layer.visible = false
 	if _online_dissolve_btn != null and is_instance_valid(_online_dissolve_btn):
 		_online_dissolve_btn.visible = _online_role == "host" and CONTEXT.online_room_mode != "ranked" \
@@ -3389,15 +3403,6 @@ func _update_online_room_controls(_delta: float) -> void:
 				and not _match_ended and not _fleet_panel_open and not _desk and not _settings.visible and not _picker
 		_online_dissolve_btn.disabled = _online_exiting
 		_online_dissolve_btn.text = "确认解散" if int(Time.get_ticks_msec()) < _online_dissolve_armed_until else "解散房间"
-
-
-func _on_online_reselect_pressed() -> void:
-	if not _online_can_reselect_commander():
-		return
-	_cancel_online_interaction()
-	_ensure_online_cmdr_panel()
-	if _online_cmdr_layer != null:
-		_online_cmdr_layer.visible = true
 
 
 func _ensure_online_cmdr_panel() -> void:
@@ -3412,16 +3417,15 @@ func _ensure_online_cmdr_panel() -> void:
 	_online_cmdr_layer.visible = false
 	_canvas.add_child(_online_cmdr_layer)
 	var scrim := ColorRect.new()
-	scrim.color = Color(0.01, 0.02, 0.04, 0.58)
+	scrim.color = Color(0.01, 0.02, 0.04, 0.72)
 	scrim.size = SURFACE.BASE
 	scrim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_online_cmdr_layer.add_child(scrim)
-	var center := CenterContainer.new()
-	center.position = Vector2.ZERO
-	center.size = SURFACE.BASE
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_online_cmdr_layer.add_child(center)
+
+	# 中央选将面板
 	_online_cmdr_panel = PanelContainer.new()
+	_online_cmdr_panel.position = Vector2(480, 96)
+	_online_cmdr_panel.size = Vector2(880, 888)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.035, 0.055, 0.085, 0.98)
 	sb.border_color = Color("68b5d6")
@@ -3432,44 +3436,371 @@ func _ensure_online_cmdr_panel() -> void:
 	sb.content_margin_top = 22.0
 	sb.content_margin_bottom = 22.0
 	_online_cmdr_panel.add_theme_stylebox_override("panel", sb)
-	center.add_child(_online_cmdr_panel)
+	_online_cmdr_layer.add_child(_online_cmdr_panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	_online_cmdr_panel.add_child(box)
 	var title := Label.new()
-	title.text = "重新选择指挥官"
+	title.text = "选择指挥官"
 	title.add_theme_font_override("font", ONLINE_CMDR_BOLD)
-	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_font_size_override("font_size", 30)
 	title.add_theme_color_override("font_color", Color("eef5fa"))
 	box.add_child(title)
 	var hint := Label.new()
-	hint.text = "首回合首次操作或倒计时结束后锁定指挥官。选择期间倒计时继续。"
+	hint.text = "每位玩家各自选择，可重复选择同一位指挥官；点「确定」后锁定。"
 	hint.add_theme_font_override("font", ONLINE_CMDR_FONT)
-	hint.add_theme_font_size_override("font_size", 16)
+	hint.add_theme_font_size_override("font_size", 15)
 	hint.add_theme_color_override("font_color", Color("9fb3c4"))
 	box.add_child(hint)
+	_online_cmdr_status = Label.new()
+	_online_cmdr_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_online_cmdr_status.custom_minimum_size = Vector2(0.0, 52.0)
+	_online_cmdr_status.add_theme_font_override("font", ONLINE_CMDR_FONT)
+	_online_cmdr_status.add_theme_font_size_override("font_size", 17)
+	_online_cmdr_status.add_theme_color_override("font_color", Color("e2be78"))
+	box.add_child(_online_cmdr_status)
 	var roster := CMDS_KITS.playable_commanders()
+	_online_cmdr_group = ButtonGroup.new()
+	_online_cmdr_buttons.clear()
 	for i in roster.size():
 		var cmd_row: Dictionary = roster[i]
 		var btn := Button.new()
 		btn.name = "PickCommander%d" % i
 		btn.text = "%s  ·  %s  ·  %s\n%s" % [str(cmd_row.get("name", "")), str(cmd_row.get("empire_cn", "")), str(cmd_row.get("bias", "")), str(cmd_row.get("desc", ""))]
-		btn.custom_minimum_size = Vector2(860.0, 82.0)
+		btn.toggle_mode = true
+		btn.button_group = _online_cmdr_group
+		btn.custom_minimum_size = Vector2(820.0, 88.0)
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.add_theme_font_override("font", ONLINE_CMDR_FONT)
-		btn.add_theme_font_size_override("font_size", 17)
-		btn.pressed.connect(_on_online_pick_commander.bind(i))
+		btn.add_theme_font_size_override("font_size", 16)
+		_apply_online_cmdr_card_style(btn)
+		btn.pressed.connect(_on_online_cmdr_card_pressed.bind(i))
 		box.add_child(btn)
-	var close_btn := Button.new()
-	close_btn.text = "关闭（保留当前指挥官）"
-	close_btn.custom_minimum_size = Vector2(0.0, 40.0)
-	close_btn.focus_mode = Control.FOCUS_NONE
-	close_btn.pressed.connect(func() -> void:
-		if _online_cmdr_layer != null and is_instance_valid(_online_cmdr_layer):
-			_online_cmdr_layer.visible = false)
-	box.add_child(close_btn)
+		_online_cmdr_buttons.append(btn)
+	_online_cmdr_action_btn = Button.new()
+	_online_cmdr_action_btn.name = "OnlineCommanderAction"
+	_online_cmdr_action_btn.custom_minimum_size = Vector2(0.0, 54.0)
+	_online_cmdr_action_btn.focus_mode = Control.FOCUS_NONE
+	_online_cmdr_action_btn.add_theme_font_override("font", ONLINE_CMDR_BOLD)
+	_online_cmdr_action_btn.add_theme_font_size_override("font_size", 20)
+	_online_cmdr_action_btn.pressed.connect(_on_online_cmdr_action_pressed)
+	box.add_child(_online_cmdr_action_btn)
+
+	# 右侧本局指挥官记录表（AI 也列入）
+	var rp := PanelContainer.new()
+	rp.name = "OnlineCommanderRoster"
+	rp.position = Vector2(1388, 96)
+	rp.size = Vector2(500, 888)
+	var rsb := StyleBoxFlat.new()
+	rsb.bg_color = Color(0.03, 0.048, 0.075, 0.96)
+	rsb.border_color = Color("3c5060")
+	rsb.set_border_width_all(1)
+	rsb.set_corner_radius_all(8)
+	rsb.content_margin_left = 18.0
+	rsb.content_margin_right = 18.0
+	rsb.content_margin_top = 18.0
+	rsb.content_margin_bottom = 18.0
+	rp.add_theme_stylebox_override("panel", rsb)
+	_online_cmdr_layer.add_child(rp)
+	var rbox := VBoxContainer.new()
+	rbox.add_theme_constant_override("separation", 10)
+	rp.add_child(rbox)
+	var rtitle := Label.new()
+	rtitle.text = "本局指挥官记录"
+	rtitle.add_theme_font_override("font", ONLINE_CMDR_BOLD)
+	rtitle.add_theme_font_size_override("font_size", 22)
+	rtitle.add_theme_color_override("font_color", Color("eef5fa"))
+	rbox.add_child(rtitle)
+	_online_cmdr_roster_box = VBoxContainer.new()
+	_online_cmdr_roster_box.add_theme_constant_override("separation", 8)
+	_online_cmdr_roster_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rbox.add_child(_online_cmdr_roster_box)
+
+
+func _apply_online_cmdr_card_style(btn: Button) -> void:
+	for state_name in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.05, 0.085, 0.13, 0.95)
+		if state_name == "hover" or state_name == "hover_pressed":
+			sb.bg_color = Color(0.08, 0.14, 0.2, 0.98)
+		elif state_name == "pressed":
+			sb.bg_color = Color(0.12, 0.22, 0.3, 0.98)
+		elif state_name == "disabled":
+			sb.bg_color = Color(0.04, 0.06, 0.09, 0.7)
+		sb.border_color = Color("68b5d6") if state_name in ["pressed", "hover_pressed"] else Color("3c5060")
+		sb.set_border_width_all(2 if state_name in ["pressed", "hover_pressed"] else 1)
+		sb.set_corner_radius_all(6)
+		sb.content_margin_left = 16.0
+		sb.content_margin_right = 16.0
+		btn.add_theme_stylebox_override(state_name, sb)
+
+
+func _online_show_commander_stage(me: Dictionary, seats: Array) -> void:
+	_hide_online_wait()
+	_ensure_online_cmdr_panel()
+	_online_cmdr_seats = seats.duplicate(true)
+	_online_cmdr_me = me.duplicate(true)
+	var me_cmd: Variant = me.get("commander", null)
+	if me_cmd != null:
+		_online_cmdr_picked = int(me_cmd)
+	if _online_cmdr_layer != null:
+		_online_cmdr_layer.visible = true
+	_refresh_online_cmdr_ui()
+
+
+func _online_hide_commander_stage() -> void:
+	_online_cmdr_error = ""
+	if _online_cmdr_layer != null and is_instance_valid(_online_cmdr_layer):
+		_online_cmdr_layer.visible = false
+
+
+func _refresh_online_cmdr_ui() -> void:
+	if _online_cmdr_layer == null or not is_instance_valid(_online_cmdr_layer):
+		return
+	var locked := bool(_online_cmdr_me.get("commander_locked", false))
+	var is_host := bool(_online_cmdr_me.get("is_host", _online_role == "host"))
+	var ready := bool(_online_cmdr_me.get("ready", false))
+	var picked := _online_cmdr_picked
+	if locked and picked < 0:
+		var mc: Variant = _online_cmdr_me.get("commander", null)
+		if mc != null:
+			picked = int(mc)
+	for i in _online_cmdr_buttons.size():
+		var b: Button = _online_cmdr_buttons[i]
+		b.disabled = locked
+		b.button_pressed = (i == picked)
+	var pending := 0
+	for sd in _online_cmdr_seats:
+		if typeof(sd) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = sd
+		if not bool(d.get("alive", false)) or bool(d.get("is_ai", false)) or bool(d.get("is_host", false)):
+			continue
+		if not bool(d.get("ready", false)):
+			pending += 1
+	if _online_cmdr_action_btn != null:
+		_online_cmdr_action_btn.disabled = false
+		if not locked:
+			_online_cmdr_action_btn.text = "确定"
+			_online_cmdr_action_btn.disabled = picked < 0
+		elif is_host:
+			_online_cmdr_action_btn.text = "开始"
+			_online_cmdr_action_btn.disabled = pending > 0
+		elif ready:
+			_online_cmdr_action_btn.text = "已准备"
+			_online_cmdr_action_btn.disabled = true
+		else:
+			_online_cmdr_action_btn.text = "准备"
+	if _online_cmdr_status != null:
+		var msg := ""
+		if not _online_cmdr_error.is_empty():
+			msg = _online_cmdr_error
+		elif not locked:
+			msg = "请选择一位指挥官，点击「确定」锁定。"
+		elif is_host:
+			if pending > 0:
+				msg = "已锁定。等待其他玩家准备（还剩 %d 人）…" % pending
+			else:
+				msg = "所有玩家（含 AI）已准备，可以点击「开始」。"
+		elif ready:
+			msg = "已准备，等待房主开始…"
+		else:
+			msg = "指挥官已锁定，点击「准备」等待房主开始。"
+		_online_cmdr_status.text = msg
+		_online_cmdr_status.add_theme_color_override("font_color", Color("e2be78") if _online_cmdr_error.is_empty() else Color("ff8a80"))
+	_refresh_online_cmdr_roster()
+
+
+func _refresh_online_cmdr_roster() -> void:
+	if _online_cmdr_roster_box == null or not is_instance_valid(_online_cmdr_roster_box):
+		return
+	for ch in _online_cmdr_roster_box.get_children():
+		_online_cmdr_roster_box.remove_child(ch)
+		ch.queue_free()
+	var roster := CMDS_KITS.playable_commanders()
+	for sd in _online_cmdr_seats:
+		if typeof(sd) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = sd
+		if str(d.get("phase", "")) == "OUT":
+			continue
+		var is_me := int(d.get("slot", -1)) == _online_my_slot
+		var row := PanelContainer.new()
+		var rsb := StyleBoxFlat.new()
+		rsb.bg_color = Color(0.07, 0.12, 0.18, 0.95) if is_me else Color(0.045, 0.065, 0.095, 0.9)
+		rsb.border_color = Color("68b5d6") if is_me else Color("2c3e4e")
+		rsb.set_border_width_all(1)
+		rsb.set_corner_radius_all(5)
+		rsb.content_margin_left = 12.0
+		rsb.content_margin_right = 12.0
+		rsb.content_margin_top = 8.0
+		rsb.content_margin_bottom = 8.0
+		row.add_theme_stylebox_override("panel", rsb)
+		_online_cmdr_roster_box.add_child(row)
+		var vb := VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 2)
+		row.add_child(vb)
+		var tags: Array = []
+		if bool(d.get("is_host", false)):
+			tags.append("房主")
+		if bool(d.get("is_ai", false)):
+			tags.append("AI")
+		if is_me:
+			tags.append("你")
+		var tag_txt := ""
+		if not tags.is_empty():
+			tag_txt = " [" + "/".join(PackedStringArray(tags)) + "]"
+		var top := Label.new()
+		top.text = "%d号位  %s%s" % [int(d.get("slot", 0)) + 1, str(d.get("display_id", "")), tag_txt]
+		top.add_theme_font_override("font", ONLINE_CMDR_BOLD)
+		top.add_theme_font_size_override("font_size", 16)
+		top.add_theme_color_override("font_color", Color("eef5fa"))
+		vb.add_child(top)
+		var cmd_txt := "未选择"
+		var cmd_color := Color("8fa3b5")
+		var mc: Variant = d.get("commander", null)
+		if mc != null and int(mc) >= 0 and int(mc) < roster.size():
+			var cmd_row: Dictionary = roster[int(mc)]
+			cmd_txt = "指挥官：%s（%s）" % [str(cmd_row.get("name", "")), str(cmd_row.get("empire_cn", ""))]
+			cmd_color = Color("e2be78")
+		var mid := Label.new()
+		mid.text = cmd_txt
+		mid.add_theme_font_override("font", ONLINE_CMDR_FONT)
+		mid.add_theme_font_size_override("font_size", 14)
+		mid.add_theme_color_override("font_color", cmd_color)
+		vb.add_child(mid)
+		var st_txt := "选择中…"
+		if bool(d.get("is_ai", false)) or bool(d.get("ready", false)):
+			st_txt = "已准备"
+		elif bool(d.get("commander_locked", false)):
+			st_txt = "已锁定"
+		var bottom := Label.new()
+		bottom.text = st_txt
+		bottom.add_theme_font_override("font", ONLINE_CMDR_FONT)
+		bottom.add_theme_font_size_override("font_size", 12)
+		bottom.add_theme_color_override("font_color", Color("7fd1a0") if st_txt == "已准备" else Color("9fb3c4"))
+		vb.add_child(bottom)
+
+
+func _on_online_cmdr_card_pressed(idx: int) -> void:
+	if bool(_online_cmdr_me.get("commander_locked", false)):
+		return
+	if idx < 0 or idx >= _online_cmdr_buttons.size():
+		return
+	_online_cmdr_picked = idx
+	_online_cmdr_error = ""
+	EveUiAudio.play("commander.select")
+	_refresh_online_cmdr_ui()
+
+
+func _on_online_cmdr_action_pressed() -> void:
+	if _online_client == null or _online_exiting:
+		return
+	_online_cmdr_error = ""
+	var locked := bool(_online_cmdr_me.get("commander_locked", false))
+	var is_host := bool(_online_cmdr_me.get("is_host", _online_role == "host"))
+	var ready := bool(_online_cmdr_me.get("ready", false))
+	if not locked:
+		if _online_cmdr_picked < 0:
+			return
+		if _online_cmdr_action_btn != null:
+			_online_cmdr_action_btn.disabled = true
+		_online_client.request_commander(_online_cmdr_picked)
+	elif is_host:
+		if _online_cmdr_action_btn != null:
+			_online_cmdr_action_btn.disabled = true
+		_online_client.request_match_start()
+	elif not ready:
+		if _online_cmdr_action_btn != null:
+			_online_cmdr_action_btn.disabled = true
+		_online_client.request_match_ready()
+
+
+func _online_apply_commanders_from_state(seats: Array, include_ai := true) -> void:
+	var roster := CMDS_KITS.playable_commanders()
+	if roster.is_empty():
+		return
+	var ai_changed := false
+	for sd in seats:
+		if typeof(sd) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = sd
+		var slot := int(d.get("slot", -1))
+		if slot < 0 or slot >= _seats.size():
+			continue
+		var mc: Variant = d.get("commander", null)
+		if mc == null:
+			continue
+		var c := int(mc)
+		if c < 0 or c >= roster.size():
+			continue
+		var li := int(ONLINE_MATCH.host_to_local(slot, _online_my_slot))
+		if li < 0 or li >= _seats.size():
+			continue
+		if int(_seats[li].get("commander_index", -1)) == c:
+			continue
+		var new_cmd: Dictionary = roster[c].duplicate(true)
+		var new_id := str(new_cmd.get("id", ""))
+		if li == 0:
+			_apply_online_seat0_commander(c, new_cmd)
+		elif li >= _online_human_count:
+			if not include_ai:
+				continue
+			_rebuild_online_ai_seat(li, c, new_cmd)
+			ai_changed = true
+		else:
+			commanders[li] = new_cmd
+			_seats[li]["commander"] = new_cmd
+			_seats[li]["commander_index"] = c
+			_seats[li]["kit"] = CMDS_KITS.new_state(new_id, li, _seat_seed())
+	if ai_changed:
+		_prepare_enemies(true)
+
+
+func _apply_online_seat0_commander(c: int, new_cmd: Dictionary) -> void:
+	var new_id := str(new_cmd.get("id", ""))
+	var old_cmd: Dictionary = _seats[0].get("commander", {}) as Dictionary if typeof(_seats[0].get("commander", {})) == TYPE_DICTIONARY else {}
+	var old_id := str(old_cmd.get("id", ""))
+	_drop_hive_cards_for_commander_change(old_id, new_id)
+	var s := _sync_seat0_in()
+	for i in range(s.tactics.size() - 1, -1, -1):
+		var card: Dictionary = s.tactics[i]
+		if card.has("commander_id") or card.get("commander_tag") == "专属" or card.id in ["copy_ship", "small_invest", "invest_genius"]:
+			s.tactics.remove_at(i)
+	commanders[0] = new_cmd
+	_seats[0]["commander"] = new_cmd
+	_seats[0]["commander_index"] = c
+	CONTEXT.commander_index = c
+	var new_kit: Dictionary = CMDS_KITS.new_state(new_id, 0, _seat_seed())
+	s.kit = new_kit
+	if new_id == CMDS_KITS.MOTHERHIVE:
+		_hand.append(new_kit.hive)
+	_sync_online_commander()
+	_begin_commander_round(s)
+	_sync_seat0_out()
+	_refresh_all()
+	if is_instance_valid(_commander_hud):
+		_commander_hud.sync_state(CMDS_KITS.snapshot(s.kit, _units))
+	_online_last_fleet_sig = ""
+
+
+func _rebuild_online_ai_seat(li: int, c: int, new_cmd: Dictionary) -> void:
+	var new_id := str(new_cmd.get("id", ""))
+	var old_name := str(_seats[li].get("display_name", ""))
+	var seat: Dictionary = _match.new_seat(li, new_cmd)
+	seat.commander_index = c
+	seat.commander = new_cmd
+	seat.kit = CMDS_KITS.new_state(new_id, li, _seat_seed())
+	seat.events = []
+	seat.hp = _life[li]
+	if not old_name.is_empty():
+		seat.display_name = old_name
+	_seats[li] = seat
+	commanders[li] = new_cmd
+	_opponent_energy[li] = START_ENERGY
+	_opponent_levels[li] = 1
 
 
 func _drop_hive_cards_for_commander_change(old_id: String, new_id: String) -> void:
@@ -3505,47 +3836,6 @@ func _sync_online_commander() -> void:
 	if is_instance_valid(_fleet_hud):
 		_fleet_hud._commander_id = fleet_commander_id()
 		_fleet_hud._reload_active_plan()
-
-
-func _on_online_pick_commander(idx: int) -> void:
-	if _online_cmdr_layer != null and is_instance_valid(_online_cmdr_layer):
-		_online_cmdr_layer.visible = false
-	if not _online_can_reselect_commander():
-		return
-	var roster := CMDS_KITS.playable_commanders()
-	if idx < 0 or idx >= roster.size():
-		return
-	if int(_seats[0].get("commander_index", -1)) == idx:
-		return
-	var old_cmd: Dictionary = _seats[0].get("commander", {}) as Dictionary if typeof(_seats[0].get("commander", {})) == TYPE_DICTIONARY else {}
-	var old_id := str(old_cmd.get("id", ""))
-	var new_cmd: Dictionary = roster[idx].duplicate(true)
-	var new_id := str(new_cmd.get("id", ""))
-	_cancel_online_interaction()
-	_drop_hive_cards_for_commander_change(old_id, new_id)
-	var s := _sync_seat0_in()
-	# Remove old commander cards from tactics; new kit's sync_hand rebuilds its own cards.
-	for i in range(s.tactics.size() - 1, -1, -1):
-		var card: Dictionary = s.tactics[i]
-		if card.has("commander_id") or card.get("commander_tag") == "专属" or card.id in ["copy_ship", "small_invest", "invest_genius"]:
-			s.tactics.remove_at(i)
-	commanders[0] = new_cmd
-	_seats[0]["commander"] = new_cmd
-	_seats[0]["commander_index"] = idx
-	CONTEXT.commander_index = idx
-	var new_kit: Dictionary = CMDS_KITS.new_state(new_id, 0, _seat_seed())
-	s.kit = new_kit
-	if new_id == CMDS_KITS.MOTHERHIVE:
-		_hand.append(new_kit.hive)
-	_sync_online_commander()
-	_begin_commander_round(s)
-	_sync_seat0_out()
-	_refresh_all()
-	if is_instance_valid(_commander_hud):
-		_commander_hud.sync_state(CMDS_KITS.snapshot(s.kit, _units))
-	_online_last_fleet_sig = ""
-	_online_push_fleet(true)
-	EveUiAudio.play("commander.select")
 
 
 func _on_online_dissolve_pressed() -> void:
@@ -3905,6 +4195,8 @@ func _online_on_state(st: Dictionary) -> void:
 	CONTEXT.online_slot = slot
 	CONTEXT.online_room_mode = str(st.get("mode", CONTEXT.online_room_mode))
 	var ph := str(me.get("phase", "QUEUE"))
+	if ph != "COMMANDER":
+		_online_hide_commander_stage()
 	var my_round := int(me.get("round", _round))
 	var ended := bool(st.get("ended", false)) or ph == "END"
 	if not ended and my_round < _round:
@@ -3957,6 +4249,9 @@ func _online_on_state(st: Dictionary) -> void:
 	var seats: Array = st.get("seats", []) as Array if typeof(st.get("seats", [])) == TYPE_ARRAY else []
 	if seats.size() >= 6:
 		_online_apply_seats(seats)
+		if ph != "COMMANDER":
+			# 兜底：若锁定/开始之间没来得及处理 COMMANDER 状态（或断线重连），仍按服务器指挥官对齐本地席位。
+			_online_apply_commanders_from_state(seats, _round <= 1)
 	_online_started_once = true
 	if au_now.get("phase") == "DONE" and int(au_now.get("stage", 0)) > _online_claimed_stage:
 		_online_present_auction(au_now)
@@ -3978,12 +4273,21 @@ func _online_on_state(st: Dictionary) -> void:
 			_online_start_battle(tb)
 		return
 	match ph:
+		"COMMANDER":
+			_online_phase = "COMMANDER"
+			_online_table_id = ""
+			time_left = 0.0
+			_online_apply_commanders_from_state(seats)
+			_online_show_commander_stage(me, seats)
 		"QUEUE":
-			_round = my_round
+			# 上一轮打完、服务器已放行到下一回合但还没配到对手：先在本地进入整备
+			# （买牌/升级/摆阵/看商店，不跑倒计时），等配对成功下发 PREP 再切共享倒计时并上传阵容。
+			if my_round > _round or int(_seats[0].get("started_round", 0)) < my_round:
+				_online_enter_round(my_round)
 			_online_phase = "QUEUE"
 			_online_table_id = ""
 			time_left = _prep_time_limit()
-			_online_show_wait("匹配对手中…")
+			_online_show_wait("匹配对手中… 可继续整备")
 		"PREP":
 			if tb.is_empty():
 				return

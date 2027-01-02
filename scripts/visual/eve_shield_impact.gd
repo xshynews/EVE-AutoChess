@@ -113,7 +113,10 @@ func setup(local_bounds: AABB, tier: int = 1, bow_dir: Vector3 = Vector3(0, 0, -
 
 	_build_shell()
 	_build_anchors()
-	print("[SHIELD] key=", ship_key, " vertical=", _vertical_ship, " axes=", axes, " anchors=", anchor_count)
+	# [WHY] 每条舰船视觉会调用一次 setup；以前无条件打印会刷满崩溃报告最后 120 行 stdout，
+	#       把真正的报错/警告挤掉。只有显式设置环境变量 EVE_DEBUG_SHIELD 时才输出。
+	if OS.has_environment("EVE_DEBUG_SHIELD"):
+		print("[SHIELD] key=", ship_key, " vertical=", _vertical_ship, " axes=", axes, " anchors=", anchor_count)
 
 func _build_shell() -> void:
 	var mesh := SphereMesh.new()

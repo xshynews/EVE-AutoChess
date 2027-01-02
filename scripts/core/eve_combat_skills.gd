@@ -901,6 +901,11 @@ func step() -> void:
 		var targets := _select(s, rule)
 		if targets.is_empty():
 			continue
+		# Lv40 阿尔格斯级：友军都已有后勤无人机时，不再叠放新无人机，改为把目标身上的无人机延长 5 秒。
+		if s.ship_key == &"algos" and int(rule.get("drones", 1)) >= 5 \
+				and targets.all(func(t: EveShip) -> bool: return _algos_has_drone(t)):
+			_algos_extend(s, rule, targets)
+			continue
 		if casts.has(s.id) and not stacking:
 			_close(casts[s.id])
 			if pace and (not s.alive or s.skill_disabled()):
@@ -909,10 +914,107 @@ func step() -> void:
 		if casts.has(s.id): _advance(casts[s.id])
 
 
+func _all_algos_casts() -> Array:
+	var out: Array = []
+	for c: Dictionary in casts.values():
+		if String(c.get("key", "")) == "algos": out.append(c)
+	for list: Array in extra_casts.values():
+		for c: Dictionary in list:
+			if String(c.get("key", "")) == "algos": out.append(c)
+	return out
+
+
+func _algos_cast_end(c: Dictionary, t: EveShip) -> float:
+	var ends: Dictionary = c.get("target_end", {})
+	if ends.has(t.id): return float(ends[t.id])
+	return float(c.until)
+
+
+func _algos_has_drone(ally: EveShip, skip: Dictionary = {}) -> bool:
+	for c: Dictionary in _all_algos_casts():
+		if not skip.is_empty() and is_same(c, skip): continue
+		if not _is_cast_live(c) or not c.targets.has(ally): continue
+		if (sim.elapsed - float(c.start)) * 1000.0 < _algos_cast_end(c, ally) - EPS:
+			return true
+	return false
+
+
+func _algos_ranked_allies(s: EveShip) -> Array:
+	var list: Array = aim.around(s, s.body.position, INF, true)
+	if s.has_meta(&"sc_v21"):
+		list.sort_custom(func(a: EveShip, b: EveShip) -> bool:
+			return int(a.get_meta(&"starchess_level", 1)) > int(b.get_meta(&"starchess_level", 1)))
+	else:
+		list.sort_custom(func(a: EveShip, b: EveShip) -> bool: return a.star > b.star)
+	return list
+
+
+func _algos_targets(s: EveShip, r: Dictionary) -> Array:
+	var slots: int = maxi(1, int(r.get("drones", 1)))
+	var ranked := _algos_ranked_allies(s)
+	# 为没有派驻后勤无人机的等级最高己方舰船派驻；Lv40 一次最多 5 艘。
+	var free: Array = ranked.filter(func(t: EveShip) -> bool: return not _algos_has_drone(t))
+	if not free.is_empty():
+		return free.slice(0, slots)
+	# 友军都已有无人机派驻：Lv40 改为对等级最高的 5 个目标延长无人机持续时间（在 step 中执行延长）。
+	if slots >= 5:
+		return ranked.slice(0, slots)
+	return []
+
+
+func _algos_extend(s: EveShip, _r: Dictionary, targets: Array) -> void:
+	var pace := sim.sc_pacing_for(s)
+	if pace:
+		pace.sc_skill_windup = 0.0
+		if pace.first_skill_at < 0.0: pace.first_skill_at = sim.elapsed
+	_serial += 1
+	_change_cap(s, -s.skill_cap)
+	s.skill_casts += 1
+	var ids := {}
+	for t: EveShip in targets: ids[t.id] = true
+	var extended := 0
+	for c: Dictionary in _all_algos_casts():
+		if not _is_cast_live(c): continue
+		for t: EveShip in c.targets:
+			if not Targets.valid(t) or not ids.has(t.id): continue
+			if (sim.elapsed - float(c.start)) * 1000.0 >= _algos_cast_end(c, t) - EPS: continue
+			_algos_extend_cast(c, t)
+			extended += 1
+	if extended > 0:
+		sim._log(&"skill", "%s · %s" % [s.ship_name, Rules.Catalog.ship_data(String(s.ship_key)).skill_name], s.team)
+
+
+func _algos_extend_cast(c: Dictionary, t: EveShip) -> void:
+	var r: Dictionary = c.rule
+	var start_ms := _algos_cast_end(c, t)
+	var first: float = float(r.get("first", 880))
+	var fire: float = float(r.get("fire", 925))
+	var flight: float = float(r.get("flight", 230))
+	var last_tick := start_ms - (fire + flight - first)
+	var idx := int(c.get("next_index", int(c.get("count", 10))))
+	for j in range(1, 6):
+		var tick_ms := last_tick + 1000.0 * j
+		var fire_ms := tick_ms + (fire - first)
+		var hit_ms := fire_ms + flight
+		_add(c, tick_ms, "tick", idx, 0., [t.id])
+		_add(c, fire_ms, "drone_fire", idx, flight, [t.id])
+		_add(c, hit_ms, "drone_hit", idx)
+		idx += 1
+	c["next_index"] = idx
+	var ends: Dictionary = c.get_or_add("target_end", {})
+	ends[t.id] = start_ms + 5000.0
+	c.until = maxf(float(c.until), start_ms + 5000.0)
+	var future: Array = c.events.slice(c.cursor)
+	future.sort_custom(func(a, b): return a.ms < b.ms or (a.ms == b.ms and a.index < b.index))
+	c.events = c.events.slice(0, c.cursor) + future
+
+
 func _select(s: EveShip, r: Dictionary) -> Array:
 	var a := s.body.position
 	if r.has("fortress"):
 		return [s]
+	if s.ship_key == &"algos":
+		return _algos_targets(s, r)
 	if _sc_level(s) >= 10:
 		match s.ship_key:
 			&"bantam":
@@ -956,14 +1058,23 @@ func _begin(s: EveShip, r: Dictionary, targets: Array) -> void:
 		_stash_cast(casts[s.id])
 	casts[s.id] = c
 	_plan(c)
+	if key == "algos":
+		c["base_until"] = float(c.until)
+		c["next_index"] = int(c.count)
+		var ends := {}
+		for t: EveShip in c.targets:
+			ends[t.id] = float(c.until)
+		c["target_end"] = ends
 	var ids := targets.map(func(t): return t.id)
 	_emit(c, "start", c.target, {"targets":ids, "count":c.count, "duration":c.until*.001, "origin":c.origin})
 	sim._log(&"skill", "%s · %s" % [s.ship_name, Rules.Catalog.ship_data(key).skill_name], s.team)
 	_activate(c)
 
 
-func _add(c: Dictionary, ms: float, action: String, index := 0, flight := 0.) -> void:
-	c.events.append({"ms":ms, "action":action, "index":index, "flight":flight})
+func _add(c: Dictionary, ms: float, action: String, index := 0, flight := 0., only: Array = []) -> void:
+	var event := {"ms":ms, "action":action, "index":index, "flight":flight}
+	if not only.is_empty(): event["only"] = only
+	c.events.append(event)
 	c.until = maxf(c.until, ms)
 
 
@@ -1085,20 +1196,23 @@ func _advance(c: Dictionary) -> void:
 			var next := aim.nearest(c.source,c.source.body.position)
 			if next: c.target = next
 	if c.key == "algos" and (not Targets.valid(c.target) or c.targets.any(func(t): return not Targets.valid(t))):
-		# The logistics drone group outlives its original target/owner: keep its
-		# full slot count on the next highest living allies for the remaining time.
+		# 目标阵亡/失效时保留仍在场的目标，空出的席位交给「没有派驻后勤无人机的等级最高己方舰船」。
 		var slots: int = int(c.get("target_slots", c.targets.size()))
 		c["target_slots"] = slots
-		var living: Array = aim.around(c.source, c.source.body.position, INF, true)
-		if c.source.has_meta(&"sc_v21"):
-			living.sort_custom(func(a: EveShip, b: EveShip) -> bool:
-				return int(a.get_meta(&"starchess_level", 1)) > int(b.get_meta(&"starchess_level", 1)))
-		else:
-			living.sort_custom(func(a: EveShip, b: EveShip) -> bool: return a.star > b.star)
-		var next_targets: Array = living.slice(0, slots)
-		if not next_targets.is_empty():
-			c.targets = next_targets
-			c.target = next_targets[0]
+		var kept: Array = []
+		for t: EveShip in c.targets:
+			if Targets.valid(t) and not kept.has(t):
+				kept.append(t)
+		var ends: Dictionary = c.get_or_add("target_end", {})
+		var base_end: float = float(c.get("base_until", c.until))
+		for t: EveShip in _algos_ranked_allies(c.source):
+			if kept.size() >= slots: break
+			if kept.has(t) or _algos_has_drone(t, c): continue
+			kept.append(t)
+			ends[t.id] = base_end
+		if not kept.is_empty():
+			c.targets = kept
+			c.target = kept[0]
 	if not c.target.alive and c.key in ["drake","tempest","armageddon","algos","augoror","executioner","coercer","burst","kestrel","cyclone"]:
 		_close(c)
 		return
@@ -1121,9 +1235,9 @@ func _advance(c: Dictionary) -> void:
 					for ally in c.recipients: _heal(c,ally,&"shield",c.recovery/c.rule.duration)
 				elif c.has("recipient"):
 					_heal(c,c.recipient,&"shield",c.recovery/c.rule.duration)
-			"drone_fire": _drone_fire(c,e.flight)
+			"drone_fire": _drone_fire(c,e.flight,e.get("only",[]))
 			"drone_hit": _drone_hit(c)
-			"tick": _tick(c)
+			"tick": _tick(c,e)
 			"area": _area(c, c.target.body.position, _base(c, true))
 			"explode": _explode(c)
 			"repeat": _repeat_dash(c,e.ms)
@@ -1507,7 +1621,7 @@ func _area(c: Dictionary, center: Vector3, amount: float) -> void:
 				if c.rule.has("shred"): _effect(c,t,"shield_shred" if c.has("evolved") else "shred",c.rule.duration,c.rule.shred)
 
 
-func _tick(c: Dictionary) -> void:
+func _tick(c: Dictionary, e: Dictionary = {}) -> void:
 	var s: EveShip = c.source
 	var t: EveShip = c.target
 	var r: Dictionary = c.rule
@@ -1519,7 +1633,7 @@ func _tick(c: Dictionary) -> void:
 		return
 	if c.key == "maller" and s.get_meta(&"sc_t2", false):
 		amount += _shield_skill_crit(s, 3. + .05 * _power(s, false))
-	if c.has("evolved") and _evolved_tick(c,amount): return
+	if c.has("evolved") and _evolved_tick(c,amount,e): return
 	var a := s.body.position
 	match c.key:
 		"bantam":
@@ -1603,18 +1717,23 @@ func _tick(c: Dictionary) -> void:
 			if t.alive:
 				_charge(c,t,r.capacitor)
 				if r.has("shield_heal"): _heal(c,t,&"shield",_scaled(s,r.shield_heal,true))
-		"algos": _heal(c,t,&"armor",amount)
+		"algos":
+			var only: Array = e.get("only", [])
+			for ally: EveShip in c.targets:
+				if not only.is_empty() and not only.has(ally.id): continue
+				_heal(c, ally, &"armor", amount)
 		"exequror": _links(c,true)
 		_: _hit(c,t,amount)
 
 
-func _drone_fire(c: Dictionary, flight_ms: float) -> void:
+func _drone_fire(c: Dictionary, flight_ms: float, only: Array = []) -> void:
 	var pool := aim.around(c.source,c.source.body.position)
 	if pool.is_empty(): return
 	var wing: Array = c.targets
 	if c.key == "algos":
 		wing = []
 		for ally: EveShip in c.targets:
+			if not only.is_empty() and not only.has(ally.id): continue
 			if ally.alive: wing.append(aim.nearest(c.source,ally.body.position))
 	else:
 		for i in wing.size():
@@ -2033,10 +2152,10 @@ func _prepare_inquisitor_drone(unit: EveShip) -> void:
 	unit.attack_interval = unit.weapon_cycle
 
 
-func _servant_total_attack(c: Dictionary, unit: EveShip) -> float:
-	# 仆从自身法攻 + 额外获得的米莱狄 100% 法攻（用对甲攻击口径结算）。
-	# 实际每击还会再加规则里的 flat（38 固伤），补足本作更高血量下的伤害。
-	return _power(unit, true) + _power(c.source, true)
+func _servant_total_attack(c: Dictionary, _unit: EveShip) -> float:
+	# 无人机继承检察官级 100% 对甲伤害（用对甲攻击口径结算）。
+	# 实际每击还会再加规则里的 flat（30 固伤）。
+	return _power(c.source, true)
 
 
 func _summon(c: Dictionary) -> void:
@@ -2046,11 +2165,12 @@ func _summon(c: Dictionary) -> void:
 	var wing: Array = m.get_or_add("wing",[])
 	var limit: int = int(r.get("drone_limit", r.get("drones", 1)))
 	if wing.size() >= limit:
-		# 已满编：再次施放加 60% 攻速 5 秒；Lv40 起同时回满仆从生命。
+		# 已满编：未满 Lv40 加 60% 攻速 5 秒；Lv40 起转而恢复无人机全部生命值（不再加攻速）。
 		for drone: Dictionary in wing:
-			drone.boost = sim.elapsed + r.duration
-			if r.has("servant_health"):
+			if r.has("servant_armor"):
 				drone.unit.hp = drone.unit.max_hp.duplicate()
+			else:
+				drone.boost = sim.elapsed + r.duration
 	else:
 		var spawn_count: int = mini(int(r.get("drones", 1)), limit - wing.size())
 		for i in spawn_count:
@@ -2058,10 +2178,11 @@ func _summon(c: Dictionary) -> void:
 			var unit := Gear.summon(self,s,_sc_level(s)-1,spawn)
 			_prepare_inquisitor_drone(unit)
 			unit.skill_memory.drone_only = true
-			if r.has("servant_health"):
-				var extra_hp := float(r.servant_health) * _servant_total_attack(c, unit)
-				unit.max_hp.hull += extra_hp
-				unit.hp.hull += extra_hp
+			if r.has("servant_armor"):
+				var extra_armor := float(r.servant_armor) * _servant_total_attack(c, unit)
+				unit.max_hp.armor += extra_armor
+				unit.hp.armor += extra_armor
+				unit.armor_struct = unit.max_hp.armor
 			wing.append({"next":sim.elapsed+r.first*.001,"unit":unit,"boost":0.})
 	var armor_left: float = wing[0].unit.hp.armor if not wing.is_empty() else 0.0
 	_emit(c,"drone",c.target,{"count":wing.size(),"level":_sc_level(s),"armor":armor_left})
@@ -2070,7 +2191,7 @@ func _summon(c: Dictionary) -> void:
 func _wing_tick(c: Dictionary) -> void:
 	var r: Dictionary = c.rule
 	var wing: Array = c.source.skill_memory.wing
-	var damage_ratio := float(r.get("servant_damage", .4))
+	var damage_ratio := float(r.get("servant_damage", .2))
 	for i in wing.size():
 		var drone: Dictionary = wing[i]
 		if not drone.unit.alive or drone.unit.skill_disabled() or drone.next > sim.elapsed+EPS: continue
@@ -2084,7 +2205,7 @@ func _wing_tick(c: Dictionary) -> void:
 		_hit(c,c.target,_servant_total_attack(c,drone.unit)*damage_ratio + float(r.get("flat",0.0)))
 
 
-func _evolved_tick(c: Dictionary, amount: float) -> bool:
+func _evolved_tick(c: Dictionary, amount: float, e: Dictionary = {}) -> bool:
 	var s: EveShip = c.source
 	var t: EveShip = c.target
 	var r: Dictionary = c.rule
@@ -2134,7 +2255,10 @@ func _evolved_tick(c: Dictionary, amount: float) -> bool:
 			for i in group.size():
 				_hit(c,group[i],amount*(1.+minf(r.get("limit",0.),i*r.get("step",0.))))
 		"algos":
-			for ally in c.targets: _heal(c,ally,&"armor",_scaled(s,r.heal,true) if r.has("heal") else amount)
+			var only: Array = e.get("only", [])
+			for ally: EveShip in c.targets:
+				if not only.is_empty() and not only.has(ally.id): continue
+				_heal(c, ally, &"armor", _scaled(s, r.heal, true) if r.has("heal") else amount)
 		"apocalypse":
 			var dir := a.direction_to(t.body.position)
 			if r.has("beam_every") and s.skill_casts % r.beam_every == 0:

@@ -28,6 +28,18 @@ static var _tex_cache: Dictionary = {} # path -> Texture2D
 static var _env_mip_cache: Dictionary = {} # Resource -> ImageTexture (512x256 with mipmaps)
 
 
+## [WHY] 单机每回合都会遇到新对手舰船；贴图缓存若整局常驻，后期会累积到约 1GB 纹理显存
+##       并在 Android/部分显卡上触发原生闪退。清空这里只丢弃缓存引用：已建好的舰船材质
+##       仍持有各自贴图（引用计数不会释放），淘汰舰船释放后贴图才真正回收。
+static func clear_texture_cache() -> void:
+	_tex_cache.clear()
+	_env_mip_cache.clear()
+
+
+static func texture_cache_size() -> int:
+	return _tex_cache.size()
+
+
 ## 将任意 2:1 等距柱状星云贴图转为带完整 mipmap 的 512×256 IBL 采样贴图（带缓存）。
 ## 解决工程原有背景 PNG `mipmaps/generate=false` 导致粗糙表面反射不模糊的问题。
 static func to_mipmapped_env(src: Texture2D) -> Texture2D:

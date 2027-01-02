@@ -53,6 +53,8 @@ func _auction_state(lots: Array, pool: int, receipts: Variant = null, remaining_
 
 
 func _ready() -> void:
+	# 纯离线合成状态测试：禁止测试期客户端去连正式服/因 dummy token 触发自动退房
+	OS.set_environment("STAR_CHESS_API_BASE", "http://127.0.0.1:1/design/api/game")
 	CONTEXT.reset()
 	CONTEXT.online_mode = true
 	CONTEXT.online_role = "host"
@@ -66,6 +68,9 @@ func _ready() -> void:
 	_scene = BATTLE_SCENE.instantiate()
 	add_child(_scene)
 	await get_tree().create_timer(0.6).timeout
+	if _scene.get("_online_client") != null:
+		_scene._online_client.stop()
+	_scene._online_exiting = false
 	_scene._round = 3  # 模拟打完 R3 进抢头彩
 
 	# 1) AUCTION_WAIT：预发 R4 收入（8）+ 上报钱包

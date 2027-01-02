@@ -54,7 +54,8 @@ const LEVEL := preload("res://scripts/ui/eve_level_badge.gd")
 const GOLD := Color("ffda91")
 const CHAMPAGNE := Color("f2dfb8")
 const KEYWORD_INK := Color("c3eaff")
-const NUMBER_INK := Color("82cae6")
+const NUMBER_INK := Color("9fe4ff")
+const EFFECT_INK := Color("ffe3a2")
 const STENCIL_INK := Color("dce8f2")
 const PIP_INK := {0: STEEL, 1: LEVEL.ICE, 2: LEVEL.ICE, 3: Color("c4b99e"), 5: HOLO_ICE}
 const ROLE_INK := {
@@ -97,6 +98,7 @@ const NOTCHES: Array[Rect2] = []
 const SOCKETS: Array[Rect2] = [Rect2(188, 212, 3, 3), Rect2(194, 212, 3, 3), Rect2(200, 212, 3, 3)]
 
 const META := preload("res://scripts/starchess/sc_card_meta_view.gd")
+const EMPHASIS := preload("res://scripts/starchess/sc_text_emphasis.gd")
 const COPY_X := 22.
 const COPY_W := TITLE_RIGHT - COPY_X
 const STRIP_W := 105.
@@ -1102,25 +1104,34 @@ static func effect_lines(data: Dictionary) -> Array[String]:
 	return [str(rows[0]), str(rows[1]) if rows.size() > 1 else ""]
 
 
-# Shape numbers separately for tabular advances. Drawing and QA use these exact runs.
+# Shape numbers, keywords and effect terms separately for tabular advances and
+# bold/bright emphasis. Drawing and QA use these exact runs: [text, lit, kind].
 static func caption_runs(line: String) -> Array:
 	var runs := []
 	var start := 0
-	for token in _numeric.search_all(line):
+	for token in EMPHASIS.combined().search_all(line):
 		if token.get_start() > start:
-			runs.append([line.substr(start, token.get_start() - start), false])
-		runs.append([token.get_string(), true])
+			runs.append([line.substr(start, token.get_start() - start), false, 0])
+		var piece: String = token.get_string()
+		runs.append([piece, true, 1 if EMPHASIS.is_numeric(piece) else 2])
 		start = token.get_end()
 	if start < line.length():
-		runs.append([line.substr(start), false])
+		runs.append([line.substr(start), false, 0])
 	return runs
+
+
+static func _run_font(run: Array) -> Font:
+	var kind := int(run[2]) if run.size() > 2 else (1 if run[1] else 0)
+	if kind == 2:
+		return BOLD
+	return _figures if run[1] else _font_body
 
 
 static func _caption_extent(runs: Array, fs: int) -> Vector2:
 	_ensure_fonts()
 	var extent := Vector2(0., CAPTION_HEIGHT)
 	for run in runs:
-		var font: Font = _figures if run[1] else _font_body
+		var font: Font = _run_font(run)
 		# A fallback ideograph can be taller than the primary font at the same size.
 		var size_px := font.get_string_size(run[0], LEFT, -1, fs)
 		extent.x += size_px.x
@@ -1851,6 +1862,7 @@ func _effect(layout: Dictionary, strip: bool, alpha: float, scan_hi: Color, scan
 func _draw_prose(layout: Dictionary, strip: bool, alpha: float, scan_hi: Color, scan_flash: float, frost: float) -> void:
 	var body := _cryo_ink(Color("e4eff8" if affordable else "98abbd"), frost)
 	var number := _cryo_ink(NUMBER_INK, frost)
+	var keyword := _cryo_ink(EFFECT_INK, frost)
 	if scan_flash > .02:
 		body = body.lerp(scan_hi, scan_flash * .80)
 	var fs: int = layout.get("caption_fs", caption_size(strip))
@@ -1860,7 +1872,8 @@ func _draw_prose(layout: Dictionary, strip: bool, alpha: float, scan_hi: Color, 
 		var opacity := alpha
 		var pen := row.position.x
 		for run: Array in lines[i]:
-			var font: Font = _figures if run[1] else _font_body
-			var col := number if run[1] else body
+			var font: Font = _run_font(run)
+			var kind := int(run[2]) if run.size() > 2 else (1 if run[1] else 0)
+			var col := number if kind == 1 else (keyword if kind == 2 else body)
 			_lettering(font, pen, row.get_center().y, -1., run[0], fs, Color(col, col.a * opacity))
 			pen += font.get_string_size(run[0], LEFT, -1, fs).x

@@ -19,6 +19,7 @@ const MODULE_ICONS := {
 }
 
 const COIN_FRAME := Rect2(740, 900, 440, 136)
+const TIMER_FRAME := Rect2(800, 44, 320, 76)
 const RESUME_RECT := Rect2(1523, 960, 220, 46)
 
 const CARD_SCALE := 0.96
@@ -590,10 +591,11 @@ func _sync() -> void:
 				var prev_seat: Dictionary = book.seats.get(lot.previous_leader, {})
 				history.push_front({
 					"id": lot.previous_leader,
+					"name": str(prev_seat.get("name", "")),
 					"commander": prev_seat.get("commander", lot.previous_leader),
 					"price": lot.previous_price,
 				})
-			history.push_front({"id": leader, "commander": seat.get("commander", leader), "price": price})
+			history.push_front({"id": leader, "name": holder, "commander": seat.get("commander", leader), "price": price})
 			if history.size() > 6:
 				history.resize(6)
 
@@ -637,6 +639,11 @@ func _draw() -> void:
 	fade(sky, 0.30, 0.84)
 	var done := not book.receipts.is_empty()
 	var held := book.holding(me)
+
+	var top_shift := smoothstep(0.06, 0.36, _departure) if _closing else 0.0
+	draw_set_transform(Vector2.UP * 18.0 * top_shift)
+	_draw_timer(done)
+	draw_set_transform(Vector2.ZERO)
 
 	_draw_lot_columns(done, held)
 
@@ -837,6 +844,7 @@ func _draw_bidder_stack(i: int, col_x: float, float_y: float, eff_a: float, done
 		var assigned: Dictionary = book.seats.get(lot.leader, {})
 		rows.append({
 			"id": lot.leader,
+			"name": str(assigned.get("name", "")),
 			"commander": assigned.get("commander", lot.leader),
 			"price": 0,
 		})
@@ -888,8 +896,14 @@ func _draw_bidder_stack(i: int, col_x: float, float_y: float, eff_a: float, done
 
 		var cy := rect.get_center().y
 		var num_col := Color(BRASS.lerp(ICE_WHITE, 0.30) if is_me else ICE_WHITE, row_a) if is_lead else Color(DIM, row_a)
-		_etch(self, col_x + 42, cy, 32, "%02d" % (int(entry.id) + 1), 13, num_col)
-		_etch(self, col_x + 88, cy, 28, str(r + 1), 12, Color(av_border, row_a), CENTER)
+		# 竞拍记录直接写玩家 ID（席位序号认不出是谁出的价）。
+		var bidder := str(entry.get("name", "")).strip_edges()
+		if bidder.is_empty():
+			bidder = "%02d" % (int(entry.id) + 1)
+		var name_col := Color(BRASS.lerp(ICE_WHITE, 0.35) if is_me else ICE_WHITE, row_a) if is_lead \
+				else Color(BRASS.lerp(SILVER, 0.45) if is_me else SILVER, row_a)
+		var name_w := maxf(24.0, sep_x - (col_x + 42.0) - 5.0)
+		_etch(self, col_x + 42, cy, name_w, bidder, 13 if is_lead else 12, name_col)
 		SC_ICONS.draw_t2(self, _icon_box(sep_x - 18, cy), &"energy", Color(av_border, row_a))
 		_etch(self, sep_x + 4, cy, 32, "%02d" % int(entry.price), 15 if is_lead else 13, num_col, RIGHT)
 
@@ -906,6 +920,39 @@ func _draw_mini_avatar(rect: Rect2, commander_id: int, border_col: Color, alpha:
 		var source: Rect2 = CROPS[face]
 		draw_texture_rect_region(tex, rect, source, Color(0.95, 0.97, 0.99, alpha))
 	draw_rect(rect, Color(border_col.r, border_col.g, border_col.b, 0.40 * alpha), false, 1.0)
+
+
+## 顶部倒计时表：与底部星币框同款四边闭合框，显示剩余秒数与进度条。
+func _draw_timer(done: bool) -> void:
+	var enter_u := _ease_out(clampf((_age - 0.02) / 0.24, 0.0, 1.0))
+	if enter_u <= 0.01:
+		return
+	var face := Rect2(TIMER_FRAME.position.x, TIMER_FRAME.position.y - 10.0 * (1.0 - enter_u),
+			TIMER_FRAME.size.x, TIMER_FRAME.size.y)
+	var alpha := enter_u
+	var urgent := not done and book.remaining <= BOOK.GRACE and book.remaining > 0.0
+	var extended := not done and _extended > 0.0
+	var status_ink := BRASS if done else (CRIMSON if urgent else (BRASS if extended else ACCENT))
+	draw_rect(face, Color("0b1620", 0.82 * alpha), true)
+	var border := Color(HOLO_ICE, 0.42 * alpha)
+	draw_rect(face, border, false, 1.0)
+	draw_line(Vector2(face.position.x + 18.0, face.position.y + 0.5),
+			Vector2(face.end.x - 18.0, face.position.y + 0.5), Color(status_ink, 0.44 * alpha), 1.5, true)
+	draw_line(Vector2(face.end.x - 0.5, face.position.y + 0.5),
+			Vector2(face.end.x - 0.5, face.end.y - 0.5), border, 1.2, true)
+
+	var top := face.position.y
+	var cy := top + 25.0
+	SC_ICONS.draw_t3(self, Rect2(face.position.x + 18.0, cy - 12.0, 24.0, 24.0),
+			&"check" if done else &"clock", Color(status_ink if done else (CRIMSON if urgent else ACCENT), alpha))
+	var tag := "已结束" if done else ("加时" if extended else "倒计时")
+	_etch(self, face.position.x + 48.0, cy, 76.0, tag, 15,
+			Color(BRASS if extended or done else SILVER, 0.95 * alpha), LEFT)
+	_etch(self, face.end.x - 92.0, cy, 72.0, "00" if done else "%02d" % ceili(book.remaining), 26,
+			Color(CRIMSON if urgent else (BRASS if done else ICE_WHITE), alpha), RIGHT)
+	var bar_rect := Rect2(face.position.x + 20.0, top + 54.0, face.size.x - 40.0, 8.0)
+	var ratio := 1.0 if done else clampf(book.remaining / BOOK.DURATION, 0.0, 1.0)
+	holo_gauge(bar_rect, ratio, Color(status_ink, alpha), 36)
 
 
 ## 底部星币框：沿用本作商店能量框的四边闭合框线，放大居中展示当前星币与下回合星币收入。

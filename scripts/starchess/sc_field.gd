@@ -203,6 +203,19 @@ func _exit_tree() -> void:
 	_flights.clear()
 	_flight_traces.clear()
 	_swap_hud.clear()
+	# 静态护盾网格/覆盖采样缓存跨场景保留会随不同舰船持续增长；离开战场时清空。
+	_clear_shield_static_caches()
+	EveSofCatalog.clear_texture_cache()
+
+
+func _clear_shield_static_caches() -> void:
+	FieldShield._coverage_samples.clear()
+	FieldShield._layouts.clear()
+	FieldShield._patches.clear()
+
+
+func shield_cache_count() -> int:
+	return FieldShield._patches.size()
 
 
 func prepare_round(seed_value: int) -> void:
@@ -232,6 +245,12 @@ func _stop_launches() -> void:
 
 func _retire_fleet() -> void:
 	_stop_launches()
+	# [WHY] 每回合换对手都会加载新舰船贴图；这里先丢掉贴图/旧材质缓存引用，
+	#       已停放的舰船视觉仍持有自己的材质与贴图，未被本回合复用的旧船释放后
+	#       贴图才会真正回收，避免单机后期纹理显存累积到约 1GB 触发原生闪退。
+	EveSofCatalog.clear_texture_cache()
+	EveShipMaterial.clear_cache()
+	_clear_shield_static_caches()
 	for child in get_children():
 		if child is LEVEL_FX:
 			child.set_process(false)

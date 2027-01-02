@@ -40,6 +40,14 @@ const EXT := ".glb"
 static var _cache: Dictionary = {}
 
 
+static func clear_cache() -> void:
+	_cache.clear()
+
+
+static func cache_size() -> int:
+	return _cache.size()
+
+
 ## 取一艘船的 3D 场景。没有资源时返回 null（调用方负责退回占位体）。
 static func scene(ship_id: StringName) -> PackedScene:
 	var k := String(ship_id)

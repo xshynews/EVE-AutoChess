@@ -59,6 +59,7 @@ func _run() -> void:
 	_step_algos_stacking_rules()
 	_step_drone_death_rules()
 	_step_inquisitor_design_rules()
+	_step_vexor_drone_rules()
 	await _step_ai_duels()
 	# Release the looping score and persistent UI voices before closing the mixer.
 	if is_instance_valid(_scene):
@@ -632,6 +633,23 @@ func _step_effects() -> void:
 		var expect := 0.10 if lvl <= 2 else 0.15
 		_ok(absf(rate - expect) < 0.015 and not bad_card,
 				"Lv%d 商店效应牌出现率≈%d%%（实测 %.2f%%），且无支援牌/策略牌本体" % [lvl, roundi(expect * 100.0), rate * 100.0])
+	# 单人离线（全部是 AI）解锁全部支援牌与效应牌：不再按等级段位限制品质。
+	ms.unlock_all_cards = true
+	var draft_qualities := {}
+	for n in 300:
+		for card: Dictionary in ms._offers({"supports": [], "pending_support_drafts": []}, 1, rng):
+			draft_qualities[int(card.get("quality", 1))] = true
+	_ok(draft_qualities.size() == 3 and draft_qualities.has(1) and draft_qualities.has(3),
+			"全 AI 对局：Lv1 支援牌草稿可抽到全部 1–3 段支援牌")
+	var unlocked_tiers := {}
+	for n in 8000:
+		var rolled: Array = ms.roll_shop(1, 1, rng, "", [], pool_defs)
+		for o: Dictionary in rolled:
+			if o.get("is_effect_card", false):
+				unlocked_tiers[int(o.get("tier", 1))] = true
+	_ok(unlocked_tiers.size() == 5 and unlocked_tiers.has(1) and unlocked_tiers.has(5),
+			"全 AI 对局：Lv1 商店效应牌可抽到全部 1–5 阶，不再受品阶段位限制")
+	ms.unlock_all_cards = false
 	# Buy an effect offer into tactics and play it via use_tactic.
 	var seat: Dictionary = ms.new_seat(0)
 	seat.coins = 50
@@ -1379,11 +1397,15 @@ func _drone_case_sim(owner_id: String, owner_level: int = 1) -> Dictionary:
 	var ally: EveShip = null
 	var enemy: EveShip = null
 	var owner_hp0 := 0.0
+	var owner_armor0 := 0.0
+	var owner_hull0 := 0.0
 	var cell := EveShipDatabase.CELL_METERS
 	var oi := 0
 	for sh in sim.ships:
 		if sh.team == 0 and sh.ship_key == StringName(owner_id) and owner == null:
 			owner_hp0 = sh.total_max_hp()
+			owner_armor0 = sh.max_hp.armor
+			owner_hull0 = sh.max_hp.hull
 		for layer in sh.hp.keys():
 			sh.max_hp[layer] = 1000000.0
 			sh.hp[layer] = 1000000.0
@@ -1408,7 +1430,8 @@ func _drone_case_sim(owner_id: String, owner_level: int = 1) -> Dictionary:
 		ally.weapon_cycle = 9999.0
 		ally.skill_cap_max = 0.0
 		ally.skill_cap = 0.0
-	return {"sim": sim, "ms": ms, "owner": owner, "ally": ally, "enemy": enemy, "owner_hp0": owner_hp0}
+	return {"sim": sim, "ms": ms, "owner": owner, "ally": ally, "enemy": enemy, "owner_hp0": owner_hp0,
+		"owner_armor0": owner_armor0, "owner_hull0": owner_hull0}
 
 
 func _drone_case_cast(bag: Dictionary) -> void:
@@ -1540,9 +1563,9 @@ func _step_drone_death_rules() -> void:
 
 ## ── 检察官级 / 米莱狄机械仆从：面板、伤害公式、攻速与 Lv40 重放 ─────────
 func _step_inquisitor_design_rules() -> void:
-	print("[inquisitor] 米莱狄机械仆从：40%/60% 自身法攻，额外 100% 主人法攻，独立生命与攻速")
+	print("[inquisitor] 无人机继承 100% 对甲伤害；每击 30+20%/50% 甲伤；Lv40 额外 200% 甲伤装甲、满编改为回满生命")
 	const HP_RATIO := 455.0 / 1080.0
-	# Lv1：1 架实体仆从，40% 伤害；不再使用无敌的虚拟无人机。
+	# Lv1：1 架实体仆从，每击 30 + 20% 对甲伤害；不再使用无敌的虚拟无人机。
 	var b: Dictionary = _drone_case_sim("inquisitor", 1)
 	var sim = b.sim
 	var owner: EveShip = b.owner
@@ -1554,13 +1577,14 @@ func _step_inquisitor_design_rules() -> void:
 	if not wing1.is_empty():
 		var d1: EveShip = wing1[0].unit
 		var dmg1: float = float(c.rule.get("servant_damage", 0.0))
-		var expected1: float = (sim.skills._power(d1, true) + sim.skills._power(owner, true)) * .4 + float(c.rule.get("flat", 0.0))
-		_ok(absf(dmg1 - .4) < 0.001 and absf(float(c.rule.get("flat", 0.0)) - 38.0) < 0.001
+		var expected1: float = sim.skills._power(owner, true) * .2 + float(c.rule.get("flat", 0.0))
+		_ok(absf(dmg1 - .2) < 0.001 and absf(float(c.rule.get("flat", 0.0)) - 30.0) < 0.001
+			and absf(sim.skills._servant_total_attack(c, d1) - sim.skills._power(owner, true)) < 0.01
 			and absf(sim.skills._servant_total_attack(c, d1) * dmg1 + float(c.rule.get("flat", 0.0)) - expected1) < 0.01,
-			"检察官级基础每击 = 38固伤 + 自身40%法攻（自身法攻 + 100%本体法攻）")
+			"检察官级基础每击 = 30固伤 + 20%对甲伤害（继承自身100%对甲伤害）")
 		_ok(absf(d1.total_max_hp() - float(b.owner_hp0) * HP_RATIO) < 0.02,
 			"检察官级仆从基础生命约为本体 42.1%%（%.1f / %.1f）" % [d1.total_max_hp(), float(b.owner_hp0)])
-	# Lv10：2 架，60% 伤害，攻速按 0.6→1.0 的比例；满编重放 60% 加速 5 秒。
+	# Lv10：2 架，50% 伤害，攻速按 0.6→1.0 的比例；满编重放 60% 加速 5 秒。
 	b = _drone_case_sim("inquisitor", 10)
 	sim = b.sim
 	owner = b.owner
@@ -1571,9 +1595,9 @@ func _step_inquisitor_design_rules() -> void:
 	if wing10.size() == 2:
 		var d10: EveShip = wing10[0].unit
 		var ratio10: float = float(c.rule.get("servant_damage", 0.0))
-		var expected10: float = (sim.skills._power(d10, true) + sim.skills._power(owner, true)) * .6 + float(c.rule.get("flat", 0.0))
-		_ok(absf(ratio10 - .6) < 0.001 and absf(sim.skills._servant_total_attack(c, d10) * ratio10 + float(c.rule.get("flat", 0.0)) - expected10) < 0.01,
-			"检察官级 Lv10 每击 = 38固伤 + 自身60%法攻")
+		var expected10: float = sim.skills._power(owner, true) * .5 + float(c.rule.get("flat", 0.0))
+		_ok(absf(ratio10 - .5) < 0.001 and absf(sim.skills._servant_total_attack(c, d10) * ratio10 + float(c.rule.get("flat", 0.0)) - expected10) < 0.01,
+			"检察官级 Lv10 每击 = 30固伤 + 50%对甲伤害")
 		_ok(absf(d10.weapon_cycle - owner.weapon_cycle * .6) < 0.02 and d10.weapon_cycle < owner.weapon_cycle,
 			"检察官级仆从攻速按 0.6→1.0 比例（%.2f 秒/击）" % d10.weapon_cycle)
 		_ok(d10.total_max_hp() < float(b.owner_hp0) * .6,
@@ -1585,7 +1609,7 @@ func _step_inquisitor_design_rules() -> void:
 		var wing_after10: Array = owner.skill_memory.get("wing", [])
 		_ok(owner.skill_casts >= 2 and wing_after10.size() == 2 and float(wing_after10[0].boost) > sim.elapsed,
 			"检察官级满编后再次施放：不新增仆从，改为 60% 攻速提升 5 秒")
-	# Lv40：额外生命 = 自身150%法攻；满编重放同时回满生命并加速。
+	# Lv40：额外装甲 = 200% 对甲伤害（加在装甲层）；满编重放改为回满生命，不再加攻速。
 	b = _drone_case_sim("inquisitor", 40)
 	sim = b.sim
 	owner = b.owner
@@ -1596,10 +1620,12 @@ func _step_inquisitor_design_rules() -> void:
 		_ok(false, "检察官级 Lv40 生成无人机")
 	else:
 		var d40: EveShip = wing40[0].unit
-		var base_hp40: float = float(b.owner_hp0) * HP_RATIO
-		var expected_extra40: float = 1.5 * sim.skills._servant_total_attack(c, d40)
-		_ok(absf((d40.total_max_hp() - base_hp40) - expected_extra40) < 0.05,
-			"检察官级 Lv40 额外生命 = 仆从自身150%法攻（%.1f）" % expected_extra40)
+		var base_armor40: float = float(b.owner_armor0) * HP_RATIO
+		var expected_extra40: float = 2.0 * sim.skills._power(owner, true)
+		_ok(absf((d40.max_hp.armor - base_armor40) - expected_extra40) < 0.05
+			and absf(d40.hp.armor - d40.max_hp.armor) < 0.05
+			and absf(d40.max_hp.hull - float(b.owner_hull0) * HP_RATIO) < 0.05,
+			"检察官级 Lv40 额外装甲 = 200%%对甲伤害并加在装甲层（%.1f）" % expected_extra40)
 		for layer in d40.hp.keys(): d40.hp[layer] = d40.max_hp[layer] * 0.5
 		for i in 300:
 			owner.skill_cap = owner.skill_cap_max
@@ -1608,8 +1634,37 @@ func _step_inquisitor_design_rules() -> void:
 		var healed := true
 		for layer in d40.hp.keys():
 			if absf(d40.hp[layer] - d40.max_hp[layer]) > 0.01: healed = false
-		_ok(owner.skill_casts >= 2 and healed and float(wing40[0].boost) > sim.elapsed,
-			"检察官级 Lv40 满编重放同时恢复全部生命并加速（不是二选一）")
+		_ok(owner.skill_casts >= 2 and healed and float(wing40[0].boost) <= sim.elapsed,
+			"检察官级 Lv40 满编重放改为恢复全部生命（不再加攻速）")
+
+## ── 狂怒者级：Lv100 5 架无人机（3 轮齐射 = 15 发），Lv40 仍 3 架 ─────────
+func _step_vexor_drone_rules() -> void:
+	print("[vexor] 狂怒者级 Lv100：5 架无人机（3 轮齐射 = 15 发），Lv40 仍 3 架")
+	for level in [40, 100]:
+		var b: Dictionary = _drone_case_sim("vexor", level)
+		var sim = b.sim
+		var owner: EveShip = b.owner
+		_drone_case_cast(b)
+		var c: Dictionary = sim.skills.casts.get(owner.id, {})
+		var expected_drones: int = 5 if level >= 100 else 3
+		var drone_ids := {}
+		var shots := []
+		var listener := func(e: Dictionary) -> void:
+			if int(e.get("source_id", -1)) != owner.id: return
+			if e.get("kind", "") == "shot":
+				shots.append(e)
+				drone_ids[int(e.get("drone", -1))] = true
+		sim.skill_event.connect(listener)
+		owner.skill_cap = 0.0
+		for i in 500:
+			owner.skill_cap = 0.0
+			sim.step(0.01)
+		_ok(int(c.get("targets", []).size()) == expected_drones,
+			"狂怒者级 Lv%d 技能目标数=%d 架（实际 %d）" % [level, expected_drones, c.get("targets", []).size()])
+		_ok(drone_ids.size() == expected_drones and shots.size() == expected_drones * 3,
+			"狂怒者级 Lv%d 实际发射 %d 架 × 3 轮 = %d 发（实际 %d 架 %d 发）" % [level, expected_drones, expected_drones * 3, drone_ids.size(), shots.size()])
+		sim.skill_event.disconnect(listener)
+
 
 ## ── 未上场 AI 互战：不再只有玩家单方面掉血 ──────────────────────────────
 func _step_ai_duels() -> void:

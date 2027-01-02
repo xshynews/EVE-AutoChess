@@ -51,6 +51,8 @@ const EMPIRES := {"caldari":"加达里", "gallente":"盖伦特", "amarr":"艾玛
 
 var seats := {}
 var first_levels := {}
+# 单人离线（其余席位均为 AI）时解除支援牌/效应牌的等级段位限制。
+var unlock_all_cards := false
 var support_rng := RandomNumberGenerator.new()
 var pool := {}
 var _cards := {}
@@ -294,6 +296,13 @@ func roll_offer_slot(tier_level: int, rng: RandomNumberGenerator, commander_flow
 		excluded_ship_ids: Array = [], effect_pool: Array = [], excluded_fx_ids: Array = []) -> Dictionary:
 	var fx_rate: float = EFFECT_TABLE.shop_rate(tier_level) if not effect_pool.is_empty() else 0.0
 	if fx_rate > 0.0 and rng.randf() < fx_rate:
+		if unlock_all_cards:
+			var unlocked: Array = effect_pool.filter(func(d: Dictionary):
+				return str(d.id) not in excluded_fx_ids)
+			if unlocked.is_empty():
+				unlocked = effect_pool
+			var fx_def: Dictionary = unlocked[rng.randi_range(0, unlocked.size() - 1)]
+			return EFFECT_CARDS.make_offer(fx_def)
 		var fx_tier := _roll_tier(tier_level, rng)
 		var fx_opts: Array = effect_pool.filter(func(d: Dictionary):
 			return int(d.tier) == fx_tier and str(d.id) not in excluded_fx_ids)
@@ -795,7 +804,12 @@ func _offers(s: Dictionary, quality: int, rng: RandomNumberGenerator) -> Array:
 	for c in s.get("supports",[]): unavailable[c.id] = true
 	for draft in s.get("pending_support_drafts",[]):
 		for c in draft.offers: unavailable[c.id] = true
-	var candidates: Array = _playable[quality].filter(func(c):
+	var unlocked_pool: Array = _playable[quality]
+	if unlock_all_cards:
+		unlocked_pool = []
+		for q in _playable:
+			unlocked_pool.append_array(_playable[q])
+	var candidates: Array = unlocked_pool.filter(func(c):
 		return not unavailable.has(c.id) and SUPPORT_FX.RULES.has(c.id) and not SUPPORT_FX.Table.is_disabled(c))
 	return _sample(candidates,3,rng).duplicate(true)
 
