@@ -390,7 +390,13 @@ func _check_menu_wiring() -> void:
 	#   ② `FIRST_TIER_ID` 写的是旧 id `"guard_border"`（四档化后不存在）
 	#      ⇒ 就算切对了模式也永远返回 BATTLE_SCENE。**这是真 bug**：
 	#      新玩家第一次点「开始」直接进战斗，开场片头一次都没播过。
-	menu._on_mode_pressed(0)                       # 展开「自走棋」→ 选中「任务关卡」
+	# ★ 2027-01-02：主菜单默认改为星舰万象棋「标准 6 人局」；这里显式切到任务关卡，⛔ 不依赖默认选中项。
+	var camp_i := -1
+	for mi in menu._modes.size():
+		if String((menu._modes[mi] as Dictionary)["id"]) == "campaign":
+			camp_i = mi
+			break
+	menu._on_mode_pressed(camp_i)
 	_ok(String(menu._content_id()) == String(menu.FIRST_MODE_ID),
 			"已切到任务关卡（实际 %s）" % menu._content_id())
 	var first_tier := String((EveCampaignTiers.difficulties()[0] as Dictionary)["id"])

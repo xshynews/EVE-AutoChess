@@ -4,9 +4,7 @@ const CONTEXT := preload("res://scripts/starchess/sc_context.gd")
 const KITS := preload("res://scripts/starchess/sc_commander_kits.gd")
 const STAGE_3D := preload("res://scripts/starchess/sc_commander_stage.gd")
 const HARDWARE := preload("res://scripts/starchess/sc_hardware_icons.gd")
-const ACCOUNT := preload("res://scripts/starchess/sc_account_panel.gd")
 const SEAT_PROFILE_PANEL := preload("res://scripts/starchess/sc_seat_profile_panel.gd")
-const MP := preload("res://scripts/starchess/sc_multiplayer_panel.gd")
 const CODEX_SCRIPT := "res://scripts/starchess/sc_codex.gd"
 const CODEX_SCENE := "res://scenes/starchess/sc_codex.tscn"
 const FLEET_PAGE_SCRIPT := "res://scripts/starchess/sc_fleet_page.gd"
@@ -20,9 +18,7 @@ const INDEX_RAIL := Rect2(96, 893, 1424, 112)
 const PORTRAIT_WIDTH := 66.
 const RAIL_GAP := 8.
 const LAUNCH_PLATE := Rect2(1552, 922, 260, 62) # 开始游戏保持在右下原位（⛔ 不要再动）
-## 右侧竖排三个大按钮（2026-12-30）：上「注册账号」，中「联机大厅」，下「编辑本地ID」，位于红框区域（右对齐开始按钮右缘）。
-const ACCOUNT_PLATE := Rect2(1600, 552, 212, 84)
-const MULTIPLAYER_PLATE := Rect2(1600, 648, 212, 84)
+## 右侧只保留「编辑本地ID」（2027-01-02：注册账号 / 联机大厅入口已移到主菜单）。
 const LOCAL_ID_PLATE := Rect2(1600, 744, 212, 84)
 const MENU_PLATE := Rect2(1500, 166, 100, 38)
 const CODEX_PLATE := Rect2(1612, 166, 100, 38)
@@ -147,20 +143,13 @@ var _time_left := PICK_SECONDS
 var _choices: Array[Button] = []
 var _faces: Array[TextureRect] = []
 var _go: Button
-var _account
-var _account_button: Button
-var _mp
-var _mp_button: Button
 var _local_id_button: Button
-var _reopen_mp_after_login := false
 var _back: Button
 var _codex_button: Button
 var _fleet_button: Button
 var _settings_button: Button
 var _settings: SettingsMenu
 var _v_launch := LAUNCH_PLATE
-var _v_account := ACCOUNT_PLATE
-var _v_mp := MULTIPLAYER_PLATE
 var _v_local := LOCAL_ID_PLATE
 var _v_menu := MENU_PLATE
 var _v_codex := CODEX_PLATE
@@ -186,16 +175,6 @@ func _ready() -> void:
 	_ensure_lobby_fonts()
 	_settings = SettingsMenu.new(EveAudio.for_music(self, "draft"))
 	add_child(_settings)
-	_account = ACCOUNT.new()
-	add_child(_account)
-	_account.changed.connect(_on_account_changed)
-	_account.closed.connect(_on_account_panel_closed)
-	_mp = MP.new()
-	add_child(_mp)
-	_mp.closed.connect(_on_mp_closed)
-	_mp.session_changed.connect(_on_account_changed)
-	_mp.request_login.connect(_on_mp_request_login)
-	_mp.match_started.connect(_on_mp_match_started)
 	_stage_3d = STAGE_3D.new()
 	_stage_3d.name = "CommanderStage3D"
 	_stage_3d.show_behind_parent = true
@@ -248,8 +227,6 @@ func _ready() -> void:
 	_go = button("Start", LAUNCH_PLATE, "进入对局", _enter_battle, "", ICE_STEEL)
 	_go.disabled = true
 	_go.modulate.a = 0.
-	_account_button = _portal_button("Account", ACCOUNT_PLATE, "注册账号", "注册账号 / 登录与账号资料", _open_account, false)
-	_mp_button = _portal_button("Multiplayer", MULTIPLAYER_PLATE, "联机大厅", "联机大厅", _open_multiplayer, true)
 	_local_id_button = _portal_button("LocalId", LOCAL_ID_PLATE, "编辑本地ID", "编辑本地席位 ID（仅本地）", _open_seat_profile, false)
 	_back = button("MainMenu", MENU_PLATE, "返回主菜单", _settings.back_to_menu, "", ICE_STEEL)
 	_codex_button = button("Codex", CODEX_PLATE, "图鉴", _open_codex, "", ICE_STEEL)
@@ -259,7 +236,6 @@ func _ready() -> void:
 	_settings_button.process_mode = Node.PROCESS_MODE_ALWAYS
 	resized.connect(_layout)
 	_layout()
-	_sync_account_button()
 
 
 func _portal_button(id: String, rect: Rect2, label: String, description: String, action: Callable, primary := false) -> Button:
@@ -317,113 +293,16 @@ func _portal_style(primary: bool, state: String) -> StyleBoxFlat:
 	return sb
 
 
-func _open_account() -> void:
-	if _launching or _settings.visible or _account == null:
-		return
-	if _mp != null and _mp.visible:
-		return
-	_reopen_mp_after_login = false
-	_account.open_panel()
-
-
-func _open_multiplayer() -> void:
-	if _launching or _settings.visible or _account.visible or _mp == null:
-		return
-	_mp.open_panel()
-
-
 func _open_seat_profile() -> void:
-	if _launching or _settings.visible or (_account != null and _account.visible) or (_mp != null and _mp.visible):
+	if _launching or _settings.visible:
 		return
 	SEAT_PROFILE_PANEL.open_for(get_tree(), 0)
-
-
-func _on_mp_closed() -> void:
-	queue_redraw()
-
-
-func _on_mp_match_started(room: Dictionary) -> void:
-	if _launching or room.is_empty() or not bool(room.get("started", false)):
-		return
-	if not ACCOUNT.is_logged_in():
-		return
-	var members: Array = room.get("members", []) as Array if typeof(room.get("members", [])) == TYPE_ARRAY else []
-	var uid := str(CONTEXT.account_user.get("id", ""))
-	var my_slot := -1
-	for i in members.size():
-		if typeof(members[i]) == TYPE_DICTIONARY and str((members[i] as Dictionary).get("user_id", "")) == uid:
-			my_slot = int(members[i].get("slot", i))
-			if room.get("match_slots") is Dictionary:
-				my_slot = int(room.match_slots.get(uid, my_slot))
-			break
-	if my_slot < 0 or my_slot >= 6:
-		return
-	_launching = true
-	CONTEXT.online_mode = true
-	var is_host := uid == str(room.host_id) if room.has("host_id") else my_slot == 0
-	CONTEXT.online_role = "host" if is_host else "guest"
-	CONTEXT.online_human_count = room.match_slots.size() if room.get("match_slots") is Dictionary else members.size()
-	if not _picked.is_empty() and int(_picked[0]) >= 0:
-		CONTEXT.commander_index = int(_picked[0])
-	CONTEXT.online_slot = my_slot
-	CONTEXT.online_room_code = str(room.get("code", ""))
-	CONTEXT.online_room_mode = str(room.get("mode", "casual"))
-	CONTEXT.online_ai_fill = bool(room.get("ai_fill", true))
-	CONTEXT.online_members = members.duplicate(true)
-	CONTEXT.online_user_id = uid
-	var rank: Dictionary = CONTEXT.account_user.get("rank", {}) as Dictionary if typeof(CONTEXT.account_user.get("rank", {})) == TYPE_DICTIONARY else {}
-	CONTEXT.online_rank_label = str(rank.get("label", ""))
-	CONTEXT.player_picks = []
-	var sd := int(room.get("created_at", 0)) % 2000000011
-	CONTEXT.seed_value = 20261101 + sd if sd > 0 else 20261101 + int(room.get("started_at", 0)) % 2000000011
-	_mp.close_for_match()
-	EveUiAudio.play("menu.start")
-	CONTEXT.transition(self, CONTEXT.BATTLE, 0.3)
-
-
-func _on_mp_request_login() -> void:
-	_reopen_mp_after_login = true
-	if _mp != null and _mp.visible:
-		_mp.close()
-	if not _launching and not _settings.visible and not _account.visible:
-		_account.open_panel()
-
-
-func _on_account_panel_closed() -> void:
-	var reopen := _reopen_mp_after_login
-	_reopen_mp_after_login = false
-	if reopen and ACCOUNT.is_logged_in() and not _launching and not _settings.visible:
-		if _mp != null and not _mp.visible:
-			_mp.open_panel()
-			return
-	_on_account_closed()
-
-
-func _on_account_changed() -> void:
-	_sync_account_button()
-	if _mp != null:
-		_mp.on_account_changed()
-	queue_redraw()
-
-
-func _on_account_closed() -> void:
-	queue_redraw()
-
-
-func _sync_account_button() -> void:
-	if _account_button == null:
-		return
-	var state := "未登录"
-	if ACCOUNT.is_logged_in():
-		state = "已登录 · %s" % str(CONTEXT.account_user.get("display_id", ""))
-	_account_button.accessibility_name = "注册账号（%s）" % state
-	_account_button.tooltip_text = "注册账号 / 账号资料（%s）" % state
 
 
 func _open_codex() -> void:
 	if SEAT_PROFILE_PANEL.is_open() or get_node_or_null("ScCodex") != null or get_node_or_null("ScFleetPage") != null:
 		return
-	if _launching or _settings.visible or (_account != null and _account.visible) or (_mp != null and _mp.visible):
+	if _launching or _settings.visible:
 		return
 	if not ResourceLoader.exists(CODEX_SCENE):
 		push_warning("Missing codex scene: " + CODEX_SCENE)
@@ -442,7 +321,7 @@ func _open_codex() -> void:
 func _open_fleet() -> void:
 	if SEAT_PROFILE_PANEL.is_open() or get_node_or_null("ScCodex") != null or get_node_or_null("ScFleetPage") != null:
 		return
-	if _launching or _settings.visible or (_account != null and _account.visible) or (_mp != null and _mp.visible):
+	if _launching or _settings.visible:
 		return
 	if not ResourceLoader.exists(FLEET_PAGE_SCENE):
 		push_warning("Missing fleet page scene: " + FLEET_PAGE_SCENE)
@@ -485,33 +364,17 @@ func _layout() -> void:
 	_veil.position = origin + VEIL_BOUNDS.position
 	_go.position = origin + launch_rect.position
 	_go.size = launch_rect.size
-	var account_r := ACCOUNT_PLATE
-	var mp_r := MULTIPLAYER_PLATE
 	var local_r := LOCAL_ID_PLATE
 	if k > 1.001:
-		# 手机横屏：三枚竖排大钮比 1.3× 档再收 10%，底边落在下方横栏顶线（逻辑 y=840）上。
+		# 手机横屏：单枚「编辑本地ID」沿用原竖排三按钮的宽度与右缘，底边落在横栏顶线（逻辑 y=840）。
 		var btn_k := k * .9
-		var pw := ACCOUNT_PLATE.size.x * btn_k
-		var ph := ACCOUNT_PLATE.size.y * btn_k
-		var gap := (MULTIPLAYER_PLATE.position.y - ACCOUNT_PLATE.end.y) * btn_k
-		var right := ACCOUNT_PLATE.end.x
+		var pw := LOCAL_ID_PLATE.size.x * btn_k
+		var ph := LOCAL_ID_PLATE.size.y * btn_k
+		var right := LOCAL_ID_PLATE.end.x
 		var bottom := 840.0
-		var y3 := bottom - ph
-		var y2 := y3 - gap - ph
-		var y1 := y2 - gap - ph
-		account_r = Rect2(right - pw, y1, pw, ph)
-		mp_r = Rect2(right - pw, y2, pw, ph)
-		local_r = Rect2(right - pw, y3, pw, ph)
-		FONT.fs(_account_button, roundi(28.0 * btn_k))
-		FONT.fs(_mp_button, roundi(28.0 * btn_k))
+		local_r = Rect2(right - pw, bottom - ph, pw, ph)
 		FONT.fs(_local_id_button, roundi(28.0 * btn_k))
-	_v_account = account_r
-	_v_mp = mp_r
 	_v_local = local_r
-	_account_button.position = origin + account_r.position
-	_account_button.size = account_r.size
-	_mp_button.position = origin + mp_r.position
-	_mp_button.size = mp_r.size
 	_local_id_button.position = origin + local_r.position
 	_local_id_button.size = local_r.size
 	# 顶部四枚图标钮：放大 1.3×，右对齐保持在同一列。
@@ -571,16 +434,6 @@ func _input(event: InputEvent) -> void:
 		return
 	if SEAT_PROFILE_PANEL.is_open():
 		return
-	if _account != null and _account.visible:
-		if SettingsMenu.is_cancel(event):
-			get_viewport().set_input_as_handled()
-			_account.close()
-		return
-	if _mp != null and _mp.visible:
-		if SettingsMenu.is_cancel(event):
-			get_viewport().set_input_as_handled()
-			_mp.close()
-		return
 	if not _launching and SettingsMenu.is_cancel(event):
 		get_viewport().set_input_as_handled()
 		_settings.toggle()
@@ -589,7 +442,7 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if SEAT_PROFILE_PANEL.is_open():
 		return
-	if _settings.visible or (_account != null and _account.visible) or (_mp != null and _mp.visible):
+	if _settings.visible:
 		return
 	if _launching:
 		_launch_age = minf(LAUNCH_TIME, _launch_age + delta)
@@ -652,10 +505,6 @@ func _select(idx: int) -> void:
 
 func _on_pick(idx: int) -> void:
 	if _launching or idx < 0 or idx >= _roster.size():
-		return
-	if _account != null and _account.visible:
-		return
-	if _mp != null and _mp.visible:
 		return
 	_picked[0] = idx
 	_sweeps[idx] = 0.
@@ -985,10 +834,7 @@ func _ai_pick(idx: int) -> void:
 
 func _enter_battle() -> void:
 	if _launching or _settings.visible or SEAT_PROFILE_PANEL.is_open() \
-			or get_node_or_null("ScCodex") != null or get_node_or_null("ScFleetPage") != null \
-			or (_account != null and _account.visible):
-		return
-	if _mp != null and _mp.visible:
+			or get_node_or_null("ScCodex") != null or get_node_or_null("ScFleetPage") != null:
 		return
 	_launching = true
 	mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED

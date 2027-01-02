@@ -59,6 +59,11 @@ const HAN_REGULAR := "res://assets/fonts/XingjianSansSC-Regular.otf"
 const HAN_BOLD := "res://assets/fonts/XingjianSansSC-Bold.otf"
 const NOTO_REGULAR := "res://assets/fonts/NotoSansSC-Regular.ttf"
 const NOTO_BOLD := "res://assets/fonts/NotoSansSC-Bold.ttf"
+## ★ 2027-01-02：全局统一安装星舰黑体后，正文常规字重比旧版观感偏细（用户实测反馈）。
+##   [WHY] 保留 `install_theme` 全局安装星舰黑体不变（不倒退版本），只给常规字重做合成加粗。
+##   [NOTE] 0.55 为用户在 0 / 0.25 / 0.40 / 0.55 四档实机对比中选定；粗体 heavy() 不动。
+##   [NOTE] 按用户流程先落本地（未提交、未发包）；下次发包（0.16.1.22 / code73 起）随版本上线。
+const REGULAR_EMBOLDEN := 0.55
 static var _regular: Font = null
 static var _heavy: Font = null
 
@@ -119,7 +124,10 @@ static func _face(paths: Array[String], subset_path: String, weight: int) -> Fon
 
 static func regular() -> Font:
 	if _regular == null:
-		_regular = _face([HAN_REGULAR, HAN_BOLD], NOTO_REGULAR, 400)
+		var f := _face([HAN_REGULAR, HAN_BOLD], NOTO_REGULAR, 400)
+		if f is FontVariation:
+			(f as FontVariation).variation_embolden = REGULAR_EMBOLDEN
+		_regular = f
 	return _regular
 
 

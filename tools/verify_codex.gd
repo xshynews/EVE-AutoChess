@@ -26,6 +26,17 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 
+	# ★ 2027-01-02：主菜单默认改为星舰万象棋「标准 6 人局」；本自检验的是自走棋舰船图鉴入口，
+	#   先显式切回任务关卡（⛔ 不依赖默认选中项）。
+	var camp_i := -1
+	for i in menu._modes.size():
+		if String((menu._modes[i] as Dictionary)["id"]) == "campaign":
+			camp_i = i
+			break
+	menu._on_mode_pressed(camp_i)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
 	# ① 入口
 	var btn = menu.get("_codex_btn")
 	_ok(btn != null, "任务关卡下方有图鉴入口按钮")

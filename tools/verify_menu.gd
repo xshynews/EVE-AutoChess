@@ -361,11 +361,21 @@ func _step_build() -> void:
 		_ok(open_n == 1 and bool(cc[0]["open"]),
 				"只有斗地主可开始（可开始 %d 张，第 0 张=%s）"
 				% [open_n, str(bool(cc[0]["open"]))])
+	# ★ 2027-01-02：用户改默认选中「星舰万象棋 → 标准 6 人局」，进游戏先看到星舰万象棋菜单。
+	_ok(String((_menu._modes[_menu._mode_idx] as Dictionary)["id"]) == "starchess_std",
+			"★ 默认选中星舰万象棋「标准 6 人局」（实际 %s）"
+					% String((_menu._modes[_menu._mode_idx] as Dictionary)["id"]))
+	_ok(_menu._strip_panels.size() == 1,
+			"★ 默认显示标准 6 人局 1 张卡（实际 %d）" % _menu._strip_panels.size())
+	_ok(_menu.target_scene_for_start() == "res://scenes/starchess/sc_lobby.tscn",
+			"★ 默认点开始 ⇒ 星舰大厅（实际「%s」）" % _menu.target_scene_for_start())
+	# 任务关卡仍然要正常（显式切过去验，⛔ 不依赖默认选中项）
+	_menu._on_mode_pressed(_mode_index("campaign"))
 	_ok(_menu._strip_panels.size() == TIERS.DIFFICULTIES.size(),
 			"任务关卡出 %d 条难度长条（实际 %d）"
 					% [TIERS.DIFFICULTIES.size(), _menu._strip_panels.size()])
 	_ok(int(_menu._pick["campaign"]) == TIERS.default_index(),
-			"默认选中第 %d 档" % TIERS.default_index())
+			"任务关卡默认选中第 %d 档" % TIERS.default_index())
 
 	var bg: TextureRect = _menu.get_node_or_null("MenuBg") as TextureRect
 	_ok(bg != null, "底图节点存在")

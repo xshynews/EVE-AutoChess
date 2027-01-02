@@ -183,6 +183,14 @@ const STRIP_POS := Vector2(660, 296)
 const STRIP_W := 268.0
 const STRIP_H := 470.0
 const STRIP_GAP := 24.0
+## ★ 2027-01-02：主菜单右侧「快捷入口」列（账号注册 / 联机大厅 / 新手教学视频）。
+##   三个**上下等大**的方框，贴着当前模式卡片右侧，整列与标准 6 人局卡片上下居中。
+##   只在星舰万象棋菜单里显示（自走棋 4 档难度会把右侧铺满，不能压到卡片）。
+const QUICK_X := 960.0          # = STRIP_POS.x + STRIP_W + 32
+const QUICK_W := 268.0          # 与模式卡片同宽
+const QUICK_H := 90.0
+const QUICK_GAP := 55.0
+const QUICK_TOP := 341.0        # 296 + (470 - (3×90 + 2×55)) / 2
 ## 棋牌室用**方框**（2 行 2 列），比难度竖条矮得多。
 ## ⚠️ 两套尺寸都由模式表里的 `layout` 决定，⛔ 不在卡片代码里写死 ——
 ##    见 `_layout_of()`。将来再加网格型模式（比如更多棋牌）直接复用。
@@ -371,6 +379,14 @@ var _continue_btn: Button = null
 var _codex_btn: Button = null
 var _codex: Control = null
 var _sc_codex: Control = null
+## ★ 2027-01-02：主菜单快捷入口列 + 星舰账号 / 联机大厅面板（懒建，点开才加载脚本，
+##   避免把星舰大脚本的启动编译耗时代进主菜单）。
+var _quick_box: VBoxContainer = null
+var _sc_account = null
+var _sc_mp = null
+var _sc_account_script: Script = null
+var _sc_context_script: Script = null
+var _reopen_mp_after_login := false
 ## ★ 2026-10-30 热更状态行（版本号**上方**那行小字）。
 ##   ⚠️ 文本为空时整行隐藏 —— 平时玩家看到的还是干净的主界面，
 ##      只有「正在下载 / 已就绪重启生效 / 校验失败」时才有话说。
@@ -434,11 +450,12 @@ func _ready() -> void:
 	#      不写这一句就变成「进过一次战场 ⇒ 回主菜单也被放大」，
 	#      而本菜单是按 1920×1080 死坐标 + 1:1 烘好的背景图做的（放大就散了）。
 	#   ⚠️ 它不是「清掉玩家的设置」：值还在 settings.cfg 里，下次进战场照样放大。
-	# ★ 手机竖屏线（2027-01-01）：手机端走独立的 1080×2340 竖屏界面，
-	#   不复用下面的 1920×1080 横屏坐标构建。桌面端 is_active() 恒 false。
-	if PORTRAIT.is_active():
-		_ready_portrait()
-		return
+	# ★ 2027-01-02 用户定：本作是横屏游戏，手机端主菜单不再走 1080×2340 竖屏分支，
+	#   统一走下面的 1920×1080 横屏布局（窄屏窗口下由内容层居中 / expand 自适应）。
+	#   ⚠️ 热更 pck 改不了 Android 清单里的方向锁，所以手机端在这里用运行时方向
+	#      把旧包遗留的竖屏锁顶回横屏。
+	if OS.has_feature("mobile"):
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
 	UI_SCALE_SCRIPT.apply_scene_default(get_window())
 	# ★ 字号缩放：主菜单**恒定 100%**（2026-10-07，用户实测）。
 	#   ⚠️ 为什么不是 `load_from_settings()`：主菜单是按 1920×1080 死坐标排的
@@ -472,14 +489,15 @@ func _ready() -> void:
 	_rebuild_rows()
 	for m in _all_rows():
 		_pick[String(m["id"])] = 0
-	# ★ 2026-10-12：默认选中**「任务关卡」**（自走棋的主玩法）—— 主入口必须仍是自走棋。
-	# ★ 2026-10-28：疆域行已删 ⇒ 第一行就是「自走棋」父项，默认仍落在任务关卡。
-	_mode_idx = maxi(0, _index_of_id("campaign"))
+	# ★ 2027-01-02：默认选中**「星舰万象棋 → 标准 6 人局」**（用户定：进游戏先打开星舰万象棋菜单）。
+	#   按 id 找下标，⛔ 不写死位置（模式列表会增删）。
+	_mode_idx = maxi(0, _index_of_id(STAR_CHESS_STD_ID))
 	_build_brand()
 	_build_sys()
 	_build_version_tag()
 	_build_modes()
 	_build_strips()
+	_build_quick_entries()
 	_build_credits_panel()
 	_build_ack_panel()
 	# ★ 2026-10-10 设置窗**最后建** —— Godot 里后加的子节点画在上面，
@@ -1054,6 +1072,8 @@ func _arrive() -> void:
 	Motion.enter(_content.get_node("VersionTag"), Vector2(0,52), .64)
 	Motion.enter(_bug_btn, Vector2(0,52), .68)
 	Motion.enter(_ack_btn, Vector2(0,52), .72)
+	if _quick_box != null and _quick_box.visible:
+		Motion.enter(_quick_box, Vector2(84,0), .34)
 
 
 func _depart(target: String) -> void:
@@ -1080,7 +1100,7 @@ func _depart(target: String) -> void:
 		Motion.leave(_bug_btn, Vector2(0,76), .06)
 		Motion.leave(_ack_btn, Vector2(0,76), .04)
 		Motion.leave(_strip_row, Vector2(168,-32), .14)
-		for c in [_settings, _ack_panel, _credits_panel, _codex_btn, _update_tag, _toast, _codex, _upd_panel]:
+		for c in [_settings, _ack_panel, _credits_panel, _codex_btn, _update_tag, _toast, _codex, _upd_panel, _quick_box]:
 			if c and c.visible:
 				Motion.leave(c, Vector2(0,96), 0.)
 		sweep.tween_interval(.28)
@@ -1942,6 +1962,198 @@ func _build_strips() -> void:
 	_content.add_child(_codex_btn)
 
 
+## 主菜单右侧「账号注册 / 联机大厅 / 新手教学视频」三个等大方框（2027-01-02 用户定）。
+## 外观沿用星舰大厅右侧传送门按钮（深底 + 描边 + 顶部亮条），不是占位线框。
+func _build_quick_entries() -> void:
+	_quick_box = VBoxContainer.new()
+	_quick_box.name = "QuickEntries"
+	_quick_box.position = Vector2(QUICK_X, QUICK_TOP)
+	_quick_box.add_theme_constant_override("separation", int(QUICK_GAP))
+	_quick_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_content.add_child(_quick_box)
+	_quick_box.add_child(_quick_entry_button("QuickAccount", "账号注册",
+			"账号注册 / 登录与账号资料", _open_sc_account, false))
+	_quick_box.add_child(_quick_entry_button("QuickMultiplayer", "联机大厅",
+			"联机大厅", _open_sc_multiplayer, true))
+	_quick_box.add_child(_quick_entry_button("QuickTutorial", "新手教学视频",
+			"新手教学视频（后续直达 B 站新手教学合集）", _open_sc_tutorial, false))
+
+
+func _quick_entry_button(id: String, label: String, description: String,
+		action: Callable, primary: bool) -> Button:
+	var b := Button.new()
+	b.name = id
+	b.text = label
+	b.accessibility_name = description
+	b.tooltip_text = description
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.focus_mode = Control.FOCUS_ALL
+	b.custom_minimum_size = Vector2(QUICK_W, QUICK_H)
+	b.size = Vector2(QUICK_W, QUICK_H)
+	b.add_theme_font_override("font", FONT.heavy())
+	FONT.fs(b, 28)
+	b.add_theme_constant_override("outline_size", 0)
+	var ink := Color("eef5fa") if primary else Color("f4e7cd")
+	b.add_theme_color_override("font_color", ink)
+	b.add_theme_color_override("font_focus_color", ink)
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.add_theme_color_override("font_pressed_color", Color.WHITE)
+	b.add_theme_color_override("font_hover_pressed_color", Color.WHITE)
+	for state in ["normal", "hover", "pressed", "focus"]:
+		b.add_theme_stylebox_override(state, _quick_entry_style(primary, state))
+	var stripe := ColorRect.new()
+	stripe.color = Color("68b5d6") if primary else Color("c9a96a")
+	stripe.position = Vector2.ZERO
+	stripe.size = Vector2(QUICK_W, 2.)
+	stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(stripe)
+	b.pressed.connect(action)
+	return b
+
+
+func _quick_entry_style(primary: bool, state: String) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.set_corner_radius_all(3)
+	sb.set_border_width_all(1)
+	sb.content_margin_left = 16.
+	sb.content_margin_right = 16.
+	sb.content_margin_top = 10.
+	sb.content_margin_bottom = 8.
+	var hot := state == "hover" or state == "focus"
+	var down := state == "pressed"
+	if primary:
+		sb.bg_color = Color(0.07, 0.21, 0.28, 0.94) if not hot else Color(0.10, 0.30, 0.39, 0.97)
+		if down:
+			sb.bg_color = Color(0.04, 0.15, 0.21, 0.96)
+		sb.border_color = Color("9fdcf2") if not hot else Color("e6f7ff")
+	else:
+		sb.bg_color = Color(0.035, 0.075, 0.115, 0.92) if not hot else Color(0.08, 0.155, 0.215, 0.95)
+		if down:
+			sb.bg_color = Color(0.025, 0.06, 0.095, 0.95)
+		sb.border_color = Color(0.74, 0.63, 0.43, 0.88) if not hot else Color("f4e7cd")
+	return sb
+
+
+func _ensure_sc_panels() -> void:
+	if _sc_account == null:
+		if _sc_account_script == null:
+			_sc_account_script = load("res://scripts/starchess/sc_account_panel.gd") as Script
+		if _sc_account_script != null:
+			_sc_account = _sc_account_script.new()
+			_sc_account.name = "StarChessAccount"
+			add_child(_sc_account)
+			_sc_account.changed.connect(_on_sc_account_changed)
+			_sc_account.closed.connect(_on_sc_account_closed)
+	if _sc_mp == null:
+		var mp_script := load("res://scripts/starchess/sc_multiplayer_panel.gd") as Script
+		if mp_script != null:
+			_sc_mp = mp_script.new()
+			_sc_mp.name = "StarChessMultiplayer"
+			add_child(_sc_mp)
+			_sc_mp.session_changed.connect(_on_sc_account_changed)
+			_sc_mp.request_login.connect(_on_sc_mp_request_login)
+			_sc_mp.match_started.connect(_on_sc_mp_match_started)
+
+
+func _open_sc_account() -> void:
+	if _launching or _portrait or _ack_open:
+		return
+	if _sc_mp != null and _sc_mp.visible:
+		return
+	if Motion.presented(_settings) or is_instance_valid(_sc_codex):
+		return
+	_ensure_sc_panels()
+	if _sc_account == null:
+		return
+	_reopen_mp_after_login = false
+	_sc_account.open_panel()
+
+
+func _open_sc_multiplayer() -> void:
+	if _launching or _portrait or _ack_open:
+		return
+	if _sc_account != null and _sc_account.visible:
+		return
+	if Motion.presented(_settings) or is_instance_valid(_sc_codex):
+		return
+	_ensure_sc_panels()
+	if _sc_mp == null:
+		return
+	_sc_mp.open_panel()
+
+
+func _open_sc_tutorial() -> void:
+	if _launching:
+		return
+	# 占位：以后这里换成打开 B 站新手教学合集超链接（URL 待用户提供）。
+	_show_toast("新手教学视频即将上线 —— 开放后这里直达 B 站新手教学合集")
+
+
+func _on_sc_account_changed() -> void:
+	if _sc_mp != null:
+		_sc_mp.on_account_changed()
+
+
+func _on_sc_account_closed() -> void:
+	var reopen := _reopen_mp_after_login
+	_reopen_mp_after_login = false
+	if not reopen or _sc_account_script == null:
+		return
+	if bool(_sc_account_script.call(&"is_logged_in")) and _sc_mp != null and not _sc_mp.visible:
+		_sc_mp.open_panel()
+
+
+func _on_sc_mp_request_login() -> void:
+	_reopen_mp_after_login = true
+	if _sc_mp != null and _sc_mp.visible:
+		_sc_mp.close()
+	if _sc_account != null and not _sc_account.visible:
+		_sc_account.open_panel()
+
+
+## 联机大厅点「开始对局」后从主菜单直接进战场（口径同大厅的 _on_mp_match_started）。
+func _on_sc_mp_match_started(room: Dictionary) -> void:
+	if _launching or room.is_empty() or not bool(room.get("started", false)):
+		return
+	if _sc_account_script == null or not bool(_sc_account_script.call(&"is_logged_in")):
+		return
+	if _sc_context_script == null:
+		_sc_context_script = load(STAR_CONTEXT_PATH) as Script
+	var ctx := _sc_context_script
+	if ctx == null:
+		return
+	var members: Array = room.get("members", []) as Array if typeof(room.get("members", [])) == TYPE_ARRAY else []
+	var uid := str(ctx.account_user.get("id", ""))
+	var my_slot := -1
+	for i in members.size():
+		if typeof(members[i]) == TYPE_DICTIONARY and str((members[i] as Dictionary).get("user_id", "")) == uid:
+			my_slot = int(members[i].get("slot", i))
+			if room.get("match_slots") is Dictionary:
+				my_slot = int(room.match_slots.get(uid, my_slot))
+			break
+	if my_slot < 0 or my_slot >= 6:
+		return
+	_launching = true
+	ctx.online_mode = true
+	var is_host := uid == str(room.host_id) if room.has("host_id") else my_slot == 0
+	ctx.online_role = "host" if is_host else "guest"
+	ctx.online_human_count = room.match_slots.size() if room.get("match_slots") is Dictionary else members.size()
+	ctx.online_slot = my_slot
+	ctx.online_room_code = str(room.get("code", ""))
+	ctx.online_room_mode = str(room.get("mode", "casual"))
+	ctx.online_ai_fill = bool(room.get("ai_fill", true))
+	ctx.online_members = members.duplicate(true)
+	ctx.online_user_id = uid
+	var rank: Dictionary = ctx.account_user.get("rank", {}) as Dictionary if typeof(ctx.account_user.get("rank", {})) == TYPE_DICTIONARY else {}
+	ctx.online_rank_label = str(rank.get("label", ""))
+	ctx.player_picks = []
+	var sd := int(room.get("created_at", 0)) % 2000000011
+	ctx.seed_value = 20261101 + sd if sd > 0 else 20261101 + int(room.get("started_at", 0)) % 2000000011
+	_sc_mp.close_for_match()
+	get_node("/root/EveUiAudio").play("menu.start")
+	ctx.transition(self, ctx.BATTLE, 0.3)
+
+
 ## 打开舰船图鉴（懒建；浮层挂根节点 = 屏幕空间，手机档不会被设计空间裁掉）。
 func _open_codex() -> void:
 	var id := _content_id()
@@ -2181,6 +2393,9 @@ func _refresh(first := false) -> void:
 	Motion.panel(_credits_panel, credits and not _ack_open, .12 if credits and not _ack_open else 0.)
 	var codex_delay := .82 if first else .27
 	Motion.panel(_codex_btn, codex, codex_delay if codex else 0.)
+	if _quick_box != null:
+		_quick_box.visible = not credits and not _ack_open and (
+				id == STAR_CHESS_STD_ID or id == STAR_CHESS_MODE_ID or id == STAR_CHESS_CODEX_ID)
 	if id == _grid_mode:
 		if not credits:
 			Motion.panel(_strip_row, not _ack_open, 0. if _ack_open else .12)
@@ -2497,6 +2712,17 @@ func _step_mode(direction: int) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
+	# 星舰账号 / 联机大厅面板开着：键盘只留给 Esc 关闭，不切背后的模式与卡片。
+	if _sc_account != null and _sc_account.visible:
+		if event.keycode == KEY_ESCAPE:
+			_sc_account.close()
+			get_viewport().set_input_as_handled()
+		return
+	if _sc_mp != null and _sc_mp.visible:
+		if event.keycode == KEY_ESCAPE:
+			_sc_mp.close()
+			get_viewport().set_input_as_handled()
+		return
 	# ★ 2026-10-10 设置窗开着 ⇒ 菜单的键盘导航**让位**（只留 Esc 关窗）：
 	#   否则玩家在窗里调设置时，背后的模式/难度还跟着上下左右键乱跳；
 	#   而 Esc 原本是「退出游戏」——窗开着时直接退游会吓人，先关窗才对。
@@ -2573,7 +2799,8 @@ func _ready_portrait() -> void:
 	_rebuild_rows()
 	for m in _all_rows():
 		_pick[String(m["id"])] = 0
-	var idx := _index_of_id("campaign")
+	# ★ 2027-01-02：与桌面端一致，默认选中「星舰万象棋 → 标准 6 人局」。
+	var idx := _index_of_id(STAR_CHESS_STD_ID)
 	_mode_idx = idx if idx >= 0 else 0
 	_pt_active_top = _pt_top_id_of(_mode_idx)
 	_pt_build_shell()
