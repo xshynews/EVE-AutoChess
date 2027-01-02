@@ -404,21 +404,19 @@ static func _publish_keyword(state: Dictionary, i: int, tag: String, targets: Ar
 
 
 ## 谋断 and 神授皇权 replay an entry, never the surrounding faction play.
-static func replay_entry(state: Dictionary, unit_idx: int, rng: RandomNumberGenerator = null,
-		source: Dictionary = {}) -> void:
+static func replay_entry(state: Dictionary, unit_idx: int, rng: RandomNumberGenerator = null) -> void:
 	_ensure(state)
 	if not _valid(state, unit_idx): return
 	var u: Dictionary = state.units[unit_idx]
-	var face: Dictionary = source if not source.is_empty() else u
-	if not _entry(face): return
+	if not _entry(u): return
 	# Explicit replays also reach support listeners, without reopening faction play.
 	var settled := bool(u.get("_entry_settled", false))
 	if settled: u.erase("_entry_settled")
 	rng = _rng(state, rng)
-	var rank := _rank(face)
+	var rank := _rank(u)
 	var targets := []
 	var gain := 0
-	match _id(face):
+	match _id(u):
 		"kestrel":
 			state.free_rerolls += rank
 		"corax", "caracal":
@@ -523,12 +521,12 @@ static func on_merge(state: Dictionary, merged_unit_idx: int, rng: RandomNumberG
 					_event(state, "resonance", i, "合流", [merged_unit_idx])
 					grant_tactic(state, STRATEGIES[rng.randi_range(0, 3)] + suffix, i)
 	# Finish indexed listeners before a standalone breakthrough moves the hull.
-	# A card played into an existing same-name ship merges, but the played
-	# card's own 【入场】 and faction listeners still have to fire
-	# (e.g. Kestrel into a T2 Manticore, or any Caladari card into a Bantam).
+	# A card played into an existing same-name ship merges, but the resulting
+	# ship's 【入场】 and faction listeners still have to fire. Use the merged
+	# unit's rank: Kestrel into a T2 Manticore gives the Manticore +2 refreshes.
 	if not incoming.is_empty() and not bool(incoming.get("_entry_settled", false)):
-		if _entry(incoming):
-			replay_entry(state, merged_unit_idx, rng, incoming)
+		if _valid(state, merged_unit_idx) and _entry(state.units[merged_unit_idx]):
+			replay_entry(state, merged_unit_idx, rng)
 		_faction_play(state, incoming, -1)
 		incoming["_entry_settled"] = true
 	if promotion != null: promotion.finish_t2_return(state)

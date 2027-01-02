@@ -1107,7 +1107,7 @@ func _step_kestrel_entry_rules() -> void:
 	st.hand.append(incoming)
 	var merged: bool = ms.deploy_from_hand(st, 0, Vector2i(9, 6), rng)
 	KW.on_merge(st, 0, rng, incoming)
-	_ok(merged and int(st.free_rerolls) == 2, "合流进蝎尾怪时新打出的茶隼级仍补发 1 次免费刷新")
+	_ok(merged and int(st.free_rerolls) == 3, "合流进蝎尾怪时按合流后的品阶补发 2 次免费刷新")
 	# 真实战场链路：先打出蝎尾怪，再打茶隼级合流
 	var prev: int = CONTEXT.commander_index
 	CONTEXT.commander_index = 0
@@ -1137,7 +1137,7 @@ func _step_kestrel_entry_rules() -> void:
 	var base_idx: int = cards.find_custom(func(c): return is_same(c, base))
 	game.play_hand_card(base_idx)
 	await _wait(0.3)
-	_ok(int(game._free_rerolls) - after_t2 == 1, "蝎尾怪站场后再打茶隼级合流，补发 1 次免费刷新")
+	_ok(int(game._free_rerolls) - after_t2 == 2, "蝎尾怪站场后再打茶隼级合流，按合流后品阶补发 2 次免费刷新")
 
 
 ## ── 其他T2船打普通型：入场 / 阵营监听 / 合流关键词在合流时都要触发 ─────────
@@ -1165,8 +1165,8 @@ func _step_t2_keyword_rules() -> void:
 	ms.deploy_from_hand(s, 0, Vector2i(9, 6), rng)
 	var ex_mid := int(ex.level)
 	KW.on_merge(s, 0, rng, ex_in)
-	_ok(int(ex.level) - ex_mid == 3 and int(s.amarr_royalty) == 3,
-			"刽子手普通型合流入T2：入场仍给自身+3级与皇权+3")
+	_ok(int(ex.level) - ex_mid == 6 and int(s.amarr_royalty) == 6,
+			"刽子手普通型合流入T2：按合流后品阶给自身+6级与皇权+6")
 
 	# 矮脚鸡 T2 在场：打出普通加达里牌合流入已有 T2，仍触发「加达里」等级监听
 	var ms2 = MS.new()
@@ -1203,8 +1203,8 @@ func _step_t2_keyword_rules() -> void:
 		var diff := int(s2.units[i].get("level", 1)) - int(before[i])
 		if diff == 2: boosted += 1
 		elif diff != 0: wrong += 1
-	_ok(boosted == 3 and wrong == 0 and int(s2.free_rerolls) == 1,
-			"矮脚鸡T2监听：合流打出加达里牌仍令最低3艘+2（%d/3），同时茶隼入场+1刷新" % boosted)
+	_ok(boosted == 3 and wrong == 0 and int(s2.free_rerolls) == 2,
+			"矮脚鸡T2监听：合流打出加达里牌仍令最低3艘+2（%d/3），同时茶隼按合流后品阶+2刷新" % boosted)
 
 	# 启示级 T2 在场：打出普通艾玛牌合流仍触发皇权+6
 	var ms3 = MS.new()
