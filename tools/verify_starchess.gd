@@ -56,6 +56,7 @@ func _run() -> void:
 	await _step_copy_battle_flow()
 	await _step_kestrel_entry_rules()
 	_step_t2_keyword_rules()
+	_step_algos_stacking_rules()
 	await _step_ai_duels()
 	# Release the looping score and persistent UI voices before closing the mixer.
 	if is_instance_valid(_scene):
@@ -1250,6 +1251,99 @@ func _step_t2_keyword_rules() -> void:
 	KW.on_merge(s4, 1, rng, kin4)
 	_ok(int(kt4.get("level", 1)) - kv_mid == 1 and int(s4.free_rerolls) == 1,
 			"因卡萨斯合流关键词仍生效（合流舰额外+1级），茶隼入场也生效")
+
+
+## ── 阿尔格斯级：每次施法独立 10 秒倒计时，允许叠加 ───────────────────
+func _step_algos_stacking_rules() -> void:
+	print("[algos] 技能叠加：两次施法各自计时，旧无人机到期不关闭新无人机")
+	const MS = preload("res://scripts/starchess/sc_match_systems.gd")
+	const KW = preload("res://scripts/starchess/sc_keyword_engine.gd")
+	const ADAPTER = preload("res://scripts/starchess/sc_ship_adapter.gd")
+	const STATUS = preload("res://scripts/ui/eve_status_icons.gd")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20270102
+	var ms = MS.new()
+	var own: Dictionary = ms.new_seat(0, "")
+	var algos_card: Dictionary = ADAPTER.find_card("algos").duplicate(true)
+	algos_card.cell = Vector2i(6, 1)
+	algos_card["level"] = 1
+	algos_card["temp_level"] = 0
+	algos_card["equips"] = []
+	own.units.append(algos_card)
+	var ally_card: Dictionary = ADAPTER.find_card("moa").duplicate(true)
+	ally_card.cell = Vector2i(6, 3)
+	ally_card["level"] = 1
+	ally_card["temp_level"] = 0
+	ally_card["equips"] = []
+	own.units.append(ally_card)
+	var foe: Dictionary = ms.new_seat(1, "")
+	var foe_card: Dictionary = ADAPTER.find_card("abaddon").duplicate(true)
+	foe_card.cell = Vector2i(1, 1)
+	foe_card["level"] = 1
+	foe_card["temp_level"] = 0
+	foe_card["equips"] = []
+	foe.units.append(foe_card)
+	var sim = EveBattleSimulator.new()
+	sim.set_seed(20270102)
+	ms.setup_combat(sim, own, foe, rng)
+	KW.bind_combat_hooks(sim, {0: own, 1: foe})
+	var status = STATUS.new()
+	sim.skill_event.connect(status.on_skill)
+	for sh in sim.ships:
+		for layer in sh.hp.keys():
+			sh.max_hp[layer] = 1000000.0
+			sh.hp[layer] = 1000000.0
+	var algos: EveShip = null
+	for sh in sim.ships:
+		if sh.team == 0 and sh.ship_key == &"algos":
+			algos = sh
+	if algos == null:
+		_ok(false, "阿尔格斯级叠加测试：找到阿尔格斯级")
+		return
+	var first: Dictionary = {}
+	var second: Dictionary = {}
+	var first_start := -1.0
+	var second_start := -1.0
+	var first_end := -1.0
+	var second_end := -1.0
+	var max_active := 0
+	var overlap_stacks := -1
+	var after_first_stacks := -1
+	for i in 7000:
+		sim.step(0.01)
+		var active_n: int = (1 if sim.skills.casts.has(algos.id) else 0) 			+ (sim.skills.extra_casts.get(algos.id, []) as Array).size()
+		max_active = maxi(max_active, active_n)
+		if int(algos.skill_casts) == 1 and second.is_empty():
+			algos.skill_cap = algos.skill_cap_max
+		if int(algos.skill_casts) >= 2 and second.is_empty():
+			var extra: Array = sim.skills.extra_casts.get(algos.id, [])
+			if not extra.is_empty():
+				first = extra[0]
+				second = sim.skills.casts[algos.id]
+				first_start = float(first.start)
+				second_start = float(second.start)
+				overlap_stacks = int(status.active(algos, sim.elapsed).get("drone", {}).get("stacks", 0))
+		if not second.is_empty():
+			algos.skill_cap = 0.0
+		if not first.is_empty() and first_end < 0.0 and not sim.skills._is_cast_live(first):
+			first_end = sim.elapsed
+			after_first_stacks = int(status.active(algos, sim.elapsed).get("drone", {}).get("stacks", 0))
+			_ok(sim.skills._is_cast_live(second), "阿尔格斯级旧技能到期时，新技能仍保持活跃")
+		if not second.is_empty() and second_end < 0.0 and not sim.skills._is_cast_live(second):
+			second_end = sim.elapsed
+			break
+	var overlapped: bool = not first.is_empty() and not second.is_empty() and max_active == 2
+	_ok(overlapped, "阿尔格斯级再次施放时允许叠加，同时存在 2 组无人机")
+	_ok(overlapped and second_start > first_start and second_start < first_end,
+		"阿尔格斯级第二次施法早于第一次技能结束（独立叠加而不是替换）")
+	_ok(first_end > 0.0 and absf((first_end - first_start) - 10.155) < 0.06
+		and int(first.cursor) == first.events.size(),
+		"阿尔格斯级第一组无人机从自身施法起点计满约 10.155 秒后自然到期")
+	_ok(second_end > 0.0 and absf((second_end - second_start) - 10.155) < 0.06
+		and int(second.cursor) == second.events.size() and int(algos.skill_casts) == 2,
+		"阿尔格斯级第二组无人机独立计满约 10.155 秒，第一组到期不会中断第二组")
+	_ok(overlap_stacks == 2, "阿尔格斯级叠加期间状态图标显示 2 组无人机（实际 %d）" % overlap_stacks)
+	_ok(after_first_stacks == 1, "第一组到期后状态图标保留第二组（实际 %d）" % after_first_stacks)
 
 
 ## ── 未上场 AI 互战：不再只有玩家单方面掉血 ──────────────────────────────

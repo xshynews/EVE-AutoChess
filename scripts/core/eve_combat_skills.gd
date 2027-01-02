@@ -19,7 +19,8 @@ var _owner: WeakRef
 var sim: EveBattleSimulator:
 	get: return _owner.get_ref()
 var aim: Targets
-var casts := {} # source id -> live activation
+var casts := {} # source id -> newest live activation
+var extra_casts := {} # source id -> [older live activations] (Algos drones stack independently)
 var priority := {} # team -> pulled target
 var _moves := {}
 var _assists := {}
@@ -127,8 +128,9 @@ func _sync_cap_stage(s: EveShip, stage: int) -> void:
 
 
 func clear() -> void:
-	for c in casts.values():
-		_close(c, true)
+	while not casts.is_empty():
+		_close(casts.values()[0], true)
+	extra_casts.clear()
 	for id: int in sim.sc_pacing:
 		sim.sc_pacing[id].clear_pending()
 	for s in sim.ships:
@@ -155,6 +157,42 @@ func _emit(c: Dictionary, kind: String, target: EveShip, data := {}) -> void:
 	sim.skill_event.emit(e)
 
 
+func _is_cast_live(c: Dictionary) -> bool:
+	var id: int = c.source.id
+	if casts.has(id) and is_same(casts[id], c): return true
+	for active: Dictionary in extra_casts.get(id, []):
+		if is_same(active, c): return true
+	return false
+
+
+## Algos stacks one independent drone group per cast. Keep the newest cast in
+## `casts` for existing single-cast readers, and park older live casts here.
+func _stash_cast(c: Dictionary) -> void:
+	var id: int = c.source.id
+	if not casts.has(id) or not is_same(casts[id], c): return
+	casts.erase(id)
+	var list: Array = extra_casts.get_or_add(id, [])
+	list.append(c)
+
+
+func _remove_cast(c: Dictionary) -> bool:
+	var id: int = c.source.id
+	if casts.has(id) and is_same(casts[id], c):
+		casts.erase(id)
+		var list: Array = extra_casts.get(id, [])
+		if not list.is_empty():
+			casts[id] = list.pop_back()
+			if list.is_empty(): extra_casts.erase(id)
+		return true
+	var list: Array = extra_casts.get(id, [])
+	for i in range(list.size() - 1, -1, -1):
+		if is_same(list[i], c):
+			list.remove_at(i)
+			if list.is_empty(): extra_casts.erase(id)
+			return true
+	return false
+
+
 func _end_cloak(c: Dictionary) -> void:
 	var effects: Dictionary = c.source.skill_effects
 	if effects.get("untargetable", {}).get("serial") == c.serial:
@@ -162,7 +200,7 @@ func _end_cloak(c: Dictionary) -> void:
 
 
 func _close(c: Dictionary, cancel := false) -> void:
-	if not casts.erase(c.source.id):
+	if not _remove_cast(c):
 		return
 	for id in _moves.keys():
 		if _moves[id].serial == c.serial:
@@ -219,8 +257,11 @@ func _expire_unit(s: EveShip) -> void:
 func interrupt(s: EveShip) -> void:
 	if s.has_meta(&"sc_pacing"):
 		sim.sc_pacing_for(s).cancel_windups()
-	if casts.has(s.id):
-		_close(casts[s.id], true)
+	var active: Array = []
+	if casts.has(s.id): active.append(casts[s.id])
+	active.append_array(extra_casts.get(s.id, []))
+	for c: Dictionary in active:
+		_close(c, true)
 	s.skill_memory.erase("drone")
 	for drone in s.skill_memory.get("wing",[]): _expire_unit(drone.unit)
 	s.skill_memory.erase("wing")
@@ -794,8 +835,11 @@ func step() -> void:
 			interrupt(s)
 			continue
 		_passives(s)
+		var extras: Array = extra_casts.get(s.id, []).duplicate()
 		if casts.has(s.id):
 			_advance(casts[s.id])
+		for c: Dictionary in extras:
+			if _is_cast_live(c): _advance(c)
 
 	for s in sim.ships:
 		var pace := sim.sc_pacing_for(s)
@@ -813,7 +857,8 @@ func step() -> void:
 			continue
 		var current: Dictionary = casts.get(s.id, {})
 		var refresh := s.ship_key in [&"raven",&"inquisitor",&"tristan",&"stabber"]
-		if not current.is_empty() and not (refresh and current.cursor == current.events.size()):
+		var stacking := s.ship_key == &"algos"
+		if not current.is_empty() and not stacking and not (refresh and current.cursor == current.events.size()):
 			continue
 		var rule := _rule(s)
 		if is_blink_cast(s, rule) and is_laser_attacking(s):
@@ -836,7 +881,7 @@ func step() -> void:
 		var targets := _select(s, rule)
 		if targets.is_empty():
 			continue
-		if casts.has(s.id):
+		if casts.has(s.id) and not stacking:
 			_close(casts[s.id])
 			if pace and (not s.alive or s.skill_disabled()):
 				continue
@@ -887,6 +932,8 @@ func _begin(s: EveShip, r: Dictionary, targets: Array) -> void:
 			if not pair.is_empty():
 				c.rule.flat = pair[0]
 				c.rule.armor = pair[1]
+	if s.ship_key == &"algos" and casts.has(s.id):
+		_stash_cast(casts[s.id])
 	casts[s.id] = c
 	_plan(c)
 	var ids := targets.map(func(t): return t.id)
@@ -1054,7 +1101,7 @@ func _advance(c: Dictionary) -> void:
 				_tick(c)
 			"regen": _heal(c, c.source, &"shield", c.rule.regen * _power(c.source, false))
 			"linger": _links(c, false)
-		if not casts.has(c.source.id):
+		if not _is_cast_live(c):
 			return
 	if c.has("evolved") and c.key == "brutix" and c.rule.has("track") and not c.has("tracked") and ms < c.rule.second:
 		if c.point.distance_to(c.target.body.position) > CELL*c.rule.radius:

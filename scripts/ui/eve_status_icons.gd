@@ -56,7 +56,7 @@ static func _stack_font() -> FontVariation:
 		_stack_fv = fv
 	return _stack_fv
 
-var casts := {}
+var casts := {} # source id -> {serial: cast}; independent overlapping casts stay separate
 var _pulses := {}
 var _durations := {}
 var _suppressed := {}
@@ -73,14 +73,28 @@ func electronic(snapshot: Dictionary) -> void:
 		_jams[jam.target_id] = jam.remaining
 
 
+func _cast_for(id: int, serial: int) -> Dictionary:
+	return casts.get(id, {}).get(serial, {})
+
+
+func _latest_cast(id: int) -> Dictionary:
+	var best: Dictionary = {}
+	for c: Dictionary in casts.get(id, {}).values():
+		if best.is_empty() or float(c.start) > float(best.start): best = c
+	return best
+
+
 func on_skill(e: Dictionary) -> void:
 	var id: int = e.source_id
 	match e.kind:
 		"start":
-			casts[id] = {"serial":e.serial, "start":e.time, "duration":e.duration,
-					"drones":0, "links":{}}
+			var bucket: Dictionary = casts.get_or_add(id, {})
+			bucket[e.serial] = {"serial":e.serial, "source_id":id, "start":e.time,
+					"duration":e.duration, "drones":0, "links":{}}
 		"end", "cancel":
-			casts.erase(id)
+			var bucket: Dictionary = casts.get(id, {})
+			bucket.erase(e.serial)
+			if bucket.is_empty(): casts.erase(id)
 		"status":
 			_durations.get_or_add(e.target_id, {})[e.effect] = e.duration
 		"barrier":
@@ -92,13 +106,15 @@ func on_skill(e: Dictionary) -> void:
 			elif e.kind == "charge" and e.amount < 0:
 				_pulses.get_or_add(e.target_id, {})["drain"] = e.time + PULSE
 		"drone":
-			if casts.has(id):
-				casts[id].drones = e.count
+			var cast: Dictionary = _cast_for(id, e.serial)
+			if not cast.is_empty():
+				cast.drones = e.count
 				if e.ship == "tristan":
-					_durations.get_or_add(id, {})["guard"] = casts[id].duration
+					_durations.get_or_add(id, {})["guard"] = cast.duration
 		"link":
-			if casts.has(id):
-				casts[id].links[e.target_id] = true
+			var cast: Dictionary = _cast_for(id, e.serial)
+			if not cast.is_empty():
+				cast.links[e.target_id] = true
 
 
 static func _stack_count(value: Variant) -> int:
@@ -160,7 +176,7 @@ func active(ship: EveShip, now: float) -> Dictionary:
 	if not guards.is_empty():
 		result.guard = entry(guards.back() - now, durations.get("guard", INF), guards.size())
 	if memory.has("drone"):
-		result.drone = entry(INF, INF, casts.get(id, {}).get("drones", 1))
+		result.drone = entry(INF, INF, _latest_cast(id).get("drones", 1))
 		if memory.drone.boost > now:
 			result.speed = entry(memory.drone.boost - now, Rules.BOOK.inquisitor.duration)
 	if memory.has("ashes"):
@@ -172,13 +188,29 @@ func active(ship: EveShip, now: float) -> Dictionary:
 	if memory.get("extra", false):
 		result.extra = entry()
 	for source in casts:
-		var c: Dictionary = casts[source]
-		var left: float = c.start + c.duration - now
-		if left <= 0: continue
-		if source == id and c.drones > 0 and not memory.has("drone") and guards.is_empty():
-			result.drone = entry(left, c.duration, c.drones)
-		if c.links.has(id) or (source == id and not c.links.is_empty()):
-			result.link = entry(left, c.duration)
+		var total_drones := 0
+		var drone_left := 0.0
+		var drone_duration := INF
+		var link_left := 0.0
+		var link_duration := INF
+		var linked := false
+		for c: Dictionary in casts[source].values():
+			var left: float = float(c.start) + float(c.duration) - now
+			if left <= 0: continue
+			if int(c.drones) > 0:
+				total_drones += int(c.drones)
+				if left > drone_left:
+					drone_left = left
+					drone_duration = float(c.duration)
+			if c.links.has(id) or (source == id and not c.links.is_empty()):
+				linked = true
+				if left > link_left:
+					link_left = left
+					link_duration = float(c.duration)
+		if source == id and total_drones > 0 and not memory.has("drone") and guards.is_empty():
+			result.drone = entry(drone_left, drone_duration, total_drones)
+		if linked:
+			result.link = entry(link_left, link_duration)
 	return result
 
 
