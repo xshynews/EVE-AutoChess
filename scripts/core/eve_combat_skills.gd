@@ -15,6 +15,11 @@ const BLINK_SETTLE_SEC := 0.16
 const BLINK_SKILL_KEYS := [&"abaddon", &"typhoon", &"ferox", &"omen", &"dragoon", &"prophecy", &"incursus"]
 const LASER_SKILL_KEYS := [&"coercer", &"maller", &"apocalypse", &"executioner", &"augoror", &"inquisitor"]
 const DRONE_CAST_KEYS := ["algos", "vexor", "inquisitor"]
+# 王者万象棋 v2.3.1（2027-01-02）米莱狄机械仆从面板：
+# 455 生命 / 1080 主人生命，自身法攻 91 / 主人 117，攻速 1.0 / 主人 0.6。
+const INQUISITOR_DRONE_HP_RATIO := 455.0 / 1080.0
+const INQUISITOR_DRONE_ATTACK_RATIO := 91.0 / 117.0
+const INQUISITOR_DRONE_SPEED_RATIO := 1.0 / 0.6
 
 var _owner: WeakRef
 var sim: EveBattleSimulator:
@@ -1232,18 +1237,13 @@ func _activate(c: Dictionary) -> void:
 			for ash in m.get("ashes",[]):
 				_emit(c,"field",s,{"center":ash.p,"radius":CELL*r.radius,"existing":true})
 		"inquisitor":
+			# 基础 1 架 / Lv10 2 架 / Lv100 上限 4 架：全部是独立可被击毁的仆从。
 			if m.has("wing"):
 				m.wing = m.wing.filter(func(drone: Dictionary) -> bool: return drone.unit.alive)
 				if m.wing.is_empty(): m.erase("wing")
-			if c.has("evolved") or m.has("wing"):
-				m.erase("drone")
-				_summon(c)
-				return
-			if m.has("drone"):
-				m.drone.boost = sim.elapsed + r.duration
-			else:
-				m.drone = {"next":sim.elapsed+r.first*.001, "boost":0., "attacks":0}
-			_emit(c, "drone", c.target, {"count":r.drones, "level":s.star})
+			m.erase("drone")
+			_summon(c)
+			return
 		"algos", "vexor", "dominix", "armageddon":
 			var use_level := s.has_meta(&"sc_v21") if c.key == "dominix" else c.has("evolved")
 			var level := float(_sc_level(s) if use_level else s.star)
@@ -2018,31 +2018,58 @@ func _continue_channel(c: Dictionary) -> void:
 		_close(c)
 
 
+func _prepare_inquisitor_drone(unit: EveShip) -> void:
+	# 米莱狄机械仆从：自己的面板约为米莱狄本体的 42.1% 生命、77.8% 法攻，
+	# 基础攻速是米莱狄的 1.0/0.6 倍；升到上限前的每次召唤都是 2 架。
+	for layer in unit.max_hp.keys():
+		unit.max_hp[layer] *= INQUISITOR_DRONE_HP_RATIO
+		unit.hp[layer] = unit.max_hp[layer]
+	unit.armor_struct = unit.max_hp.armor
+	unit.dmg_shield *= INQUISITOR_DRONE_ATTACK_RATIO
+	unit.dmg_armor *= INQUISITOR_DRONE_ATTACK_RATIO
+	unit.attack = unit.dmg_shield
+	unit.weapon_damage = unit.dmg_shield + unit.dmg_armor
+	unit.weapon_cycle = maxf(.05, unit.weapon_cycle / INQUISITOR_DRONE_SPEED_RATIO)
+	unit.attack_interval = unit.weapon_cycle
+
+
+func _servant_total_attack(c: Dictionary, unit: EveShip) -> float:
+	# 仆从自身法攻 + 额外获得的米莱狄 100% 法攻（用对甲攻击口径结算）。
+	return _power(unit, true) + _power(c.source, true)
+
+
 func _summon(c: Dictionary) -> void:
 	var s: EveShip = c.source
 	var m := s.skill_memory
 	var r: Dictionary = c.rule
 	var wing: Array = m.get_or_add("wing",[])
-	# Below Lv10 a surviving wing already fills the base skill's single slot.
-	if not c.has("evolved") or wing.size() >= r.drone_limit:
+	var limit: int = int(r.get("drone_limit", r.get("drones", 1)))
+	if wing.size() >= limit:
+		# 已满编：再次施放加 60% 攻速 5 秒；Lv40 起同时回满仆从生命。
 		for drone: Dictionary in wing:
-			if r.has("drone_armor"): drone.unit.hp = drone.unit.max_hp.duplicate()
-			else: drone.boost = sim.elapsed+r.duration
+			drone.boost = sim.elapsed + r.duration
+			if r.has("servant_health"):
+				drone.unit.hp = drone.unit.max_hp.duplicate()
 	else:
-		for i in mini(r.drones,r.drone_limit-wing.size()):
-			var armor := float(r.get("drone_armor",0.))*_power(s,true)
+		var spawn_count: int = mini(int(r.get("drones", 1)), limit - wing.size())
+		for i in spawn_count:
 			var spawn: Vector3 = c.target.body.position+Vector3.RIGHT.rotated(Vector3.UP,wing.size()*PI*.5)*CELL*.5
 			var unit := Gear.summon(self,s,_sc_level(s)-1,spawn)
+			_prepare_inquisitor_drone(unit)
 			unit.skill_memory.drone_only = true
-			unit.hp.armor += armor
-			unit.max_hp.armor += armor
+			if r.has("servant_health"):
+				var extra_hp := float(r.servant_health) * _servant_total_attack(c, unit)
+				unit.max_hp.hull += extra_hp
+				unit.hp.hull += extra_hp
 			wing.append({"next":sim.elapsed+r.first*.001,"unit":unit,"boost":0.})
-	_emit(c,"drone",c.target,{"count":wing.size(),"level":_sc_level(s),"armor":wing[0].unit.hp.armor})
+	var armor_left: float = wing[0].unit.hp.armor if not wing.is_empty() else 0.0
+	_emit(c,"drone",c.target,{"count":wing.size(),"level":_sc_level(s),"armor":armor_left})
 
 
 func _wing_tick(c: Dictionary) -> void:
 	var r: Dictionary = c.rule
 	var wing: Array = c.source.skill_memory.wing
+	var damage_ratio := float(r.get("servant_damage", .4))
 	for i in wing.size():
 		var drone: Dictionary = wing[i]
 		if not drone.unit.alive or drone.unit.skill_disabled() or drone.next > sim.elapsed+EPS: continue
@@ -2050,10 +2077,10 @@ func _wing_tick(c: Dictionary) -> void:
 			var enemy := aim.nearest(c.source,c.source.body.position)
 			if not enemy: return
 			c.target = enemy
-		drone.next += r.interval*.001 / (1.+(float(r.speed) if sim.elapsed < drone.boost else 0.))
+		drone.next += maxf(.05, drone.unit.weapon_cycle) / (1.+(float(r.speed) if sim.elapsed < drone.boost else 0.))
 		_emit(c,"shot",c.target,{"index":c.shots,"drone":i})
 		c.shots += 1
-		_hit(c,c.target,_base(c))
+		_hit(c,c.target,_servant_total_attack(c,drone.unit)*damage_ratio)
 
 
 func _evolved_tick(c: Dictionary, amount: float) -> bool:
